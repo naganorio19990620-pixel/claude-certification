@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Progress, Question } from './types';
-import { EMPTY, buildQueue, daily, isCorrect, mergeProgress, migrate, record, streak, toggleBookmark, togglePick, weakest } from './logic';
+import { EMPTY, buildQueue, daily, dailyPlan, isCorrect, mergeProgress, migrate, record, streak, toggleBookmark, togglePick, weakest } from './logic';
 
 const q = (id: string, type: 'single' | 'multi' = 'single', domain = 'D1'): Question => ({
   id, cert: 'c', domain, topic: id, type, question: 'q', choices: ['a', 'b', 'c', 'd', 'e'],
@@ -87,5 +87,43 @@ describe('daily / streak / weakest', () => {
     s = record(record(s, 'c:b', false), 'c:b', true);
     s = record(s, 'c:c', true);
     expect(weakest([q('a'), q('b'), q('c')], s).map((x) => x.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('dailyPlan', () => {
+  const qs = Array.from({ length: 200 }, (_, i) => q(`q${i}`));
+  const now = new Date(2026, 11, 5, 9);
+
+  it('12/5 に 12/17 の試験なら、試験前日までの12日で200問を割って17問', () => {
+    const plan = dailyPlan(qs, EMPTY, '2026-12-17', now)!;
+    expect(plan.daysLeft).toBe(12);
+    expect(plan.target).toBe(17);
+    expect(plan.doneToday).toBe(0);
+  });
+
+  it('今日の回答ではノルマは変わらず、達成数だけ増える', () => {
+    let p = EMPTY;
+    for (let i = 0; i < 5; i++) p = record(p, `c:q${i}`, true, now.getTime() + i);
+    const plan = dailyPlan(qs, p, '2026-12-17', now)!;
+    expect(plan.target).toBe(17);
+    expect(plan.doneToday).toBe(5);
+    expect(plan.remainingNow).toBe(195);
+  });
+
+  it('前日までに正解した問題は残りから外れ、翌日のノルマが下がる', () => {
+    let p = EMPTY;
+    const yesterday = new Date(2026, 11, 4, 20).getTime();
+    for (let i = 0; i < 24; i++) p = record(p, `c:q${i}`, i !== 0, yesterday + i);
+    const plan = dailyPlan(qs, p, '2026-12-17', now)!;
+    expect(plan.remainingStart).toBe(177);
+    expect(plan.target).toBe(15);
+  });
+
+  it('全問正解済みなら総復習、試験日当日と日付の誤りも扱う', () => {
+    let p = EMPTY;
+    for (const x of qs) p = record(p, `c:${x.id}`, true, now.getTime() - 86400000);
+    expect(dailyPlan(qs, p, '2026-12-17', now)).toMatchObject({ reviewMode: true, target: 10 });
+    expect(dailyPlan(qs, EMPTY, '2026-12-05', now)).toMatchObject({ daysLeft: 0, target: 0 });
+    expect(dailyPlan(qs, EMPTY, '2026/12/17', now)).toBeNull();
   });
 });

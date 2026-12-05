@@ -230,3 +230,23 @@ header.wide .hd { max-width: 1080px; }
   .cc-s { margin-top: 0; }
   .cc-go { margin: 0 12px 0 0; min-height: 40px; padding: 0 14px; }
 }
+
+/* 試験日とノルマ */
+.plan { background: var(--panel); border: 1.5px solid var(--acc); border-radius: 14px; padding: 16px; margin: 4px 0 14px; }
+.plan-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.plan-form label { font-weight: 700; }
+.plan-form input { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); min-height: 40px; }
+.plan .sub { margin: 8px 0 0; }
+.plan-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.plan-count { margin-right: auto; font-size: 16px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.plan-count b { font-size: clamp(34px, 7vw, 44px); line-height: 1; color: var(--acc); font-variant-numeric: tabular-nums; margin: 0 2px; }
+.plan-count small { color: var(--mute); font-size: 14px; margin-left: 6px; }
+.linkbtn { background: none; border: 0; color: var(--mute); text-decoration: underline; cursor: pointer; font-size: 14px; min-height: 36px; padding: 0 4px; }
+.plan-goal { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 12px; font-size: 16px; }
+.plan-goal b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.plan-goal small { color: var(--mute); font-size: 13px; margin-left: 4px; }
+.plan-goal .ok { color: var(--ok); font-weight: 700; }
+.plan-goal > span:last-child { font-weight: 700; white-space: nowrap; }
+.meter.big { height: 14px; border-radius: 7px; margin-top: 6px; }
+.plan .btn.pri { margin-top: 12px; }
+.plan-links { display: flex; gap: 4px; white-space: nowrap; }

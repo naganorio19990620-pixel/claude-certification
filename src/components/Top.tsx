@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import type { Cert, Progress, Source } from '../types';
 import { CERTS, qkey, questionsOf } from '../data';
-import { daily, domainStats, mergeProgress, migrate, stat, streak, weakest, EMPTY } from '../logic';
+import { daily, dailyPlan, domainStats, mergeProgress, migrate, stat, streak, weakest, EMPTY } from '../logic';
+import { ExamPlan } from './ExamPlan';
 import { DomainBars, Trend, WeakList } from './Charts';
 
 type Props = {
@@ -10,6 +11,8 @@ type Props = {
   chartCert: string;
   onChartCert: (id: string) => void;
   onOpen: (cert: Cert, s?: Source) => void;
+  examDates: Record<string, string>;
+  onExamDate: (cert: string, date: string | null) => void;
 };
 
 export const certLabel = (c: Cert) => `${c.track} ${c.level}`;
@@ -22,7 +25,7 @@ function summary(c: Cert, p: Progress) {
   return { total: qs.length, seen: st.filter((s) => s.n).length, right, wrong, acc: right + wrong ? Math.round((right / (right + wrong)) * 100) : null };
 }
 
-export function Top({ p, setP, chartCert, onChartCert, onOpen }: Props) {
+export function Top({ p, setP, chartCert, onChartCert, onOpen, examDates, onExamDate }: Props) {
   const cert = CERTS.find((c) => c.id === chartCert) ?? CERTS[0];
   const qs = questionsOf(cert.id);
   const sum = summary(cert, p);
@@ -62,6 +65,15 @@ export function Top({ p, setP, chartCert, onChartCert, onOpen }: Props) {
           {cert.name}
           {cert.code && <small> {cert.code}</small>}
         </h2>
+        {qs.length > 0 && (
+          <ExamPlan
+            key={cert.id}
+            date={examDates[cert.id]}
+            plan={examDates[cert.id] ? dailyPlan(qs, p, examDates[cert.id]) : null}
+            onDate={(d) => onExamDate(cert.id, d)}
+            onStart={() => onOpen(cert)}
+          />
+        )}
         <div className="tiles">
           <div className="tile"><span>解いた問題</span><b>{sum.seen}<small> / {sum.total}</small></b></div>
           <div className="tile"><span>正答率（直近）</span><b>{sum.acc ?? '—'}{sum.acc !== null && <small>%</small>}</b></div>

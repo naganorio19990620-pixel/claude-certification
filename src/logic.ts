@@ -156,3 +156,61 @@ export function weakest(qs: readonly Question[], p: Progress, limit = 5): Questi
     .slice(0, limit)
     .map(({ q }) => q);
 }
+
+// ---------- 試験日からの逆算 ----------
+
+export type Plan = {
+  /** 今日を含めた、試験前日までの日数(試験日当日は数えない) */
+  daysLeft: number;
+  total: number;
+  /** 今日の始まり時点で「直近で正解」になっていない問題数 */
+  remainingStart: number;
+  /** いま「直近で正解」になっていない問題数 */
+  remainingNow: number;
+  /** 今日のノルマ(今日のうちは変わらない) */
+  target: number;
+  /** 今日の回答数 */
+  doneToday: number;
+  /** 全問正解済みで、総復習の段階 */
+  reviewMode: boolean;
+};
+
+export const REVIEW_PER_DAY = 10;
+
+/** 'YYYY-MM-DD' を端末のローカル日付として読む(new Date('YYYY-MM-DD') は UTC 扱いになるため使わない) */
+export function parseDate(s: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function dailyPlan(qs: readonly Question[], p: Progress, exam: string, now = new Date()): Plan | null {
+  const examDay = parseDate(exam);
+  if (!examDay) return null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysLeft = Math.round((examDay.getTime() - today.getTime()) / 86400000);
+  const keys = new Set(qs.map(key));
+  // 今日より前のログだけで、各問題の直近の結果を再現する
+  const lastBefore: Record<string, boolean> = {};
+  let doneToday = 0;
+  for (const e of p.log) {
+    if (!keys.has(e.k)) continue;
+    if (e.t < today.getTime()) lastBefore[e.k] = e.ok;
+    else doneToday++;
+  }
+  const hasLog = new Set(p.log.map((e) => e.k));
+  let remainingStart = 0;
+  let remainingNow = 0;
+  for (const q of qs) {
+    const k = key(q);
+    const now_ = stat(p, k).last === true;
+    // ログの無い古い記録は、今の状態をそのまま使う
+    const start = hasLog.has(k) ? lastBefore[k] === true : now_;
+    if (!start) remainingStart++;
+    if (!now_) remainingNow++;
+  }
+  const reviewMode = remainingStart === 0;
+  const target = daysLeft <= 0 ? 0 : reviewMode ? REVIEW_PER_DAY : Math.ceil(remainingStart / daysLeft);
+  return { daysLeft, total: qs.length, remainingStart, remainingNow, target, doneToday, reviewMode };
+}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Cert, Progress, Question, Source } from '../types';
 import { QBYKEY, qkey, questionsOf } from '../data';
-import { buildQueue, isCorrect, record, shuffle, toggleBookmark, togglePick } from '../logic';
+import { buildQueue, dailyPlan, isCorrect, record, shuffle, toggleBookmark, togglePick } from '../logic';
 import { QuestionCard } from './QuestionCard';
 
 type Props = {
@@ -10,6 +10,7 @@ type Props = {
   onSource: (s: Source) => void;
   p: Progress;
   setP: (f: (p: Progress) => Progress) => void;
+  examDate?: string;
 };
 
 function poolOf(cert: Cert, s: Source): Question[] {
@@ -19,7 +20,7 @@ function poolOf(cert: Cert, s: Source): Question[] {
   return s.ids.map((k) => QBYKEY[k]).filter(Boolean);
 }
 
-export function Quiz({ cert, source, onSource, p, setP }: Props) {
+export function Quiz({ cert, source, onSource, p, setP, examDate }: Props) {
   const pool = useMemo(() => poolOf(cert, source), [cert, source]);
   const [queue, setQueue] = useState(() => buildQueue(pool, p));
   const [i, setI] = useState(0);
@@ -71,6 +72,8 @@ export function Quiz({ cert, source, onSource, p, setP }: Props) {
   }, []);
 
   const all = questionsOf(cert.id);
+  const plan = examDate ? dailyPlan(all, p, examDate) : null;
+  const quota = plan && plan.daysLeft > 0 && plan.target > 0 ? (plan.doneToday >= plan.target ? `今日のノルマ達成（${plan.doneToday}問）` : `今日 ${plan.doneToday}/${plan.target}問`) : null;
   const chips = (
     <div className="chips" aria-label="出題範囲">
       {source.kind === 'ids' && (
@@ -140,7 +143,8 @@ export function Quiz({ cert, source, onSource, p, setP }: Props) {
       <div className="bar">
         <div>
           <span className="grow sub">
-            {score.done ? `この回 ${score.done}問 ・ 正解 ${score.ok}` : `${pool.length}問から出題`}
+            {quota ? `${quota} ・ ` : ''}
+            {score.done ? `この回 正解 ${score.ok}/${score.done}` : `${pool.length}問から出題`}
             {!shown && q.type === 'multi' && ` ・ ${picked.length}/${need} 選択`}
           </span>
           {shown ? (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Cert, Source } from './types';
 import { CERT, CERTS } from './data';
-import { lastCert, setLastCert, useProgress } from './storage';
+import { lastCert, setLastCert, useExamDates, useProgress } from './storage';
 import { Quiz } from './components/Quiz';
 import { Review } from './components/Review';
 import { Top, certLabel } from './components/Top';
@@ -26,6 +26,7 @@ export function App() {
     return id && CERT[id] ? id : (CERTS.find((c) => c.status === 'ready') ?? CERTS[0]).id;
   });
   const [p, setP] = useProgress();
+  const [examDates, setExamDate] = useExamDates();
 
   useEffect(() => {
     const h = () => {
@@ -84,10 +85,12 @@ export function App() {
               setLastCert(id);
             }}
             onOpen={open}
+            examDates={examDates}
+            onExamDate={setExamDate}
           />
         )}
         {route.page === 'quiz' && (
-          <Quiz key={`${route.cert.id}#${keyOf(source)}#${nonce}`} cert={route.cert} source={source} onSource={(s) => open(route.cert, s)} p={p} setP={setP} />
+          <Quiz key={`${route.cert.id}#${keyOf(source)}#${nonce}`} cert={route.cert} source={source} onSource={(s) => open(route.cert, s)} p={p} setP={setP} examDate={examDates[route.cert.id]} />
         )}
         {route.page === 'review' && <Review cert={route.cert} p={p} onStart={(s) => open(route.cert, s)} />}
       </main>

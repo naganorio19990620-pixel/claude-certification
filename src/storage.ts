@@ -40,3 +40,32 @@ export const setLastCert = (id: string) => {
     /* noop */
   }
 };
+
+const EXAM = 'ccdvf.examDates';
+
+/** 資格ごとの試験日 { 資格ID: 'YYYY-MM-DD' } */
+export function useExamDates() {
+  const [dates, setDates] = useState<Record<string, string>>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(EXAM) ?? '{}');
+      return v && typeof v === 'object' ? v : {};
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(EXAM, JSON.stringify(dates));
+    } catch {
+      /* noop */
+    }
+  }, [dates]);
+  const set = (cert: string, date: string | null) =>
+    setDates((d) => {
+      const n = { ...d };
+      if (date) n[cert] = date;
+      else delete n[cert];
+      return n;
+    });
+  return [dates, set] as const;
+}
