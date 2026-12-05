@@ -6,7 +6,65 @@
   "audience": "Claude を日々の業務で使うコンサルタント・PM・ビジネス/技術職",
   "price": "$99",
   "status": "preparing",
-  "estimated": true,
+  "estimated": false,
   "verifiedAt": "2026-12-05",
-  "domains": []
+  "domains": [
+    {
+      "id": "D1",
+      "name": "タスク定義とプロンプト",
+      "nameEn": "Task Definition and Prompting",
+      "weight": 15,
+      "file": "d1-task-definition-and.json",
+      "topics": "Prompt Construction、Task Decomposition and Sequencing、Prompt Diagnosis and Iteration"
+    },
+    {
+      "id": "D2",
+      "name": "出力の評価と品質管理",
+      "nameEn": "Output Evaluation and Quality Control",
+      "weight": 20,
+      "file": "d2-output-evaluation-and.json",
+      "topics": "Output Evaluation and Fitness for Purpose、Hallucination Detection and Verification、Review Depth and Escalation、Output Adaptation and Format Selection"
+    },
+    {
+      "id": "D3",
+      "name": "機能・モデル・コンテキストの選択",
+      "nameEn": "Capability, Model, and Context Selection",
+      "weight": 15,
+      "file": "d3-capability-model-and.json",
+      "topics": "Capability Selection、Model and Effort Selection、Context and Memory Management"
+    },
+    {
+      "id": "D4",
+      "name": "ワークフロー設計と統合",
+      "nameEn": "Workflow Design and Integration",
+      "weight": 18,
+      "file": "d4-workflow-design-and.json",
+      "topics": "End-to-End Deliverable Workflows、Delegation and Workflow Redesign、Repeatable Workflow Design、Capability Communication"
+    },
+    {
+      "id": "D5",
+      "name": "設定とナレッジ管理",
+      "nameEn": "Configuration and Knowledge Management",
+      "weight": 15,
+      "file": "d5-configuration-and-knowledge.json",
+      "topics": "Project Configuration、Connector and Knowledge Management、Persistent-Instruction Design、Configuration Lifecycle and Degradation"
+    },
+    {
+      "id": "D6",
+      "name": "責任ある利用・データ保護・ガバナンス",
+      "nameEn": "Responsible Use, Data Protection, and Governance",
+      "weight": 17,
+      "file": "d6-responsible-use-data.json",
+      "topics": "Use-Case Appropriateness、Data Protection in Practice、Policy, Ethics, and Diligence"
+    }
+  ],
+  "code": "CCAO-F",
+  "guide": "Version 1.1 · Effective December 7, 2026",
+  "exam": {
+    "items": 70,
+    "scored": 60,
+    "minutes": 120,
+    "passing": "720 / 1000",
+    "languages": "英語・日本語"
+  }
 }

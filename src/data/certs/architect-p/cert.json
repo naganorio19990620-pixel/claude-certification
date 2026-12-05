@@ -6,7 +6,73 @@
   "audience": "大企業向けの統合アーキテクチャ・ガバナンス・評価を担う人",
   "price": "$175",
   "status": "preparing",
-  "estimated": true,
+  "estimated": false,
   "verifiedAt": "2026-12-05",
-  "domains": []
+  "domains": [
+    {
+      "id": "D1",
+      "name": "ソリューション設計とアーキテクチャ",
+      "nameEn": "Solution Design and Architecture",
+      "weight": 18,
+      "file": "d1-solution-design-and.json",
+      "topics": "Task Delegation Between Claude and Humans、End-to-End Architecture Evaluation、Architectural Pattern Selection、Orchestrator and Subagent Decomposition、Value-Based Architectural Decisions、Deployment Surface and Agent Runtime Selection"
+    },
+    {
+      "id": "D2",
+      "name": "モデル・プロンプト・コンテキスト設計",
+      "nameEn": "Claude Models, Prompting, and Context Engineering",
+      "weight": 13,
+      "file": "d2-claude-models-prompting.json",
+      "topics": "Model Tier Selection、System Prompt Diagnosis and Revision、Prompting Technique Selection、Context Composition and Token Economics、Cache Breakpoints and Reusable Packaging、Reasoning Effort and Context Lifecycle"
+    },
+    {
+      "id": "D3",
+      "name": "統合",
+      "nameEn": "Integration",
+      "weight": 21,
+      "file": "d3-integration.json",
+      "topics": "Least-Privilege Tool Configuration、Authentication and Authorization Posture、Relieving the Binding Performance Constraint、Instrumentation and Monitoring Gaps、Retrieval Architecture Selection、Connection Mechanism Selection、Progressive Discovery vs. Monolithic Context Loading、Production Reliability Controls"
+    },
+    {
+      "id": "D4",
+      "name": "評価・テスト・最適化",
+      "nameEn": "Evaluation, Testing, and Optimization",
+      "weight": 17,
+      "file": "d4-evaluation-testing-and.json",
+      "topics": "Evaluation Coverage Gaps、Deriving Evaluations from Business Processes、LLM-as-Judge Design and Bias、Experimental Design for Configuration Comparison、Root-Cause Isolation from Logs and Traces、Cost and Latency Optimization、Model Version Migration"
+    },
+    {
+      "id": "D5",
+      "name": "ガバナンス・安全性・リスク管理",
+      "nameEn": "Governance, Safety, and Risk Management",
+      "weight": 16,
+      "file": "d5-governance-safety-and.json",
+      "topics": "Guardrail Placement、Prompt Injection Surface and Controls、Risk Assessment and Ranking、Human-in-the-Loop Checkpoints、Architectural Controls for Compliance Obligations、Bias Source Identification and Mitigation"
+    },
+    {
+      "id": "D6",
+      "name": "ステークホルダー対応とライフサイクル管理",
+      "nameEn": "Stakeholder Communication and Lifecycle Management",
+      "weight": 7,
+      "file": "d6-stakeholder-communication-and.json",
+      "topics": "Unsupportable Commitments in Requirements and SLAs、Architecture Decision Records、Operational Handoff Completeness"
+    },
+    {
+      "id": "D7",
+      "name": "開発者の生産性と運用の支援",
+      "nameEn": "Developer Productivity and Operational Enablement",
+      "weight": 8,
+      "file": "d7-developer-productivity-and.json",
+      "topics": "Packaging and Distributing Claude Code Workflows、Agent SDK and Claude Code Configuration、Accountability for AI-Generated Code"
+    }
+  ],
+  "code": "CCAR-P",
+  "guide": "Version 1.1 · Effective December 7, 2026",
+  "exam": {
+    "items": 70,
+    "scored": 60,
+    "minutes": 120,
+    "passing": "720 / 1000",
+    "languages": "英語・日本語"
+  }
 }

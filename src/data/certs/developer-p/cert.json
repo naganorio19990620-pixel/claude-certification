@@ -6,7 +6,81 @@
   "audience": "Claude で本番システムを作る上級エンジニア",
   "price": "$175",
   "status": "preparing",
-  "estimated": true,
+  "estimated": false,
   "verifiedAt": "2026-12-05",
-  "domains": []
+  "domains": [
+    {
+      "id": "D1",
+      "name": "高度なエージェント設計とオーケストレーション",
+      "nameEn": "Advanced Agent Architecture and Orchestration",
+      "weight": 17,
+      "file": "d1-advanced-agent-architecture.json",
+      "topics": "Multi-Agent Orchestration、Durable Execution and State Management、Architecture Selection at Scale、Context and Memory Architecture"
+    },
+    {
+      "id": "D2",
+      "name": "本番統合・信頼性・グラウンディング",
+      "nameEn": "Production Integration, Reliability, and Knowledge Grounding",
+      "weight": 20,
+      "file": "d2-production-integration-reliability.json",
+      "topics": "Reliability Engineering for Claude Services、Scale and Throughput Management、Production MCP and Change Management、Retrieval and Knowledge Grounding at Scale"
+    },
+    {
+      "id": "D3",
+      "name": "オブザーバビリティと本番監視",
+      "nameEn": "Observability and Production Monitoring",
+      "weight": 12,
+      "file": "d3-observability-and-production.json",
+      "topics": "Telemetry and Instrumentation、Production Monitoring and Alerting、Trace Analysis at Scale"
+    },
+    {
+      "id": "D4",
+      "name": "高度なデバッグとインシデント対応",
+      "nameEn": "Advanced Debugging and Incident Response",
+      "weight": 10,
+      "file": "d4-advanced-debugging-and.json",
+      "topics": "Complex Failure Diagnosis、Incident Response and Learning Loops"
+    },
+    {
+      "id": "D5",
+      "name": "評価エンジニアリングと品質保証",
+      "nameEn": "Evaluation Engineering and Quality Assurance",
+      "weight": 12,
+      "file": "d5-evaluation-engineering-and.json",
+      "topics": "Evaluation System Design、LLM-as-Judge Engineering、Online Quality Measurement"
+    },
+    {
+      "id": "D6",
+      "name": "大規模でのコストとレイテンシ最適化",
+      "nameEn": "Cost and Latency Optimization at Scale",
+      "weight": 8,
+      "file": "d6-cost-and-latency.json",
+      "topics": "Cost Architecture at Scale、Latency Engineering"
+    },
+    {
+      "id": "D7",
+      "name": "ランタイムのガードレールと本番セキュリティ",
+      "nameEn": "Runtime Guardrails and Production Security",
+      "weight": 11,
+      "file": "d7-runtime-guardrails-and.json",
+      "topics": "Runtime Guardrail Systems、Threat Defense and Adversarial Testing for Agentic Systems、Identity, Secrets, and Audit at Scale"
+    },
+    {
+      "id": "D8",
+      "name": "ソフトウェア開発のためのエージェント運用",
+      "nameEn": "Agent Fleet Operations for Software Delivery",
+      "weight": 10,
+      "file": "d8-agent-fleet-operations.json",
+      "topics": "Parallel Agent Orchestration for Engineering Work、Verification and AI Code Review Operations、Unattended and Event-Driven Agent Operations、Organization-Wide Coding Agent Configuration"
+    }
+  ],
+  "code": "CCDV-P",
+  "guide": "Version 1.0 · Effective November 2026",
+  "exam": {
+    "items": 70,
+    "scored": 60,
+    "minutes": 120,
+    "passing": "720 / 1000",
+    "languages": "英語・日本語"
+  }
 }

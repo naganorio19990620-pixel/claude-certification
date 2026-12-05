@@ -42,7 +42,7 @@ export type Cert = {
   estimated: boolean;
   verifiedAt: string;
   guide?: string;
-  exam?: { items: number; scored: number; minutes: number; passing: string; languages: string };
+  exam?: { items: number; scored: number | null; minutes: number; passing: string; languages: string };
   domains: Domain[];
 };
 

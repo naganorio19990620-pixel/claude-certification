@@ -70,11 +70,11 @@ export function Top({ p, setP, chartCert, onChartCert, onOpen }: Props) {
         </div>
         {cert.exam && (
           <p className="sub exam">
-            本番：{cert.exam.items}問（採点 {cert.exam.scored}問）・{cert.exam.minutes}分・合格 {cert.exam.passing}・{cert.price}・{cert.exam.languages}
+            本番：{cert.exam.items}問{cert.exam.scored ? `（採点 ${cert.exam.scored}問）` : ''}・{cert.exam.minutes}分・合格 {cert.exam.passing}・{cert.price}・{cert.exam.languages}
             {cert.guide && ` ・ ${cert.guide}に準拠`}
           </p>
         )}
-        {cert.estimated && <p className="note">この資格の出題分野は準備中です。公式の試験ガイドに合わせて問題を追加します。</p>}
+        {cert.estimated && <p className="note">この資格の出題分野は推定です。</p>}
 
         <div className="panels">
           <div className="panel">
