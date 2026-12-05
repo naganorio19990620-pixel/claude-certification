@@ -1,0 +1,86 @@
+{
+  "id": "developer-f",
+  "name": "Claude Certified Developer – Foundations",
+  "level": "Foundations",
+  "track": "Developer",
+  "audience": "Messages API・Agent SDK・Claude Code で Claude を使ったアプリやエージェントを作り、出荷するエンジニア",
+  "price": "$125",
+  "status": "ready",
+  "estimated": false,
+  "verifiedAt": "2026-12-05",
+  "domains": [
+    {
+      "id": "D1",
+      "name": "エージェントとワークフロー",
+      "nameEn": "Agents and Workflows",
+      "weight": 17,
+      "file": "d1-agents.json",
+      "topics": "ワークフローかエージェントかの選択、Agent SDK とフック、エージェントの不具合パターン診断"
+    },
+    {
+      "id": "D2",
+      "name": "アプリケーションと統合",
+      "nameEn": "Applications and Integration",
+      "weight": 20,
+      "file": "d2-apps.json",
+      "topics": "Messages API の仕組み、アプリ境界、設定と SDLC 統合、統合の耐障害性"
+    },
+    {
+      "id": "D3",
+      "name": "Claude Code",
+      "nameEn": "Claude Code",
+      "weight": 8,
+      "file": "d3-claude-code.json",
+      "topics": "各サーフェスでの操作、CLAUDE.md と settings.json、権限モード、Skills・プラグイン・フック・サブエージェント"
+    },
+    {
+      "id": "D4",
+      "name": "評価・テスト・デバッグ",
+      "nameEn": "Eval, Testing, and Debugging",
+      "weight": 10,
+      "file": "d4-eval.json",
+      "topics": "評価設計（LLM-as-judge、ゴールデンセット）、故障モードの診断"
+    },
+    {
+      "id": "D5",
+      "name": "モデル選択と最適化",
+      "nameEn": "Model Selection and Optimization",
+      "weight": 12,
+      "file": "d5-models.json",
+      "topics": "トークンと生成の仕組み、モデル階層の選択、コスト診断と prompt caching"
+    },
+    {
+      "id": "D6",
+      "name": "プロンプトとコンテキスト設計",
+      "nameEn": "Prompt and Context Engineering",
+      "weight": 15,
+      "file": "d6-prompt.json",
+      "topics": "長時間セッションのコンテキスト管理、プロンプト改善、構造化出力、グラウンディング"
+    },
+    {
+      "id": "D7",
+      "name": "セキュリティと安全性",
+      "nameEn": "Security and Safety",
+      "weight": 8,
+      "file": "d7-security.json",
+      "topics": "プロンプトインジェクション対策、決定的ガードレールと最小権限、API キーの扱い"
+    },
+    {
+      "id": "D8",
+      "name": "ツールと MCP",
+      "nameEn": "Tools and MCP",
+      "weight": 10,
+      "file": "d8-tools-mcp.json",
+      "topics": "ツール設計と応答の整形、MCP サーバー開発、仕組みの選択（ツール・Skills・MCP）"
+    }
+  ],
+  "code": "CCDV-F",
+  "guide": "Exam Guide v1.1（2026年12月7日〜）",
+  "exam": {
+    "items": 70,
+    "scored": 60,
+    "minutes": 120,
+    "passing": "720 / 1000",
+    "languages": "英語・日本語"
+  }
+}

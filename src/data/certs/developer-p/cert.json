@@ -1,0 +1,12 @@
+{
+  "id": "developer-p",
+  "name": "Claude Certified Developer – Professional",
+  "level": "Professional",
+  "track": "Developer",
+  "audience": "Claude で本番システムを作る上級エンジニア",
+  "price": "$175",
+  "status": "preparing",
+  "estimated": true,
+  "verifiedAt": "2026-12-05",
+  "domains": []
+}

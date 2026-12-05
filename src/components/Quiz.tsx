@@ -1,24 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Progress, Question, Source } from '../types';
-import { META, QID, QUESTIONS } from '../data';
+import type { Cert, Progress, Question, Source } from '../types';
+import { QBYKEY, qkey, questionsOf } from '../data';
 import { buildQueue, isCorrect, record, shuffle, toggleBookmark, togglePick } from '../logic';
 import { QuestionCard } from './QuestionCard';
 
 type Props = {
+  cert: Cert;
   source: Source;
   onSource: (s: Source) => void;
   p: Progress;
   setP: (f: (p: Progress) => Progress) => void;
 };
 
-function poolOf(s: Source): Question[] {
-  if (s.kind === 'all') return QUESTIONS;
-  if (s.kind === 'domain') return QUESTIONS.filter((q) => q.domain === s.id);
-  return s.ids.map((id) => QID[id]).filter(Boolean);
+function poolOf(cert: Cert, s: Source): Question[] {
+  const all = questionsOf(cert.id);
+  if (s.kind === 'all') return all;
+  if (s.kind === 'domain') return all.filter((q) => q.domain === s.id);
+  return s.ids.map((k) => QBYKEY[k]).filter(Boolean);
 }
 
-export function Quiz({ source, onSource, p, setP }: Props) {
-  const pool = useMemo(() => poolOf(source), [source]);
+export function Quiz({ cert, source, onSource, p, setP }: Props) {
+  const pool = useMemo(() => poolOf(cert, source), [cert, source]);
   const [queue, setQueue] = useState(() => buildQueue(pool, p));
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<number[]>([]);
@@ -27,14 +29,15 @@ export function Quiz({ source, onSource, p, setP }: Props) {
   const [finished, setFinished] = useState(false);
   const orders = useRef<Record<string, number[]>>({});
 
-  const q = queue[i] ? QID[queue[i]] : undefined;
-  const order = q ? (orders.current[q.id] ??= shuffle(q.choices.map((_, k) => k))) : [];
+  const q = queue[i] ? QBYKEY[queue[i]] : undefined;
+  const k = q ? qkey(q) : '';
+  const order = q ? (orders.current[k] ??= shuffle(q.choices.map((_, n) => n))) : [];
   const need = q?.type === 'multi' ? q.answer.length : 1;
 
   const check = () => {
     if (!q || picked.length !== need) return;
     const ok = isCorrect(picked, q.answer);
-    setP((prev) => record(prev, q.id, ok));
+    setP((prev) => record(prev, k, ok));
     setScore((s) => ({ done: s.done + 1, ok: s.ok + (ok ? 1 : 0) }));
     setShown(true);
   };
@@ -67,8 +70,9 @@ export function Quiz({ source, onSource, p, setP }: Props) {
     return () => window.removeEventListener('keydown', h);
   }, []);
 
+  const all = questionsOf(cert.id);
   const chips = (
-    <div className="chips" role="tablist" aria-label="出題範囲">
+    <div className="chips" aria-label="出題範囲">
       {source.kind === 'ids' && (
         <button className="chip on" onClick={() => onSource({ kind: 'all' })} aria-label="復習をやめて全分野に戻る">
           {source.label} ×
@@ -77,15 +81,15 @@ export function Quiz({ source, onSource, p, setP }: Props) {
       <button className={`chip${source.kind === 'all' ? ' on' : ''}`} onClick={() => onSource({ kind: 'all' })}>
         全分野
       </button>
-      {META.domains.map((d) => {
-        const n = QUESTIONS.filter((x) => x.domain === d.id).length;
+      {cert.domains.map((d) => {
+        const n = all.filter((x) => x.domain === d.id).length;
         const on = source.kind === 'domain' && source.id === d.id;
         return (
           <button
             key={d.id}
             className={`chip${on ? ' on' : ''}`}
             disabled={!n}
-            title={d.name}
+            title={d.nameEn ?? d.name}
             onClick={() => onSource({ kind: 'domain', id: d.id })}
           >
             {d.id} {d.name}
@@ -111,9 +115,11 @@ export function Quiz({ source, onSource, p, setP }: Props) {
           ) : (
             <p className="lead">この範囲の問題は準備中です。</p>
           )}
-          <button className="btn pri" onClick={() => onSource({ kind: 'all' })}>
-            全分野から解く
-          </button>
+          {all.length > 0 && (
+            <button className="btn pri" onClick={() => onSource({ kind: 'all' })}>
+              全分野から解く
+            </button>
+          )}
         </div>
       </>
     );
@@ -127,9 +133,9 @@ export function Quiz({ source, onSource, p, setP }: Props) {
         order={order}
         picked={picked}
         shown={shown}
-        bookmarked={p.bm.includes(q.id)}
+        bookmarked={p.bm.includes(k)}
         onPick={(ci) => setPicked(togglePick(q, picked, ci))}
-        onBookmark={() => setP((prev) => toggleBookmark(prev, q.id))}
+        onBookmark={() => setP((prev) => toggleBookmark(prev, k))}
       />
       <div className="bar">
         <div>

@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { Progress } from './types';
+import { EMPTY, migrate } from './logic';
 
 const KEY = 'ccdvf.v1';
-const EMPTY: Progress = { q: {}, bm: [] };
 
 function read(): Progress {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    return v && typeof v === 'object' ? { q: v.q ?? {}, bm: v.bm ?? [] } : EMPTY;
+    return migrate(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
   } catch {
     return EMPTY;
   }
@@ -23,5 +22,21 @@ export function useProgress() {
       /* 保存できない環境でも動かす */
     }
   }, [p]);
-  return [p, setP, () => setP(EMPTY)] as const;
+  return [p, setP] as const;
 }
+
+const LAST = 'ccdvf.lastCert';
+export const lastCert = () => {
+  try {
+    return localStorage.getItem(LAST);
+  } catch {
+    return null;
+  }
+};
+export const setLastCert = (id: string) => {
+  try {
+    localStorage.setItem(LAST, id);
+  } catch {
+    /* noop */
+  }
+};

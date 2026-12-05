@@ -1,5 +1,5 @@
 import type { Question } from '../types';
-import { domainName } from '../data';
+import { domainOf } from '../data';
 import { isCorrect } from '../logic';
 import { Rich } from './Rich';
 
@@ -21,7 +21,7 @@ export function QuestionCard({ q, order, picked, shown, bookmarked, onPick, onBo
     <article>
       <div className="qmeta">
         <span className="tag">
-          {q.domain} {domainName(q.domain)}
+          {q.domain} {domainOf(q)?.name ?? ''}
         </span>
         {multi && <span className="tag m">{q.answer.length}つ選択</span>}
         <button className={`bm${bookmarked ? ' on' : ''}`} aria-pressed={bookmarked} onClick={onBookmark}>

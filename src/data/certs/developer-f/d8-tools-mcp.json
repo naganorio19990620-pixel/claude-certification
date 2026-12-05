@@ -1,0 +1,141 @@
+[
+ {
+  "id": "tu005",
+  "domain": "D8",
+  "topic": "ツール実行エラーの返し方",
+  "type": "single",
+  "scenario": "在庫確認ツール `search_inventory` が、在庫 API のタイムアウトで失敗した。",
+  "question": "Claude への返し方として最も適切なものはどれか。",
+  "choices": [
+   "tool_result は送らず、失敗したことをテキストで伝える",
+   "例外で会話を打ち切り、ユーザーに再試行を頼む",
+   "is_error 付きの tool_result で原因と対処を返す",
+   "空の tool_result を返し、在庫なしとして扱わせる"
+  ],
+  "answer": [
+   2
+  ],
+  "why": [
+   "tool_use に対応する tool_result が無いと、400 エラーになる。失敗したときも tool_result は必須。",
+   "Claude に失敗を伝えれば、別の手段を試したり状況を説明したりできる。最初から打ち切る必要はない。",
+   "正解。失敗も tool_result で返し、is_error: true を付ける。何が起きて次にどうすればよいかを書く。",
+   "失敗を「在庫なし」に見せかけると、Claude が誤った事実をユーザーに伝えてしまう。"
+  ],
+  "explanation": "ツールが失敗しても、すべての tool_use に tool_result を返す必要があります。その際に is_error: true を付け、content に「何が起きたか」と「次にどうすればよいか」を書きます（例：「在庫 API がタイムアウトしました。30 秒後に再試行してください」）。こうした指示的なエラーメッセージがあると、Claude は再試行や別の手段を自分で判断できます。無限に再試行しないよう、ループ側で回数の上限も設けます。なお、web_search などのサーバーツールのエラーは結果ブロックの中で返ってくるので、is_error は使いません。",
+  "takeaway": "失敗も tool_result で返す。is_error: true と、次の行動が分かるメッセージを付ける。",
+  "refs": [
+   {
+    "t": "Handle tool calls",
+    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+   },
+   {
+    "t": "Define tools（best practices）",
+    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+   }
+  ]
+ },
+ {
+  "id": "tu006",
+  "domain": "D8",
+  "topic": "ツール description の書き方",
+  "type": "single",
+  "scenario": "注文検索 `search_orders` と顧客検索 `search_customers` を提供したところ、「田中さんの先月の注文を見せて」と頼まれても、Claude が search_customers だけを呼んで止まることが多い。どちらの description も1行の短い説明しかない。",
+  "question": "公式ドキュメントのベストプラクティスに沿った、最初に行うべき改善はどれか。",
+  "choices": [
+   "使う場面・使わない場面と、各引数の意味を詳しく書く",
+   "ツール名を短い英単語にして、名前を区別しやすくする",
+   "temperature を 0 にして、ツールの選び方を安定させる",
+   "検索条件ごとに専用ツールを分け、ツールを増やす"
+  ],
+  "answer": [
+   0
+  ],
+  "why": [
+   "正解。公式ドキュメントは、詳しい description がツールの性能を左右する最大の要素だとしている。",
+   "名前を短くしても、どちらを使うべきかの判断材料は増えない。名前はむしろ `サービス名_動作` のように具体的にするのが推奨。",
+   "temperature はランダム性を変えるだけ。どのツールが適切かという情報の不足は解決しない。",
+   "公式ドキュメントは、関連する操作は少ないツールにまとめることを勧めている。増やすと選び間違いが起きやすくなる。"
+  ],
+  "explanation": "公式ドキュメントによると、ツールの description を詳しく書くことは、ツールの性能に最も大きく影響します。1つのツールにつき最低3〜4文を目安に、何をするか、いつ使うか（いつ使わないか）、各引数の意味、注意点や返さない情報を書きます。今回なら、search_orders に「特定の顧客の注文を探すときに使う。顧客名しか分からない場合は先に search_customers で顧客 ID を調べる」と書けば、2つのツールを順に使う判断がしやすくなります。複雑な入力には input_examples も使えます。",
+  "takeaway": "ツール選びの精度は description で決まる。使う場面・使わない場面・引数の意味を3〜4文以上で書く。",
+  "refs": [
+   {
+    "t": "Define tools（best practices）",
+    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+   }
+  ]
+ },
+ {
+  "id": "tu009",
+  "domain": "D8",
+  "topic": "tool search と defer_loading",
+  "type": "single",
+  "scenario": "社内の MCP サーバー群から約200個のツールをエージェントに渡している。ツール定義だけでコンテキストを大量に消費し、似たツールの選び間違いも増えている。",
+  "question": "最も効果的な対策はどれか。",
+  "choices": [
+   "全ツール定義に cache_control を付けてキャッシュする",
+   "tool search を加え、各ツールを defer_loading にする",
+   "ツール定義を JSON から system prompt の文章に移す",
+   "max_tokens を大きくして、出力トークンの余裕を確保する"
+  ],
+  "answer": [
+   1
+  ],
+  "why": [
+   "キャッシュで費用と待ち時間は減るが、定義はコンテキストを占めたままで、選び間違いも減らない。",
+   "正解。必要なツールだけを検索して読み込むので、コンテキストの消費と選択肢の数が両方減る。",
+   "文章にしても量は減らず、ツールとして正しく呼び出せなくなる。",
+   "max_tokens は出力の上限。入力側のツール定義の量や選択の精度とは関係がない。"
+  ],
+  "explanation": "ツールが多いと、定義だけで多くのトークンを使います（公式ドキュメントでは、MCP サーバー5つで約5万5千トークンの例が挙げられています）。また、ツールが30〜50個を超えると選択の精度が落ちるとされています。tool search ツールを追加し、各ツールに defer_loading: true を付けると、最初は定義を読み込まず、Claude が検索（正規表現または BM25）して見つけたツールだけが tool_reference として展開されます。消費は通常85%以上減ります。tool search ツール自体には defer_loading を付けません。また、defer_loading と cache_control は同じツールに同時に付けられません。",
+  "takeaway": "ツールが多すぎるなら tool search + defer_loading。キャッシュは費用対策で、量と精度の対策ではない。",
+  "diagram": {
+   "caption": "上はすべての定義が常にコンテキストを占める。下は必要なツールだけが展開される。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='defer_loading で必要なツールだけを読み込む'><text x='20' y='26' class='ng-t b'>すべて読み込む</text><rect x='20' y='38' width='600' height='40' rx='6' class='ngb'/><text x='320' y='63' text-anchor='middle'>約200ツールの定義が常にコンテキストを占める</text><text x='20' y='120' class='ok-t b'>tool search + defer_loading</text><rect x='20' y='132' width='90' height='40' rx='6' class='hlb'/><text x='65' y='157' text-anchor='middle'>search</text><rect x='118' y='132' width='44' height='40' rx='6' class='okb'/><text x='140' y='157' text-anchor='middle'>A</text><rect x='170' y='132' width='44' height='40' rx='6' class='okb'/><text x='192' y='157' text-anchor='middle'>B</text><rect x='222' y='132' width='398' height='40' rx='6' class='ghost'/><text x='421' y='157' text-anchor='middle' class='s'>残りは必要なときに tool_reference で展開</text></svg>"
+  },
+  "refs": [
+   {
+    "t": "Tool search tool",
+    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool"
+   }
+  ]
+ },
+ {
+  "id": "tu010",
+  "domain": "D8",
+  "topic": "programmatic tool calling",
+  "type": "multi",
+  "scenario": "経費監査で、Claude が `get_expenses` を社員20人分呼び出し、規定を超えた人だけを報告する。通常の tool use では20回の往復が発生し、すべての明細がコンテキストに入ってしまう。",
+  "question": "programmatic tool calling を使う利点として正しいものを2つ選べ。",
+  "choices": [
+   "ツールを呼ぶたびのモデルとの往復を減らせる",
+   "strict: true のツールと組み合わせて入力を保証できる",
+   "途中の明細は入らず、最終結果だけがコンテキストに入る",
+   "Claude がツールを呼ばずに経費データを推測できる",
+   "disable_parallel_tool_use で呼び出し順を固定できる"
+  ],
+  "answer": [
+   0,
+   2
+  ],
+  "why": [
+   "正解。Claude がコードの中でツールを関数として呼ぶので、呼び出しのたびにモデルへ戻る必要がない。",
+   "programmatic tool calling は strict tool use に対応していない。",
+   "正解。中間の結果はコード実行環境の中で処理され、最終的な出力だけがコンテキストに入る。",
+   "ツールは実際に呼ばれる。データを推測で作る機能ではない。",
+   "programmatic tool calling は disable_parallel_tool_use に対応していない。"
+  ],
+  "explanation": "programmatic tool calling では、Claude がコード実行環境の中で Python を書き、あなたのツールを非同期関数（await get_expenses(...)）として呼び出します。asyncio.gather で並列に呼ぶこともでき、往復の回数と待ち時間を減らせます。中間の結果はコードの中で集計され、最後の出力だけがコンテキストに入るので、トークンも節約できます。使うには、コード実行ツールを tools に入れ、対象のツールに allowed_callers でコード実行からの呼び出しを許可します。tool_choice による強制、disable_parallel_tool_use、strict tool use、MCP コネクタのツールには対応していません。",
+  "takeaway": "多数の呼び出しと大きな中間結果があるなら programmatic tool calling。往復とトークンの両方を減らせる。",
+  "diagram": {
+   "caption": "左は呼び出しのたびにモデルと往復し、明細がすべてコンテキストに入る。右はコードの中で呼び出し、結果だけを返す。",
+   "svg": "<svg viewBox='0 0 640 250' role='img' aria-label='programmatic tool calling は往復と中間結果を減らす'><defs><marker id='m-tu010' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='20' y='24' class='b'>通常の tool use</text><rect x='20' y='40' width='110' height='40' rx='6' class='box'/><text x='75' y='65' text-anchor='middle'>Claude</text><rect x='200' y='40' width='110' height='40' rx='6' class='box'/><text x='255' y='65' text-anchor='middle'>アプリ</text><line x1='75' y1='82' x2='75' y2='176' class='life'/><line x1='255' y1='82' x2='255' y2='176' class='life'/><line x1='77' y1='98' x2='251' y2='98' stroke='currentColor' marker-end='url(#m-tu010)'/><line x1='253' y1='116' x2='79' y2='116' stroke='currentColor' marker-end='url(#m-tu010)'/><line x1='77' y1='134' x2='251' y2='134' stroke='currentColor' marker-end='url(#m-tu010)'/><line x1='253' y1='152' x2='79' y2='152' stroke='currentColor' marker-end='url(#m-tu010)'/><text x='165' y='176' text-anchor='middle' class='s'>… 20回往復</text><rect x='20' y='196' width='290' height='36' rx='6' class='ngb'/><text x='165' y='219' text-anchor='middle'>コンテキスト：20人分の明細</text><text x='340' y='24' class='b'>programmatic tool calling</text><rect x='340' y='40' width='110' height='40' rx='6' class='box'/><text x='395' y='65' text-anchor='middle'>Claude</text><rect x='500' y='40' width='120' height='40' rx='6' class='hlb'/><text x='560' y='65' text-anchor='middle'>コード実行</text><line x1='452' y1='54' x2='496' y2='54' stroke='currentColor' marker-end='url(#m-tu010)'/><line x1='498' y1='68' x2='454' y2='68' stroke='currentColor' marker-end='url(#m-tu010)'/><rect x='470' y='112' width='40' height='28' rx='5' class='box'/><rect x='530' y='112' width='40' height='28' rx='5' class='box'/><rect x='590' y='112' width='40' height='28' rx='5' class='box'/><line x1='560' y1='82' x2='490' y2='110' stroke='currentColor'/><line x1='560' y1='82' x2='550' y2='110' stroke='currentColor'/><line x1='560' y1='82' x2='610' y2='110' stroke='currentColor'/><text x='550' y='162' text-anchor='middle' class='s'>ツールを20回（並列）</text><rect x='340' y='196' width='280' height='36' rx='6' class='okb'/><text x='480' y='219' text-anchor='middle'>コンテキスト：超過者だけ</text></svg>"
+  },
+  "refs": [
+   {
+    "t": "Programmatic tool calling",
+    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/programmatic-tool-calling"
+   }
+  ]
+ }
+]

@@ -1,13 +1,24 @@
-import type { Meta, Question } from '../types';
-import meta from './domains.json';
+import type { Cert, Question } from '../types';
 
-// 分野ファイルはまとめて読み込む。domains.json の file 名と対応させる
-const files = import.meta.glob<Question[]>('./d*-*.json', { eager: true, import: 'default' });
+// certs/<資格ID>/cert.json と、その資格の分野ファイルをまとめて読み込む
+const certFiles = import.meta.glob<Cert>('./certs/*/cert.json', { eager: true, import: 'default' });
+const qFiles = import.meta.glob<Omit<Question, 'cert'>[]>('./certs/*/d*-*.json', { eager: true, import: 'default' });
 
-export const META = meta as Meta;
+const ORDER = ['associate-f', 'developer-f', 'developer-p', 'architect-f', 'architect-p'];
 
-export const QUESTIONS: Question[] = META.domains.flatMap((d) => files[`./${d.file}`] ?? []);
+export const CERTS: Cert[] = Object.values(certFiles).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 
-export const QID: Record<string, Question> = Object.fromEntries(QUESTIONS.map((q) => [q.id, q]));
+export const CERT: Record<string, Cert> = Object.fromEntries(CERTS.map((c) => [c.id, c]));
 
-export const domainName = (id: string) => META.domains.find((d) => d.id === id)?.name ?? id;
+export const QUESTIONS: Question[] = CERTS.flatMap((c) =>
+  c.domains.flatMap((d) => (qFiles[`./certs/${c.id}/${d.file}`] ?? []).map((q) => ({ ...q, cert: c.id }))),
+);
+
+/** 問題のキーは資格をまたいで一意になるよう「資格ID:問題ID」 */
+export const qkey = (q: Pick<Question, 'cert' | 'id'>) => `${q.cert}:${q.id}`;
+
+export const QBYKEY: Record<string, Question> = Object.fromEntries(QUESTIONS.map((q) => [qkey(q), q]));
+
+export const questionsOf = (certId: string) => QUESTIONS.filter((q) => q.cert === certId);
+
+export const domainOf = (q: Question) => CERT[q.cert]?.domains.find((d) => d.id === q.domain);

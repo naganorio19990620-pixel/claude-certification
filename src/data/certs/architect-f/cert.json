@@ -1,0 +1,12 @@
+{
+  "id": "architect-f",
+  "name": "Claude Certified Architect – Foundations",
+  "level": "Foundations",
+  "track": "Architect",
+  "audience": "エージェントシステムを設計・構築するソリューションアーキテクト",
+  "price": "$125",
+  "status": "preparing",
+  "estimated": true,
+  "verifiedAt": "2026-12-05",
+  "domains": []
+}

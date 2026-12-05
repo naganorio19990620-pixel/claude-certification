@@ -1,5 +1,7 @@
 export type Question = {
   id: string;
+  /** 読み込み時に付与する資格 ID */
+  cert: string;
   domain: string;
   topic: string;
   type: 'single' | 'multi';
@@ -21,21 +23,33 @@ export type Question = {
 export type Domain = {
   id: string;
   name: string;
+  nameEn?: string;
   weight: number;
   file: string;
   topics: string;
 };
 
-export type Meta = {
-  exam: string;
-  short: string;
+export type Cert = {
+  id: string;
+  name: string;
+  code?: string;
+  level: string;
+  track: string;
+  audience: string;
+  price: string;
+  /** ready: 問題あり / preparing: 準備中 */
+  status: 'ready' | 'preparing';
   estimated: boolean;
   verifiedAt: string;
+  guide?: string;
+  exam?: { items: number; scored: number; minutes: number; passing: string; languages: string };
   domains: Domain[];
 };
 
 export type QStat = { n: number; ok: number; last: boolean | null };
-export type Progress = { q: Record<string, QStat>; bm: string[] };
+/** 回答ログ: t=時刻(ms), k=問題キー, ok=正誤 */
+export type LogEntry = { t: number; k: string; ok: boolean };
+export type Progress = { q: Record<string, QStat>; bm: string[]; log: LogEntry[] };
 
 /** 何を出題するか */
 export type Source =

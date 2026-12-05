@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { META, QUESTIONS } from './index';
+import { CERTS, CERT, QUESTIONS, qkey } from './index';
 
 // 問題データの品質検査。問題を足すたびに npm test で自動的に確認される。
 const len = (s: string) => [...s].length;
 
 describe('問題データの構造', () => {
-  it.each(QUESTIONS.map((q) => [q.id, q] as const))('%s', (_, q) => {
+  it.each(QUESTIONS.map((q) => [qkey(q), q] as const))('%s', (_, q) => {
     for (const k of ['id', 'domain', 'topic', 'question', 'explanation', 'takeaway'] as const) expect(q[k], k).toBeTruthy();
-    expect(META.domains.map((d) => d.id)).toContain(q.domain);
+    expect(CERT[q.cert].domains.map((d) => d.id)).toContain(q.domain);
     expect(q.choices.length).toBeGreaterThanOrEqual(4);
     expect(q.choices.length).toBeLessThanOrEqual(5);
     expect(new Set(q.choices).size, '選択肢の重複').toBe(q.choices.length);
@@ -29,7 +29,7 @@ describe('問題データの構造', () => {
   });
 
   it('ID と問題文が重複しない', () => {
-    const ids = QUESTIONS.map((q) => q.id);
+    const ids = QUESTIONS.map(qkey);
     expect(new Set(ids).size).toBe(ids.length);
     const stems = QUESTIONS.map((q) => (q.scenario ?? '') + q.question + (q.code ?? ''));
     expect(new Set(stems).size).toBe(stems.length);
@@ -60,5 +60,14 @@ describe('長さの偏り（正解だけ長いと読まずに当たる）', () =
       return Math.max(...q.answer.map((i) => L[i])) > Math.max(...L.filter((_, i) => !q.answer.includes(i)));
     });
     expect(longest.length).toBeLessThan(QUESTIONS.length / 2);
+  });
+});
+
+describe('資格の定義', () => {
+  it.each(CERTS.map((c) => [c.id, c] as const))('%s', (_, c) => {
+    expect(c.name).toMatch(/^Claude Certified /);
+    if (c.domains.length) expect(c.domains.reduce((a, d) => a + d.weight, 0), '配点の合計').toBe(100);
+    expect(new Set(c.domains.map((d) => d.file)).size).toBe(c.domains.length);
+    if (c.status === 'ready') expect(c.domains.length).toBeGreaterThan(0);
   });
 });

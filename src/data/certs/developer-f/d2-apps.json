@@ -1,0 +1,147 @@
+[
+ {
+  "id": "tu001",
+  "domain": "D2",
+  "topic": "tool_result の並び順",
+  "type": "single",
+  "scenario": "社内ボットを実装している。Claude が `get_weather` を呼び出したので結果を返したところ、HTTP 400 エラーになった。送った user メッセージは次のとおり。",
+  "code": "{\"role\": \"user\", \"content\": [\n  {\"type\": \"text\", \"text\": \"天気を取得しました。\"},\n  {\"type\": \"tool_result\",\n   \"tool_use_id\": \"toolu_01A\",\n   \"content\": \"晴れ 18℃\"}\n]}",
+  "question": "エラーを解消する修正として最も適切なものはどれか。",
+  "choices": [
+   "tool_result の content を文字列からブロック配列に変える",
+   "tool_use_id にツールの name の値を入れて送り直す",
+   "tool_result ブロックを content 配列の先頭に移す",
+   "tool_result を assistant メッセージの中に入れて送る"
+  ],
+  "answer": [
+   2
+  ],
+  "why": [
+   "content は文字列でもブロック配列でもよい。形式はエラーの原因ではない。",
+   "tool_use_id には tool_use ブロックの id を入れる。name ではない。",
+   "正解。tool_result を含む user メッセージでは、tool_result が content 配列の先頭に来る必要がある。",
+   "ツールの結果は user メッセージで返す。assistant 側に入れる形式はない。"
+  ],
+  "explanation": "ツールの結果を返す user メッセージには並び順のルールがあります。tool_result ブロックは content 配列の先頭に置き、テキストを添えるならすべての tool_result の後ろに置きます。テキストが先にあると 400 エラーになります。また、tool_result は対応する tool_use を含む assistant メッセージの直後のメッセージで返す必要があります。なお、tool_result の直後にテキストを足すと空の end_turn 応答が返りやすくなるため、公式ドキュメントは tool_result だけを送ることを勧めています。",
+  "takeaway": "結果を返す user メッセージは「tool_result が先、テキストは後」。tool_use を含む応答の直後に返す。",
+  "diagram": {
+   "caption": "左は text が先頭にあるため 400 になる。右のように tool_result を先頭に置く。",
+   "svg": "<svg viewBox='0 0 640 215' role='img' aria-label='tool_result は user メッセージの先頭に置く'><defs><marker id='m-tu001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='20' y='24' class='ng-t b'>NG：text が先頭</text><text x='340' y='24' class='ok-t b'>OK：tool_result が先頭</text><text x='20' y='73' class='s'>assistant</text><text x='20' y='153' class='s'>user</text><rect x='100' y='50' width='90' height='36' rx='6' class='box'/><text x='145' y='73' text-anchor='middle'>text</text><rect x='200' y='50' width='110' height='36' rx='6' class='box'/><text x='255' y='73' text-anchor='middle'>tool_use</text><rect x='100' y='130' width='90' height='36' rx='6' class='ngb'/><text x='145' y='153' text-anchor='middle'>text</text><rect x='200' y='130' width='110' height='36' rx='6' class='box'/><text x='255' y='153' text-anchor='middle'>tool_result</text><line x1='255' y1='88' x2='255' y2='127' stroke='currentColor' marker-end='url(#m-tu001)'/><text x='20' y='200' class='ng-t'>HTTP 400</text><text x='340' y='73' class='s'>assistant</text><text x='340' y='153' class='s'>user</text><rect x='420' y='50' width='90' height='36' rx='6' class='box'/><text x='465' y='73' text-anchor='middle'>text</text><rect x='520' y='50' width='110' height='36' rx='6' class='box'/><text x='575' y='73' text-anchor='middle'>tool_use</text><rect x='420' y='130' width='110' height='36' rx='6' class='okb'/><text x='475' y='153' text-anchor='middle'>tool_result</text><rect x='540' y='130' width='90' height='36' rx='6' class='box'/><text x='585' y='153' text-anchor='middle'>text</text><line x1='560' y1='88' x2='490' y2='127' stroke='currentColor' marker-end='url(#m-tu001)'/><text x='340' y='200' class='ok-t'>成功</text></svg>"
+  },
+  "refs": [
+   {
+    "t": "Handle tool calls",
+    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+   }
+  ]
+ },
+ {
+  "id": "tu002",
+  "domain": "D2",
+  "topic": "並列ツール呼び出しの結果の返し方",
+  "type": "single",
+  "scenario": "株価アプリで、Claude が1回の応答の中で `get_stock(A社)` と `get_stock(B社)` の2つの tool_use ブロックを返した。",
+  "question": "2つの結果を Claude に返す方法として正しいものはどれか。",
+  "choices": [
+   "1つの user メッセージに2つの tool_result を並べる",
+   "tool_result ごとに user メッセージを分けて2回送る",
+   "先に終わった1件だけ返し、残りは次のターンで返す",
+   "2つの結果を1つの tool_result にまとめて返す"
+  ],
+  "answer": [
+   0
+  ],
+  "why": [
+   "正解。並列呼び出しの結果は、1つの user メッセージにすべて入れ、tool_use_id でそれぞれ対応づける。",
+   "結果ごとにメッセージを分けるのは公式ドキュメントが明示している誤り。Claude が並列呼び出しを避けるようになる原因にもなる。",
+   "すべての tool_use に、直後のメッセージで tool_result を返す必要がある。1件でも欠けると 400 エラーになる。",
+   "tool_result は tool_use_id で1対1に対応する。片方の ID にまとめると、もう片方の結果が欠ける。"
+  ],
+  "explanation": "Claude は1回の応答で複数の tool_use ブロックを返すことがあります（並列ツール呼び出し）。その場合は、すべての tool_result を次の1つの user メッセージに並べ、各ブロックの tool_use_id を対応する tool_use の id にします。どの順で実行するかはアプリ側が自由に決めて構いません。実行しなかった呼び出しにも、is_error: true の tool_result を返します。",
+  "takeaway": "並列呼び出しの結果は「1つの user メッセージに全部」。tool_use と tool_result は id で1対1。",
+  "diagram": {
+   "caption": "上の2つの tool_use に対し、左のようにメッセージを分けず、右のように1つにまとめて返す。",
+   "svg": "<svg viewBox='0 0 640 250' role='img' aria-label='並列ツール呼び出しの結果は1つの user メッセージで返す'><text x='20' y='45' class='s'>assistant</text><rect x='110' y='22' width='140' height='36' rx='6' class='box'/><text x='180' y='45' text-anchor='middle'>tool_use A</text><rect x='260' y='22' width='140' height='36' rx='6' class='box'/><text x='330' y='45' text-anchor='middle'>tool_use B</text><text x='20' y='100' class='ng-t b'>NG：分けて送る</text><rect x='20' y='112' width='160' height='52' rx='8' class='frame'/><rect x='30' y='120' width='140' height='36' rx='6' class='ngb'/><text x='100' y='143' text-anchor='middle'>result A</text><text x='190' y='143' class='s'>user</text><rect x='20' y='176' width='160' height='52' rx='8' class='frame'/><rect x='30' y='184' width='140' height='36' rx='6' class='ngb'/><text x='100' y='207' text-anchor='middle'>result B</text><text x='190' y='207' class='s'>user</text><text x='340' y='100' class='ok-t b'>OK：1つの user メッセージ</text><rect x='340' y='112' width='300' height='52' rx='8' class='frame'/><rect x='350' y='120' width='135' height='36' rx='6' class='okb'/><text x='417' y='143' text-anchor='middle'>result A</text><rect x='495' y='120' width='135' height='36' rx='6' class='okb'/><text x='562' y='143' text-anchor='middle'>result B</text><text x='340' y='184' class='s'>user</text></svg>"
+  },
+  "refs": [
+   {
+    "t": "Parallel tool use",
+    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use"
+   },
+   {
+    "t": "Handle tool calls",
+    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+   }
+  ]
+ },
+ {
+  "id": "tu003",
+  "domain": "D2",
+  "topic": "tool_choice の使い分け",
+  "type": "single",
+  "scenario": "5つのツールを定義したエージェントで、会話の最後に「ここまでの内容を要約して」と送る。この1回だけはツールを使わずテキストで答えさせたい。prompt caching で tools と system prompt をキャッシュしているので、その効果も保ちたい。",
+  "question": "最も適切な設定はどれか。",
+  "choices": [
+   "tool_choice を auto にして、system prompt で使用を禁じる",
+   "このリクエストだけ tools 配列を空にして送る",
+   "tool_choice を any にして、要約用ツールを追加する",
+   "tools はそのまま送り、tool_choice を none にする"
+  ],
+  "answer": [
+   3
+  ],
+  "why": [
+   "auto は使うかどうかを Claude に任せる設定。指示を書いてもツールを呼ばない保証にはならない。",
+   "tools はキャッシュの先頭部分にあたる。中身を変えるとキャッシュ全体が無効になる。",
+   "any は「いずれかのツールを必ず使う」設定で、テキストだけの回答とは逆の結果になる。",
+   "正解。none はツールの使用を禁止する。tools 配列は変わらないので、ツール定義と system prompt のキャッシュも生きる。"
+  ],
+  "explanation": "tool_choice には auto（使うかは Claude が判断。ツールがあるときの既定値）、any（いずれかのツールを必ず使う）、tool（指定したツールを必ず使う）、none（ツールを使わない。ツールがないときの既定値）の4つがあります。tool_choice を変えると、キャッシュされたメッセージ部分は無効になりますが、ツール定義と system prompt のキャッシュは残ります。一方、tools 配列の中身を変えるとキャッシュ全体が無効になります。補足として、Opus 5.5 と Sonnet 5.5 などは any と tool に 400 エラーを返します。これらのモデルで確実に呼ばせたいときは、auto と strict tool use の組み合わせなどが勧められています。",
+  "takeaway": "ツールを一時的に使わせないなら、tools は消さずに tool_choice: none。",
+  "refs": [
+   {
+    "t": "Define tools（tool_choice）",
+    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+   }
+  ]
+ },
+ {
+  "id": "tu008",
+  "domain": "D2",
+  "topic": "サーバーツールと pause_turn",
+  "type": "single",
+  "scenario": "サーバーツール `web_search` を使って長い調査レポートを作らせたところ、応答の stop_reason が `pause_turn` だった。",
+  "question": "次に行う処理として最も適切なものはどれか。",
+  "choices": [
+   "web_search の結果を自前で取り、tool_result で返す",
+   "「続けてください」という user メッセージを足して送る",
+   "max_tokens を増やし、最初のリクエストを送り直す",
+   "応答をそのまま assistant として足し、再送する"
+  ],
+  "answer": [
+   3
+  ],
+  "why": [
+   "web_search はサーバー側で実行され、結果は web_search_tool_result として応答に入る。アプリが tool_result を返すものではない。",
+   "pause_turn のときは、user メッセージを足さずに再送する。",
+   "pause_turn は出力の上限ではなく、サーバー側のループ回数の上限で止まったことを示す。最初から送り直すとそれまでの検索が無駄になる。",
+   "正解。止まった応答の content を assistant メッセージとしてそのまま足し、同じ tools で再送すれば続きから再開する。"
+  ],
+  "explanation": "web_search、web_fetch、コード実行などのサーバーツールは Anthropic 側で実行されるため、アプリが処理を書く必要はありません。応答には server_tool_use ブロックと、その結果の web_search_tool_result などが含まれます。サーバー側のループが1リクエストあたりの上限（既定では10回）に達すると、stop_reason が pause_turn になります。その場合は応答の content をそのまま assistant メッセージとして足し、同じ tools で再送します。継続の回数には上限を設けます。なお、サーバーツールとクライアントツールを同じターンで使った場合は stop_reason が tool_use になり、クライアントツールの tool_result だけを返します。",
+  "takeaway": "pause_turn なら「応答をそのまま足して再送」。サーバーツールに tool_result は返さない。",
+  "diagram": {
+   "caption": "サーバー側のループが上限に達すると pause_turn で一時停止する。応答をそのまま返すと続きから再開する。",
+   "svg": "<svg viewBox='0 0 640 250' role='img' aria-label='pause_turn を受けたら応答をそのまま足して再送する'><defs><marker id='m-tu008' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='90' y='22' text-anchor='middle' class='b'>アプリ</text><text x='500' y='22' text-anchor='middle' class='b'>Claude API</text><line x1='90' y1='32' x2='90' y2='240' class='life'/><line x1='500' y1='32' x2='500' y2='240' class='life'/><line x1='92' y1='60' x2='496' y2='60' stroke='currentColor' marker-end='url(#m-tu008)'/><text x='295' y='52' text-anchor='middle' class='s'>リクエスト（tools に web_search）</text><rect x='420' y='76' width='160' height='32' rx='6' class='hlb'/><text x='500' y='97' text-anchor='middle'>検索を繰り返す</text><line x1='496' y1='134' x2='94' y2='134' stroke='currentColor' marker-end='url(#m-tu008)'/><text x='295' y='126' text-anchor='middle' class='s'>stop_reason: pause_turn</text><line x1='92' y1='180' x2='496' y2='180' class='hl' marker-end='url(#m-tu008)'/><text x='295' y='172' text-anchor='middle' class='hl-t b'>応答を assistant として足して再送</text><line x1='496' y1='226' x2='94' y2='226' stroke='currentColor' marker-end='url(#m-tu008)'/><text x='295' y='218' text-anchor='middle' class='s'>続きから完了（end_turn）</text></svg>"
+  },
+  "refs": [
+   {
+    "t": "Server tools",
+    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/server-tools"
+   },
+   {
+    "t": "Handling stop reasons",
+    "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons"
+   }
+  ]
+ }
+]

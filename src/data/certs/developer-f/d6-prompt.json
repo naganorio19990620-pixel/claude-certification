@@ -1,0 +1,35 @@
+[
+ {
+  "id": "tu007",
+  "domain": "D6",
+  "topic": "strict tool use",
+  "type": "multi",
+  "question": "ツール定義に `strict: true` を指定したときに保証されることとして正しいものを2つ選べ。",
+  "choices": [
+   "Claude が毎回いずれかのツールを必ず呼び出す",
+   "input が input_schema に必ず合う",
+   "input の値が業務上も正しい内容になる",
+   "name が定義済みのツール名になる",
+   "ツール定義の分の入力トークン消費がなくなる"
+  ],
+  "answer": [
+   1,
+   3
+  ],
+  "why": [
+   "strict はツールを呼ぶかどうかには関わらない。呼び出しを強制するには tool_choice を使う。",
+   "正解。文法に制約をかけた生成（grammar-constrained sampling）により、input はスキーマに必ず合う。",
+   "スキーマに合うことと、値が正しいことは別。たとえば実在しない顧客 ID でも型が合えば通る。",
+   "正解。name は、渡したツールかサーバーツールのどれかの名前になることが保証される。",
+   "ツール定義は strict の有無に関係なく入力トークンとして数えられる。"
+  ],
+  "explanation": "strict: true を付けると、生成そのものがスキーマに沿うよう制約されます。その結果、tool_use の input は input_schema に必ず従い、name も有効なツール名になります。ただし、ツールを呼ぶこと自体は保証されません。呼び出しも確実にしたいなら、対応しているモデルでは tool_choice の any や tool と組み合わせます。また、保証されるのは「形」だけで、値の意味が正しいかはアプリ側で検証が必要です。strict を使う場合、スキーマは structured outputs と同じ JSON Schema の制限内で書き、additionalProperties: false を指定するのが一般的です。",
+  "takeaway": "strict が保証するのは input の形とツール名だけ。呼び出すかどうかと値の正しさは保証しない。",
+  "refs": [
+   {
+    "t": "Strict tool use",
+    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use"
+   }
+  ]
+ }
+]

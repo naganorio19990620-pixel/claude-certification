@@ -1,56 +1,95 @@
 import { useEffect, useState } from 'react';
-import type { Source } from './types';
-import { useProgress } from './storage';
+import type { Cert, Source } from './types';
+import { CERT, CERTS } from './data';
+import { lastCert, setLastCert, useProgress } from './storage';
 import { Quiz } from './components/Quiz';
 import { Review } from './components/Review';
+import { Top, certLabel } from './components/Top';
 
-type Route = 'quiz' | 'review';
-const routeOf = (): Route => (location.hash === '#review' ? 'review' : 'quiz');
+type Route = { page: 'top' } | { page: 'quiz' | 'review'; cert: Cert };
+
+// #/ … トップ、#/<資格ID> … 問題、#/<資格ID>/review … 復習
+function parse(): Route {
+  const [, id, sub] = location.hash.replace(/^#/, '').split('/');
+  const cert = id ? CERT[id] : undefined;
+  if (!cert) return { page: 'top' };
+  return { page: sub === 'review' ? 'review' : 'quiz', cert };
+}
 const keyOf = (s: Source) => (s.kind === 'all' ? 'all' : s.kind === 'domain' ? s.id : `ids:${s.label}:${s.ids.join(',')}`);
 
 export function App() {
-  const [route, setRoute] = useState<Route>(routeOf);
+  const [route, setRoute] = useState<Route>(parse);
   const [source, setSource] = useState<Source>({ kind: 'all' });
   const [nonce, setNonce] = useState(0);
-  const [p, setP, reset] = useProgress();
+  const [chartCert, setChartCert] = useState(() => {
+    const id = lastCert();
+    return id && CERT[id] ? id : (CERTS.find((c) => c.status === 'ready') ?? CERTS[0]).id;
+  });
+  const [p, setP] = useProgress();
 
   useEffect(() => {
-    const h = () => setRoute(routeOf());
+    const h = () => {
+      setRoute(parse());
+      window.scrollTo(0, 0);
+    };
     window.addEventListener('hashchange', h);
     return () => window.removeEventListener('hashchange', h);
   }, []);
 
-  const start = (s: Source) => {
+  const open = (cert: Cert, s: Source = { kind: 'all' }) => {
+    setLastCert(cert.id);
+    setChartCert(cert.id);
     setSource(s);
     setNonce((n) => n + 1);
-    location.hash = '#quiz';
-    setRoute('quiz');
+    if (location.hash !== `#/${cert.id}`) location.hash = `#/${cert.id}`;
+    setRoute({ page: 'quiz', cert });
     window.scrollTo(0, 0);
   };
 
+  const inCert = route.page !== 'top' ? route.cert : null;
+
   return (
     <>
-      <header>
+      <header className={route.page === 'top' ? 'wide' : undefined}>
         <div className="hd">
-          <a className="brand" href="#quiz">
-            CCDV-F <span>問題集</span>
+          <a className="brand" href="#/">
+            Claude 認定資格 <span>問題集</span>
           </a>
-          <nav>
-            <a href="#quiz" className={route === 'quiz' ? 'on' : ''}>
-              問題
-            </a>
-            <a href="#review" className={route === 'review' ? 'on' : ''}>
-              復習・記録
-            </a>
-          </nav>
+          {inCert && (
+            <nav>
+              <a href={`#/${inCert.id}`} className={route.page === 'quiz' ? 'on' : ''} onClick={() => setSource({ kind: 'all' })}>
+                問題
+              </a>
+              <a href={`#/${inCert.id}/review`} className={route.page === 'review' ? 'on' : ''}>
+                復習
+              </a>
+            </nav>
+          )}
         </div>
-      </header>
-      <main>
-        {route === 'quiz' ? (
-          <Quiz key={`${keyOf(source)}#${nonce}`} source={source} onSource={start} p={p} setP={setP} />
-        ) : (
-          <Review p={p} onStart={start} onReset={reset} />
+        {inCert && (
+          <div className="crumb">
+            <a href="#/">トップ</a> / {certLabel(inCert)}
+            {inCert.code && ` (${inCert.code})`}
+          </div>
         )}
+      </header>
+      <main className={route.page === 'top' ? 'wide' : undefined}>
+        {route.page === 'top' && (
+          <Top
+            p={p}
+            setP={setP}
+            chartCert={chartCert}
+            onChartCert={(id) => {
+              setChartCert(id);
+              setLastCert(id);
+            }}
+            onOpen={open}
+          />
+        )}
+        {route.page === 'quiz' && (
+          <Quiz key={`${route.cert.id}#${keyOf(source)}#${nonce}`} cert={route.cert} source={source} onSource={(s) => open(route.cert, s)} p={p} setP={setP} />
+        )}
+        {route.page === 'review' && <Review cert={route.cert} p={p} onStart={(s) => open(route.cert, s)} />}
       </main>
     </>
   );
