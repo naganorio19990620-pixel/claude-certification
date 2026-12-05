@@ -1,0 +1,15 @@
+{
+  "exam": "Claude Certified Developer: Foundations",
+  "short": "CCDV-F",
+  "estimated": true,
+  "verifiedAt": "2026-12-05",
+  "domains": [
+    { "id": "D1", "name": "Claude API の基礎", "weight": 20, "file": "d1-api.json", "topics": "Messages API、モデル選択、パラメータ、ストリーミング、エラーとレート制限、Batch API" },
+    { "id": "D2", "name": "プロンプト設計", "weight": 15, "file": "d2-prompt.json", "topics": "system prompt、XML タグ、few-shot、extended thinking、構造化出力" },
+    { "id": "D3", "name": "Tool use", "weight": 20, "file": "d3-tool-use.json", "topics": "ツール定義、tool_use / tool_result の往復、tool_choice、並列ツール、サーバーツール" },
+    { "id": "D4", "name": "エージェント開発", "weight": 20, "file": "d4-agents.json", "topics": "エージェントループ、Claude Agent SDK、サブエージェント、Claude Code" },
+    { "id": "D5", "name": "MCP", "weight": 10, "file": "d5-mcp.json", "topics": "アーキテクチャ、サーバー/クライアント、tools・resources・prompts、トランスポート" },
+    { "id": "D6", "name": "コンテキスト管理とコスト最適化", "weight": 10, "file": "d6-context.json", "topics": "prompt caching、トークン計測、コンテキストウィンドウ、モデルの使い分け" },
+    { "id": "D7", "name": "評価・安全性・運用", "weight": 5, "file": "d7-eval.json", "topics": "eval 設計、ハルシネーション対策、ガードレール、本番運用" }
+  ]
+}
