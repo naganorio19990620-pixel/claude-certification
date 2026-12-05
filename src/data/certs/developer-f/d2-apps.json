@@ -1,147 +1,1141 @@
 [
  {
-  "id": "tu001",
+  "id": "ap001",
   "domain": "D2",
   "topic": "tool_result の並び順",
   "type": "single",
-  "scenario": "社内ボットを実装している。Claude が `get_weather` を呼び出したので結果を返したところ、HTTP 400 エラーになった。送った user メッセージは次のとおり。",
+  "scenario": "社内ボットで Claude が `get_weather` を呼んだので結果を返したところ、HTTP 400 エラーになった。送った user メッセージは次のとおり。",
   "code": "{\"role\": \"user\", \"content\": [\n  {\"type\": \"text\", \"text\": \"天気を取得しました。\"},\n  {\"type\": \"tool_result\",\n   \"tool_use_id\": \"toolu_01A\",\n   \"content\": \"晴れ 18℃\"}\n]}",
-  "question": "エラーを解消する修正として最も適切なものはどれか。",
+  "question": "エラーを最も直接的に解消する修正はどれか。",
   "choices": [
-   "tool_result の content を文字列からブロック配列に変える",
-   "tool_use_id にツールの name の値を入れて送り直す",
-   "tool_result ブロックを content 配列の先頭に移す",
-   "tool_result を assistant メッセージの中に入れて送る"
+   "tool_result の content を文字列からブロック配列に変え、テキストは先頭に残して送り直す",
+   "tool_use_id にツールの name の値を入れ、どのツールの結果かを判別できるようにする",
+   "tool_result ブロックを content 配列の先頭に移し、補足のテキストはその後ろに置く",
+   "tool_result を assistant メッセージに入れ、ツールを呼んだ側の発言として履歴に残す"
   ],
-  "answer": [
-   2
-  ],
+  "answer": [2],
   "why": [
-   "content は文字列でもブロック配列でもよい。形式はエラーの原因ではない。",
-   "tool_use_id には tool_use ブロックの id を入れる。name ではない。",
+   "content は文字列でもブロック配列でもよく、形式はエラーの原因ではない。テキストが先頭のままなので 400 も消えない。",
+   "tool_use_id には tool_use ブロックの id を入れる。name を入れると対応が取れず、別のエラーになる。",
    "正解。tool_result を含む user メッセージでは、tool_result が content 配列の先頭に来る必要がある。",
    "ツールの結果は user メッセージで返す。assistant 側に入れる形式はない。"
   ],
-  "explanation": "ツールの結果を返す user メッセージには並び順のルールがあります。tool_result ブロックは content 配列の先頭に置き、テキストを添えるならすべての tool_result の後ろに置きます。テキストが先にあると 400 エラーになります。また、tool_result は対応する tool_use を含む assistant メッセージの直後のメッセージで返す必要があります。なお、tool_result の直後にテキストを足すと空の end_turn 応答が返りやすくなるため、公式ドキュメントは tool_result だけを送ることを勧めています。",
-  "takeaway": "結果を返す user メッセージは「tool_result が先、テキストは後」。tool_use を含む応答の直後に返す。",
+  "explanation": "ツールの結果を返す user メッセージには並び順のルールがあります。tool_result ブロックは content 配列の先頭に置き、テキストを添える場合はすべての tool_result の後ろに置きます。テキストが先にあると 400 エラーになります。また、tool_result は対応する tool_use を含む assistant メッセージの直後のメッセージで返す必要があり、間に別のメッセージは挟めません。なお、tool_result の直後にテキストを足すと空の `end_turn` 応答を招きやすいため、公式ドキュメントは tool_result だけを送ることを勧めています。",
+  "takeaway": "結果を返す user メッセージは「tool_result が先、テキストは後」。",
   "diagram": {
    "caption": "左は text が先頭にあるため 400 になる。右のように tool_result を先頭に置く。",
-   "svg": "<svg viewBox='0 0 640 215' role='img' aria-label='tool_result は user メッセージの先頭に置く'><defs><marker id='m-tu001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='20' y='24' class='ng-t b'>NG：text が先頭</text><text x='340' y='24' class='ok-t b'>OK：tool_result が先頭</text><text x='20' y='73' class='s'>assistant</text><text x='20' y='153' class='s'>user</text><rect x='100' y='50' width='90' height='36' rx='6' class='box'/><text x='145' y='73' text-anchor='middle'>text</text><rect x='200' y='50' width='110' height='36' rx='6' class='box'/><text x='255' y='73' text-anchor='middle'>tool_use</text><rect x='100' y='130' width='90' height='36' rx='6' class='ngb'/><text x='145' y='153' text-anchor='middle'>text</text><rect x='200' y='130' width='110' height='36' rx='6' class='box'/><text x='255' y='153' text-anchor='middle'>tool_result</text><line x1='255' y1='88' x2='255' y2='127' stroke='currentColor' marker-end='url(#m-tu001)'/><text x='20' y='200' class='ng-t'>HTTP 400</text><text x='340' y='73' class='s'>assistant</text><text x='340' y='153' class='s'>user</text><rect x='420' y='50' width='90' height='36' rx='6' class='box'/><text x='465' y='73' text-anchor='middle'>text</text><rect x='520' y='50' width='110' height='36' rx='6' class='box'/><text x='575' y='73' text-anchor='middle'>tool_use</text><rect x='420' y='130' width='110' height='36' rx='6' class='okb'/><text x='475' y='153' text-anchor='middle'>tool_result</text><rect x='540' y='130' width='90' height='36' rx='6' class='box'/><text x='585' y='153' text-anchor='middle'>text</text><line x1='560' y1='88' x2='490' y2='127' stroke='currentColor' marker-end='url(#m-tu001)'/><text x='340' y='200' class='ok-t'>成功</text></svg>"
+   "svg": "<svg viewBox='0 0 640 215' role='img' aria-label='tool_result は user メッセージの先頭に置く'><defs><marker id='m-ap001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='20' y='24' class='ng-t b'>NG：text が先頭</text><text x='340' y='24' class='ok-t b'>OK：tool_result が先頭</text><text x='20' y='73' class='s'>assistant</text><text x='20' y='153' class='s'>user</text><rect x='100' y='50' width='90' height='36' rx='6' class='box'/><text x='145' y='73' text-anchor='middle'>text</text><rect x='200' y='50' width='110' height='36' rx='6' class='box'/><text x='255' y='73' text-anchor='middle'>tool_use</text><rect x='100' y='130' width='90' height='36' rx='6' class='ngb'/><text x='145' y='153' text-anchor='middle'>text</text><rect x='200' y='130' width='110' height='36' rx='6' class='box'/><text x='255' y='153' text-anchor='middle'>tool_result</text><line x1='255' y1='88' x2='255' y2='127' stroke='currentColor' marker-end='url(#m-ap001)'/><text x='20' y='200' class='ng-t'>HTTP 400</text><text x='340' y='73' class='s'>assistant</text><text x='340' y='153' class='s'>user</text><rect x='420' y='50' width='90' height='36' rx='6' class='box'/><text x='465' y='73' text-anchor='middle'>text</text><rect x='520' y='50' width='110' height='36' rx='6' class='box'/><text x='575' y='73' text-anchor='middle'>tool_use</text><rect x='420' y='130' width='110' height='36' rx='6' class='okb'/><text x='475' y='153' text-anchor='middle'>tool_result</text><rect x='540' y='130' width='90' height='36' rx='6' class='box'/><text x='585' y='153' text-anchor='middle'>text</text><line x1='560' y1='88' x2='490' y2='127' stroke='currentColor' marker-end='url(#m-ap001)'/><text x='340' y='200' class='ok-t'>成功</text></svg>"
   },
-  "refs": [
-   {
-    "t": "Handle tool calls",
-    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
-   }
-  ]
+  "refs": [{ "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" }]
  },
  {
-  "id": "tu002",
+  "id": "ap002",
   "domain": "D2",
   "topic": "並列ツール呼び出しの結果の返し方",
   "type": "single",
-  "scenario": "株価アプリで、Claude が1回の応答の中で `get_stock(A社)` と `get_stock(B社)` の2つの tool_use ブロックを返した。",
+  "scenario": "株価アプリで、Claude が1回の応答の中で `get_stock`（A社）と `get_stock`（B社）の2つの tool_use ブロックを返した。アプリは2つを並行して実行し、両方の結果を得た。",
   "question": "2つの結果を Claude に返す方法として正しいものはどれか。",
   "choices": [
-   "1つの user メッセージに2つの tool_result を並べる",
-   "tool_result ごとに user メッセージを分けて2回送る",
-   "先に終わった1件だけ返し、残りは次のターンで返す",
-   "2つの結果を1つの tool_result にまとめて返す"
+   "tool_result ごとに user メッセージを分けて2回送り、結果が届いた順に Claude へ渡す",
+   "2つの tool_result を1つの user メッセージに並べ、それぞれ tool_use_id で対応づける",
+   "先に終わった A 社の結果だけ返し、B 社の結果は次のターンの user メッセージで返す",
+   "2社の結果を1つの文字列に連結し、A 社の tool_use_id を付けた tool_result で返す"
   ],
-  "answer": [
-   0
-  ],
+  "answer": [1],
   "why": [
-   "正解。並列呼び出しの結果は、1つの user メッセージにすべて入れ、tool_use_id でそれぞれ対応づける。",
-   "結果ごとにメッセージを分けるのは公式ドキュメントが明示している誤り。Claude が並列呼び出しを避けるようになる原因にもなる。",
-   "すべての tool_use に、直後のメッセージで tool_result を返す必要がある。1件でも欠けると 400 エラーになる。",
-   "tool_result は tool_use_id で1対1に対応する。片方の ID にまとめると、もう片方の結果が欠ける。"
+   "結果ごとにメッセージを分けるのは、公式ドキュメントが挙げる典型的な誤り。Claude が並列呼び出しを避けるようになる原因にもなる。",
+   "正解。並列呼び出しの結果は、次の1つの user メッセージにすべて入れ、各 tool_result の tool_use_id で呼び出しと対応づける。",
+   "すべての tool_use に対して、直後のメッセージで tool_result を返す必要がある。1件でも欠けると 400 エラーになる。",
+   "tool_result は tool_use_id で1対1に対応する。片方の ID にまとめると、B 社の呼び出しに対する結果が欠ける。"
   ],
-  "explanation": "Claude は1回の応答で複数の tool_use ブロックを返すことがあります（並列ツール呼び出し）。その場合は、すべての tool_result を次の1つの user メッセージに並べ、各ブロックの tool_use_id を対応する tool_use の id にします。どの順で実行するかはアプリ側が自由に決めて構いません。実行しなかった呼び出しにも、is_error: true の tool_result を返します。",
+  "explanation": "Claude は1回の応答で複数の tool_use ブロックを返すことがあります（並列ツール呼び出し）。その場合は、すべての tool_result を次の1つの user メッセージに並べ、各ブロックの tool_use_id を対応する tool_use の id にします。実行順序はアプリが自由に決めてよく、並行でも順番でも構いません。実行しなかった呼び出しがあれば、`is_error: true` の tool_result を返します。結果をメッセージごとに分けて返すと、Claude が並列呼び出しをしなくなる原因になります。",
   "takeaway": "並列呼び出しの結果は「1つの user メッセージに全部」。tool_use と tool_result は id で1対1。",
   "diagram": {
    "caption": "上の2つの tool_use に対し、左のようにメッセージを分けず、右のように1つにまとめて返す。",
-   "svg": "<svg viewBox='0 0 640 250' role='img' aria-label='並列ツール呼び出しの結果は1つの user メッセージで返す'><text x='20' y='45' class='s'>assistant</text><rect x='110' y='22' width='140' height='36' rx='6' class='box'/><text x='180' y='45' text-anchor='middle'>tool_use A</text><rect x='260' y='22' width='140' height='36' rx='6' class='box'/><text x='330' y='45' text-anchor='middle'>tool_use B</text><text x='20' y='100' class='ng-t b'>NG：分けて送る</text><rect x='20' y='112' width='160' height='52' rx='8' class='frame'/><rect x='30' y='120' width='140' height='36' rx='6' class='ngb'/><text x='100' y='143' text-anchor='middle'>result A</text><text x='190' y='143' class='s'>user</text><rect x='20' y='176' width='160' height='52' rx='8' class='frame'/><rect x='30' y='184' width='140' height='36' rx='6' class='ngb'/><text x='100' y='207' text-anchor='middle'>result B</text><text x='190' y='207' class='s'>user</text><text x='340' y='100' class='ok-t b'>OK：1つの user メッセージ</text><rect x='340' y='112' width='300' height='52' rx='8' class='frame'/><rect x='350' y='120' width='135' height='36' rx='6' class='okb'/><text x='417' y='143' text-anchor='middle'>result A</text><rect x='495' y='120' width='135' height='36' rx='6' class='okb'/><text x='562' y='143' text-anchor='middle'>result B</text><text x='340' y='184' class='s'>user</text></svg>"
+   "svg": "<svg viewBox='0 0 640 250' role='img' aria-label='並列ツール呼び出しの結果は1つの user メッセージで返す'><text x='20' y='45' class='s'>assistant</text><rect x='110' y='22' width='140' height='36' rx='6' class='box'/><text x='180' y='45' text-anchor='middle'>tool_use A</text><rect x='260' y='22' width='140' height='36' rx='6' class='box'/><text x='330' y='45' text-anchor='middle'>tool_use B</text><text x='20' y='100' class='ng-t b'>NG：分けて送る</text><rect x='20' y='112' width='160' height='52' rx='8' class='frame'/><rect x='30' y='120' width='140' height='36' rx='6' class='ngb'/><text x='100' y='143' text-anchor='middle'>result A</text><text x='190' y='143' class='s'>user</text><rect x='20' y='176' width='160' height='52' rx='8' class='frame'/><rect x='30' y='184' width='140' height='36' rx='6' class='ngb'/><text x='100' y='207' text-anchor='middle'>result B</text><text x='190' y='207' class='s'>user</text><text x='340' y='100' class='ok-t b'>OK：1つの user メッセージ</text><rect x='340' y='112' width='290' height='52' rx='8' class='frame'/><rect x='350' y='120' width='130' height='36' rx='6' class='okb'/><text x='415' y='143' text-anchor='middle'>result A</text><rect x='490' y='120' width='130' height='36' rx='6' class='okb'/><text x='555' y='143' text-anchor='middle'>result B</text><text x='340' y='184' class='s'>user</text></svg>"
   },
   "refs": [
-   {
-    "t": "Parallel tool use",
-    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use"
-   },
-   {
-    "t": "Handle tool calls",
-    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
-   }
+   { "t": "Parallel tool use", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use" },
+   { "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" }
   ]
  },
  {
-  "id": "tu003",
+  "id": "ap003",
   "domain": "D2",
-  "topic": "tool_choice の使い分け",
+  "topic": "tool_choice none とキャッシュ",
   "type": "single",
-  "scenario": "5つのツールを定義したエージェントで、会話の最後に「ここまでの内容を要約して」と送る。この1回だけはツールを使わずテキストで答えさせたい。prompt caching で tools と system prompt をキャッシュしているので、その効果も保ちたい。",
+  "scenario": "`claude-opus-5-5` で5つのツールを定義したエージェントがある。会話の最後に「ここまでの内容を要約して」と送るとき、この1回だけはツールを使わずテキストで答えさせたい。tools と system prompt は prompt caching でキャッシュしており、その効果も保ちたい。",
   "question": "最も適切な設定はどれか。",
   "choices": [
-   "tool_choice を auto にして、system prompt で使用を禁じる",
-   "このリクエストだけ tools 配列を空にして送る",
-   "tool_choice を any にして、要約用ツールを追加する",
-   "tools はそのまま送り、tool_choice を none にする"
+   "tools はそのまま送り、tool_choice を none にしてツールを使わない応答にする",
+   "このリクエストだけ tools 配列を空にして送り、ツールを呼べない状態で答えさせる",
+   "tool_choice を any にして要約用ツールを追加し、その入力として要約を受け取る",
+   "tool_choice は auto のまま、system prompt にツールの使用を禁じる一文を足す"
   ],
-  "answer": [
-   3
-  ],
+  "answer": [0],
   "why": [
-   "auto は使うかどうかを Claude に任せる設定。指示を書いてもツールを呼ばない保証にはならない。",
-   "tools はキャッシュの先頭部分にあたる。中身を変えるとキャッシュ全体が無効になる。",
-   "any は「いずれかのツールを必ず使う」設定で、テキストだけの回答とは逆の結果になる。",
-   "正解。none はツールの使用を禁止する。tools 配列は変わらないので、ツール定義と system prompt のキャッシュも生きる。"
+   "正解。none はツールの使用を禁止する。tools 配列は変わらないので、ツール定義と system prompt のキャッシュは残り、作り直しになるのはメッセージ部分だけ。",
+   "tools はキャッシュされる接頭辞の先頭にある。ツール定義を変えると、tools・system・messages のキャッシュがすべて無効になる。",
+   "Opus 5.5 は tool_choice の any と tool に 400 エラーを返す。そもそも any は「必ずツールを使う」設定で、目的と逆になる。",
+   "auto は使うかどうかを Claude に任せる設定で、禁止の保証にならない。system prompt を書き換えると system 以降のキャッシュも無効になる。"
   ],
-  "explanation": "tool_choice には auto（使うかは Claude が判断。ツールがあるときの既定値）、any（いずれかのツールを必ず使う）、tool（指定したツールを必ず使う）、none（ツールを使わない。ツールがないときの既定値）の4つがあります。tool_choice を変えると、キャッシュされたメッセージ部分は無効になりますが、ツール定義と system prompt のキャッシュは残ります。一方、tools 配列の中身を変えるとキャッシュ全体が無効になります。補足として、Opus 5.5 と Sonnet 5.5 などは any と tool に 400 エラーを返します。これらのモデルで確実に呼ばせたいときは、auto と strict tool use の組み合わせなどが勧められています。",
-  "takeaway": "ツールを一時的に使わせないなら、tools は消さずに tool_choice: none。",
+  "explanation": "tool_choice には auto（ツールがあるときの既定）、any（いずれかのツールを必ず使う）、tool（指定したツールを必ず使う）、none（ツールを使わない）の4つがあります。tool_choice を変えると、キャッシュのうちメッセージ部分は作り直しになりますが、ツール定義と system prompt のキャッシュは残ります。一方、tools の中身を変えるとキャッシュ全体が無効になります。なお、Opus 5.5 や Sonnet 5.5 などは any と tool に 400 を返すため、確実にツールを呼ばせたいときは auto と strict tool use の組み合わせなどを使います。",
+  "takeaway": "一時的にツールを使わせないなら、tools は消さずに tool_choice: none。",
   "refs": [
-   {
-    "t": "Define tools（tool_choice）",
-    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
-   }
+   { "t": "Define tools（tool_choice）", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools" },
+   { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
   ]
  },
  {
-  "id": "tu008",
+  "id": "ap004",
   "domain": "D2",
   "topic": "サーバーツールと pause_turn",
   "type": "single",
-  "scenario": "サーバーツール `web_search` を使って長い調査レポートを作らせたところ、応答の stop_reason が `pause_turn` だった。",
+  "scenario": "サーバーツール `web_search` を使って競合調査レポートを作らせたところ、応答の `stop_reason` が `pause_turn` だった。content には `server_tool_use` と `web_search_tool_result` のブロックが並んでいる。",
   "question": "次に行う処理として最も適切なものはどれか。",
   "choices": [
-   "web_search の結果を自前で取り、tool_result で返す",
-   "「続けてください」という user メッセージを足して送る",
-   "max_tokens を増やし、最初のリクエストを送り直す",
-   "応答をそのまま assistant として足し、再送する"
+   "web_search の結果を自前で取得し、tool_result ブロックとして user メッセージで返す",
+   "「続けてください」という user メッセージを末尾に足し、同じ tools で再送する",
+   "max_tokens を引き上げ、最初の user メッセージだけで同じリクエストを送り直す",
+   "応答の content をそのまま assistant メッセージに足し、同じ tools で再送する"
   ],
-  "answer": [
-   3
-  ],
+  "answer": [3],
   "why": [
    "web_search はサーバー側で実行され、結果は web_search_tool_result として応答に入る。アプリが tool_result を返すものではない。",
-   "pause_turn のときは、user メッセージを足さずに再送する。",
-   "pause_turn は出力の上限ではなく、サーバー側のループ回数の上限で止まったことを示す。最初から送り直すとそれまでの検索が無駄になる。",
+   "pause_turn のときは user メッセージを足さずに再送する。足すとターンの続きとして扱われない。",
+   "pause_turn は出力の上限ではなく、サーバー側のループの回数上限で止まったことを示す。最初から送り直すとそれまでの検索が無駄になる。",
    "正解。止まった応答の content を assistant メッセージとしてそのまま足し、同じ tools で再送すれば続きから再開する。"
   ],
-  "explanation": "web_search、web_fetch、コード実行などのサーバーツールは Anthropic 側で実行されるため、アプリが処理を書く必要はありません。応答には server_tool_use ブロックと、その結果の web_search_tool_result などが含まれます。サーバー側のループが1リクエストあたりの上限（既定では10回）に達すると、stop_reason が pause_turn になります。その場合は応答の content をそのまま assistant メッセージとして足し、同じ tools で再送します。継続の回数には上限を設けます。なお、サーバーツールとクライアントツールを同じターンで使った場合は stop_reason が tool_use になり、クライアントツールの tool_result だけを返します。",
+  "explanation": "web_search などのサーバーツールは Anthropic 側で実行され、応答には `server_tool_use` ブロックとその結果のブロックが入ります。サーバー側のループが1リクエストあたりの反復上限（既定は10回）に達すると、`stop_reason` が `pause_turn` になります。その場合は応答の content を変更せずに assistant メッセージとして足し、user メッセージは足さずに再送します。継続の回数にはアプリ側で上限を設けます。なお、Claude がアプリ側で実行するツールを呼んで止まったときの stop_reason は必ず `tool_use` で、`pause_turn` にはなりません。",
   "takeaway": "pause_turn なら「応答をそのまま足して再送」。サーバーツールに tool_result は返さない。",
   "diagram": {
    "caption": "サーバー側のループが上限に達すると pause_turn で一時停止する。応答をそのまま返すと続きから再開する。",
-   "svg": "<svg viewBox='0 0 640 250' role='img' aria-label='pause_turn を受けたら応答をそのまま足して再送する'><defs><marker id='m-tu008' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='90' y='22' text-anchor='middle' class='b'>アプリ</text><text x='500' y='22' text-anchor='middle' class='b'>Claude API</text><line x1='90' y1='32' x2='90' y2='240' class='life'/><line x1='500' y1='32' x2='500' y2='240' class='life'/><line x1='92' y1='60' x2='496' y2='60' stroke='currentColor' marker-end='url(#m-tu008)'/><text x='295' y='52' text-anchor='middle' class='s'>リクエスト（tools に web_search）</text><rect x='420' y='76' width='160' height='32' rx='6' class='hlb'/><text x='500' y='97' text-anchor='middle'>検索を繰り返す</text><line x1='496' y1='134' x2='94' y2='134' stroke='currentColor' marker-end='url(#m-tu008)'/><text x='295' y='126' text-anchor='middle' class='s'>stop_reason: pause_turn</text><line x1='92' y1='180' x2='496' y2='180' class='hl' marker-end='url(#m-tu008)'/><text x='295' y='172' text-anchor='middle' class='hl-t b'>応答を assistant として足して再送</text><line x1='496' y1='226' x2='94' y2='226' stroke='currentColor' marker-end='url(#m-tu008)'/><text x='295' y='218' text-anchor='middle' class='s'>続きから完了（end_turn）</text></svg>"
+   "svg": "<svg viewBox='0 0 640 250' role='img' aria-label='pause_turn を受けたら応答をそのまま足して再送する'><defs><marker id='m-ap004' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='90' y='22' text-anchor='middle' class='b'>アプリ</text><text x='500' y='22' text-anchor='middle' class='b'>Claude API</text><line x1='90' y1='32' x2='90' y2='240' class='life'/><line x1='500' y1='32' x2='500' y2='240' class='life'/><line x1='92' y1='60' x2='496' y2='60' stroke='currentColor' marker-end='url(#m-ap004)'/><text x='295' y='52' text-anchor='middle' class='s'>リクエスト（tools に web_search）</text><rect x='420' y='76' width='160' height='32' rx='6' class='hlb'/><text x='500' y='97' text-anchor='middle'>検索を繰り返す</text><line x1='496' y1='134' x2='94' y2='134' stroke='currentColor' marker-end='url(#m-ap004)'/><text x='295' y='126' text-anchor='middle' class='s'>stop_reason: pause_turn</text><line x1='92' y1='180' x2='496' y2='180' class='hl' marker-end='url(#m-ap004)'/><text x='295' y='172' text-anchor='middle' class='hl-t b'>応答を assistant として足して再送</text><line x1='496' y1='226' x2='94' y2='226' stroke='currentColor' marker-end='url(#m-ap004)'/><text x='295' y='218' text-anchor='middle' class='s'>続きから完了（end_turn）</text></svg>"
   },
   "refs": [
-   {
-    "t": "Server tools",
-    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/server-tools"
-   },
-   {
-    "t": "Handling stop reasons",
-    "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons"
-   }
+   { "t": "Handling stop reasons", "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons" },
+   { "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" }
+  ]
+ },
+ {
+  "id": "ap005",
+  "domain": "D2",
+  "topic": "adaptive thinking への移行",
+  "type": "single",
+  "scenario": "旧モデル向けに書いた要約サービスのモデル ID を `claude-opus-5-5` に変えたところ、すべてのリクエストが次のエラーで失敗するようになった。",
+  "code": "// リクエスト（抜粋）\n{\"model\": \"claude-opus-5-5\", \"max_tokens\": 16000,\n \"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 8000}, ...}\n\n// レスポンス: HTTP 400 invalid_request_error\n\"thinking.type.enabled\" is not supported for this model.\nUse \"thinking.type.adaptive\" and \"output_config.effort\"\nto control thinking behavior.",
+  "question": "最も適切な修正はどれか。",
+  "choices": [
+   "thinking を disabled に変え、思考を止めて移行前と同じくらいの出力量に戻す",
+   "budget_tokens を max_tokens の半分以下に下げ、思考予算の上限を守って送り直す",
+   "400 を一時的な失敗とみなし、指数バックオフで同じリクエストを数回送り直す",
+   "thinking を adaptive に変え、思考の量は output_config.effort の値で調整する"
+  ],
+  "answer": [3],
+  "why": [
+   "Opus 5.5 は思考が常に有効で、`thinking: {\"type\": \"disabled\"}` も 400 になる。思考を止める設定はない。",
+   "budget_tokens による手動の思考予算（extended thinking）自体が Opus 5.5 では受け付けられない。値を下げても 400 は消えない。",
+   "400 はリクエストの形式や内容の誤りで、同じ内容を送り直しても結果は変わらない。",
+   "正解。Claude 4.7 以降は adaptive thinking だけを受け付ける。思考の量は `output_config.effort` で調整する。"
+  ],
+  "explanation": "Claude 4.7 以降のモデルは、`thinking.type: \"enabled\"` と `budget_tokens` による手動の思考予算を受け付けず、400 を返します。代わりに adaptive thinking を使い、モデルが要求ごとに考えるかどうかと深さを決めます。調整には `output_config.effort`（low〜max）を使い、これは thinking オブジェクトの中ではなく output_config に書きます。Opus 5.5 は thinking を省略しても adaptive で動き、`disabled` も 400 になります。エラーメッセージ自体が直し方を示しているので、400 は再送ではなくリクエストの修正で解決します。",
+  "takeaway": "新しいモデルの思考は adaptive＋effort。budget_tokens と disabled は 400 になりうる。",
+  "refs": [
+   { "t": "Claude API errors（Common validation errors）", "u": "https://platform.claude.com/docs/en/api/errors" },
+   { "t": "Steering thinking", "u": "https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost" }
+  ]
+ },
+ {
+  "id": "ap006",
+  "domain": "D2",
+  "topic": "effort と max_tokens",
+  "type": "multi",
+  "scenario": "`claude-opus-5-5` を adaptive thinking・`output_config.effort: \"high\"` で使う分析 API がある。`max_tokens` は思考なしの回答を想定して 2000 にしている。難しい質問でだけ、応答が `stop_reason: \"max_tokens\"` で返り、text ブロックが無いことがある。",
+  "question": "この問題への対処として適切なものを2つ選べ。",
+  "choices": [
+   "thinking を disabled に変え、思考を使わずに回答テキストだけを出させる",
+   "max_tokens を引き上げ、思考と回答テキストの両方が収まる余裕を持たせる",
+   "thinking に budget_tokens を追加し、思考トークンの上限を明示して固定する",
+   "output_config.effort を下げ、思考に回る量を減らして回答に予算を残す",
+   "同じリクエストを再送し、思考が短く済んで回答まで届く応答を待って使う"
+  ],
+  "answer": [1, 3],
+  "why": [
+   "Opus 5.5 は思考を止められず、`disabled` は 400 になる。",
+   "正解。max_tokens は思考と回答の合計に対する上限。思考に使われる分を見込んで引き上げる。",
+   "adaptive thinking には思考トークンの予算を指定するパラメータが無い。Opus 5.5 では budget_tokens を使う手動モードも受け付けられない。",
+   "正解。effort は思考にどれだけ使うかの目安。下げると思考が減り、回答テキストに予算が残る。",
+   "同じ条件なら同じように上限に達しやすい。決まった停止条件を一時的な失敗として扱っても解決しない。"
+  ],
+  "explanation": "adaptive thinking では、`max_tokens` が思考と回答テキストを合わせた出力の上限です。思考なしの回答に合わせた値のままだと、effort が high 以上のときに思考だけで上限に達し、text ブロックが無いまま `max_tokens` で止まることがあります。対処は2つで、推論が必要な質問なら max_tokens を引き上げ、考えすぎているなら effort を下げます。思考トークンの予算を直接指定する手段は無く、Opus 5.5 では思考を止めることもできません。どちらを選ぶかは、打ち切られた質問で推論が品質に効いているかで判断します。",
+  "takeaway": "max_tokens は「思考＋回答」の上限。足りなければ上限を上げるか effort を下げる。",
+  "diagram": {
+   "caption": "上は思考が max_tokens を使い切り回答が出ない状態。下は上限か effort を調整して回答の余地を残した状態。",
+   "svg": "<svg viewBox='0 0 640 205' role='img' aria-label='max_tokens は思考と回答テキストの合計に対する上限'><text x='20' y='24' class='b'>max_tokens ＝ 思考＋回答テキストの合計の上限</text><text x='20' y='71' class='ng-t b'>NG</text><rect x='70' y='48' width='400' height='36' rx='6' class='hlb'/><text x='270' y='71' text-anchor='middle'>思考で上限を使い切る</text><rect x='470' y='48' width='150' height='36' rx='6' class='ghost'/><text x='545' y='71' text-anchor='middle' class='s'>回答なし</text><text x='70' y='106' class='ng-t'>stop_reason: max_tokens（text ブロック無し）</text><text x='20' y='155' class='ok-t b'>OK</text><rect x='70' y='132' width='300' height='36' rx='6' class='hlb'/><text x='220' y='155' text-anchor='middle'>思考</text><rect x='370' y='132' width='250' height='36' rx='6' class='okb'/><text x='495' y='155' text-anchor='middle'>回答テキスト</text><text x='70' y='192' class='s'>max_tokens を上げる、または effort を下げる</text></svg>"
+  },
+  "refs": [
+   { "t": "Steering thinking（Cost control）", "u": "https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost" },
+   { "t": "Claude API errors（Thinking cannot be disabled）", "u": "https://platform.claude.com/docs/en/api/errors" }
+  ]
+ },
+ {
+  "id": "ap007",
+  "domain": "D2",
+  "topic": "画像入力と Files API",
+  "type": "single",
+  "scenario": "製品検査アプリが、同じ基準画像（PNG）を毎回 base64 でリクエストに埋め込み、検査対象の写真と並べて比較させている。基準画像は数か月変わらないが、毎回のエンコードとリクエストの大きさが負担になっている。",
+  "question": "基準画像の渡し方として最も適切な変更はどれか。",
+  "choices": [
+   "基準画像を Files API で一度アップロードし、image ブロックの source に file_id を指定する",
+   "基準画像を Files API でアップロードし、PDF と同じく document ブロックで file_id を参照する",
+   "基準画像の base64 文字列を system prompt に貼り付け、テキストとしてキャッシュさせる",
+   "基準画像を container_upload ブロックで渡し、コード実行環境の入力ファイルとして読ませる"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。画像は Files API で一度アップロードすれば、以降は image ブロックの `source: {\"type\": \"file\", \"file_id\": ...}` で参照できる。",
+   "document ブロックは PDF とプレーンテキスト用。画像を document で参照すると、ファイル形式とブロックの不一致で 400 になる。",
+   "system prompt の文字列に貼った base64 は画像として解釈されず、ただの長い文字列としてトークンを消費する。",
+   "container_upload はコード実行ツールにファイルを渡すためのブロック。Claude が画像として見て比較する用途には合わない。"
+  ],
+  "explanation": "API で画像を渡す方法は、base64・URL・Files API の file_id の3種類です。何度も使う画像やエンコードの手間を省きたい画像は、Files API で一度アップロードし、image ブロックで file_id を参照するのが公式の推奨です。Files API ではファイルの種類ごとに使うブロックが決まっており、PDF とテキストは document、画像は image、コード実行で分析するデータは container_upload です。種類とブロックが合わないと 400 エラーになります。なお、参照したファイルの内容は通常どおり入力トークンとして課金されます。",
+  "takeaway": "繰り返し使う画像は Files API に上げて image ブロックから file_id で参照する。",
+  "refs": [
+   { "t": "Vision", "u": "https://platform.claude.com/docs/en/build-with-claude/vision" },
+   { "t": "Files API", "u": "https://platform.claude.com/docs/en/build-with-claude/files" }
+  ]
+ },
+ {
+  "id": "ap008",
+  "domain": "D2",
+  "topic": "プリフィルから structured outputs へ",
+  "type": "single",
+  "scenario": "旧モデルでは、最後の assistant メッセージに `{` をプリフィルして JSON だけを出させる抽出処理を使っていた。モデルを `claude-sonnet-5-5` に変えたところ、すべてのリクエストが 400 `invalid_request_error`（プリフィルに対応していないという内容）で失敗するようになった。",
+  "question": "最も適切な修正はどれか。",
+  "choices": [
+   "最後の assistant メッセージを空文字にして、プリフィルの形だけを残して送り直す",
+   "プリフィルをやめ、output_config.format に JSON スキーマを指定して形式を固定する",
+   "プリフィルの `{` を system prompt の末尾に移し、応答の先頭文字として扱わせる",
+   "tool_choice で抽出用ツールを強制し、tool_use ブロックの input から JSON を取る"
+  ],
+  "answer": [1],
+  "why": [
+   "最後に assistant メッセージを置くこと自体がプリフィルで、4.6 以降のモデルでは中身にかかわらず受け付けられない。",
+   "正解。プリフィルの代替として structured outputs を使えば、応答をスキーマどおりの JSON に制約できる。",
+   "system prompt の指示は応答の書き出しを保証しない。プリフィルと同じ効果は得られない。",
+   "Sonnet 5.5 は tool_choice の any と tool に 400 を返すため、ツールの強制はできない。"
+  ],
+  "explanation": "Claude 4.6 以降のモデルは、messages の最後に assistant メッセージを置くプリフィルに 400 エラーを返します。JSON を確実に得たいときの公式の代替は structured outputs で、`output_config.format` に `type: \"json_schema\"` とスキーマを指定すると、応答の text ブロックがスキーマに沿った JSON になります。書式の指示だけなら system prompt でも可能ですが、書き出しは保証されないのでコード側で確認が必要です。ツールの強制も代替になりえますが、Sonnet 5.5 や Opus 5.5 は any と tool を受け付けません。",
+  "takeaway": "新しいモデルでプリフィルは 400。JSON が欲しければ output_config.format を使う。",
+  "refs": [
+   { "t": "Using the Messages API（Prefill）", "u": "https://platform.claude.com/docs/en/build-with-claude/working-with-messages" },
+   { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" },
+   { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+  ]
+ },
+ {
+  "id": "ap009",
+  "domain": "D2",
+  "topic": "リアルタイムと Message Batches の使い分け",
+  "type": "multi",
+  "scenario": "EC サイトで毎晩4万件の商品説明を生成している。結果は翌朝までにそろえばよい。現在はリアルタイムの Messages API に大量の並列リクエストを送っており、429 が頻発し、費用も膨らんでいる。",
+  "question": "この処理の設計として適切なものを2つ選べ。",
+  "choices": [
+   "Message Batches API にまとめて送り、処理が終わったら結果をまとめて取得する",
+   "結果ファイルの行は送信順に並ぶ前提で、行番号で元の商品と対応づけて保存する",
+   "各リクエストに一意の custom_id を付け、結果は custom_id で元の商品と突き合わせる",
+   "各リクエストに stream: true を付け、生成途中のテキストを逐次保存して進捗を見る",
+   "結果は後の監査でも Batches API から再取得できる前提で、自前の保存は省略する"
+  ],
+  "answer": [0, 2],
+  "why": [
+   "正解。即時の応答が不要な大量処理は Message Batches API の用途で、料金は通常の半額になり、多くは1時間以内に終わる。",
+   "結果の順序は保証されない。行番号で対応づけると、説明が別の商品に紐づく。",
+   "正解。custom_id は結果と元のリクエストを突き合わせるためのもので、順序が保証されないため必須の設計になる。",
+   "バッチのリクエストには stream: true を指定できず、検証エラーになる。結果は1つのファイルとして返る。",
+   "バッチの結果を取得できるのは作成から29日間だけ。長期の保管が必要なら自前で保存する。"
+  ],
+  "explanation": "Message Batches API は、即時の応答が要らない大量のリクエストを非同期に処理する仕組みで、料金は標準の50%、多くのバッチは1時間以内に終わり、24時間以内に終わらなかった分は expired になります。結果は .jsonl で返り、順序が保証されないため、各リクエストに付けた custom_id で突き合わせます。バッチには stream や fast mode などの一部パラメータを入れられません。結果の取得期限は作成から29日なので、監査用の保管は自前で行います。リアルタイム処理とバッチは、応答の速さが要件かどうかで使い分けます。",
+  "takeaway": "急がない大量処理は Batches。結果は custom_id で突き合わせ、29日以内に取得・保存する。",
+  "diagram": {
+   "caption": "バッチは非同期に処理され、結果は順不同で返るため custom_id で突き合わせる。",
+   "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='バッチの結果は順不同なので custom_id で突き合わせる'><defs><marker id='m-ap009' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='50' width='120' height='40' rx='6' class='box'/><text x='80' y='75' text-anchor='middle'>4万件の要求</text><rect x='180' y='50' width='150' height='40' rx='6' class='hlb'/><text x='255' y='75' text-anchor='middle'>Message Batches</text><rect x='370' y='50' width='110' height='40' rx='6' class='box'/><text x='425' y='75' text-anchor='middle'>結果 .jsonl</text><rect x='520' y='50' width='110' height='40' rx='6' class='okb'/><text x='575' y='75' text-anchor='middle'>商品へ保存</text><line x1='142' y1='70' x2='177' y2='70' stroke='currentColor' marker-end='url(#m-ap009)'/><line x1='332' y1='70' x2='367' y2='70' stroke='currentColor' marker-end='url(#m-ap009)'/><line x1='482' y1='70' x2='517' y2='70' stroke='currentColor' marker-end='url(#m-ap009)'/><text x='80' y='116' text-anchor='middle' class='s'>custom_id 付与</text><text x='255' y='116' text-anchor='middle' class='s'>非同期・半額</text><text x='425' y='116' text-anchor='middle' class='s'>順不同</text><text x='575' y='116' text-anchor='middle' class='s'>ID で突き合わせ</text><text x='255' y='150' text-anchor='middle' class='s'>結果の取得は作成から29日まで</text></svg>"
+  },
+  "refs": [
+   { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" },
+   { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" }
+  ]
+ },
+ {
+  "id": "ap010",
+  "domain": "D2",
+  "topic": "ストリーミングでのツール入力の組み立て",
+  "type": "single",
+  "scenario": "ツールを使う応答をストリーミングで受け取る処理を自作したところ、ツールが呼ばれるたびに例外で落ちる。該当部分とエラーは次のとおり。",
+  "code": "for await (const ev of stream) {\n  if (ev.type === \"content_block_delta\" &&\n      ev.delta.type === \"input_json_delta\") {\n    const input = JSON.parse(ev.delta.partial_json);\n    await runTool(input);\n  }\n}\n\n// SyntaxError: Unexpected end of JSON input",
+  "question": "欠陥を最も直接的に直す変更はどれか。",
+  "choices": [
+   "input_json_delta を無視し、message_start に含まれる tool_use の input をそのまま使う",
+   "解析に失敗した断片は捨て、最後に届いた partial_json だけを JSON として解析して使う",
+   "partial_json をブロックごとに連結し、content_block_stop を受けてから JSON として解析する",
+   "解析エラーを一時的な障害とみなして同じリクエストを再送し、完全な JSON が届くまで待つ"
+  ],
+  "answer": [2],
+  "why": [
+   "message_start の Message は content が空で、tool_use の input はまだ入っていない。",
+   "1つの断片は input 全体の一部にすぎない。最後の断片だけを解析しても、正しい input にはならない。",
+   "正解。input_json_delta は部分的な JSON 文字列。同じ index の断片を連結し、そのブロックの content_block_stop を受けてから解析する。",
+   "断片が単独で不正な JSON なのは仕様どおりで、再送しても同じ形で届く。"
+  ],
+  "explanation": "ストリーミングでは、tool_use ブロックの input が `input_json_delta` の `partial_json` という文字列の断片で届きます。最終的な `tool_use.input` はオブジェクトですが、個々の断片は JSON として完結していません。正しい処理は、同じ index のブロックの断片を連結し、`content_block_stop` を受けた時点で解析することです。SDK のストリーミング補助機能を使えば、この組み立てを任せられます。自前で SSE を扱う場合は、各イベントの意味（ブロックの開始・差分・終了、メッセージの終了）を区別して実装します。",
+  "takeaway": "input_json_delta は断片。連結して content_block_stop の後に解析する。",
+  "diagram": {
+   "caption": "tool_use の input は部分的な JSON の断片で届く。連結してからブロックの終了時に解析する。",
+   "svg": "<svg viewBox='0 0 640 250' role='img' aria-label='input_json_delta を連結して content_block_stop で解析する'><defs><marker id='m-ap010' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='14' width='300' height='36' rx='6' class='box'/><text x='170' y='37' text-anchor='middle'>content_block_start（tool_use）</text><rect x='20' y='66' width='300' height='36' rx='6' class='box'/><text x='170' y='89' text-anchor='middle'>input_json_delta：{&quot;city&quot;:</text><rect x='20' y='118' width='300' height='36' rx='6' class='box'/><text x='170' y='141' text-anchor='middle'>input_json_delta： &quot;Osaka&quot;}</text><rect x='20' y='170' width='300' height='36' rx='6' class='hlb'/><text x='170' y='193' text-anchor='middle'>content_block_stop</text><rect x='400' y='92' width='220' height='36' rx='6' class='ngb'/><text x='510' y='115' text-anchor='middle'>断片ごとに解析 → 失敗</text><rect x='400' y='170' width='220' height='36' rx='6' class='okb'/><text x='510' y='193' text-anchor='middle'>連結してから解析</text><line x1='322' y1='110' x2='397' y2='110' stroke='currentColor' marker-end='url(#m-ap010)'/><line x1='322' y1='188' x2='397' y2='188' class='hl' marker-end='url(#m-ap010)'/><text x='20' y='236' class='s'>同じ index の partial_json を順に連結する</text></svg>"
+  },
+  "refs": [{ "t": "Streaming messages", "u": "https://platform.claude.com/docs/en/build-with-claude/streaming" }]
+ },
+ {
+  "id": "ap011",
+  "domain": "D2",
+  "topic": "cache_control と最小キャッシュ長",
+  "type": "single",
+  "scenario": "`claude-opus-5-5` の FAQ ボットで、約300トークンの短い system prompt の text ブロックに `cache_control: {\"type\": \"ephemeral\"}` を付けた。1分おきに同じ system で呼んでいるが、usage は毎回次のようになり、エラーは出ていない。",
+  "code": "\"usage\": {\n  \"cache_creation_input_tokens\": 0,\n  \"cache_read_input_tokens\": 0,\n  \"input_tokens\": 342,\n  \"output_tokens\": 120\n}",
+  "question": "キャッシュが効かない原因として最も可能性が高いものはどれか。",
+  "choices": [
+   "キャッシュする接頭辞がモデルの最小キャッシュ長に届かず、エラーなしで無視されている",
+   "ttl を省略したため既定の1時間キャッシュになり、使用量への反映が遅れている",
+   "cache_control は system に付けても効かないため、messages の最後に移す必要がある",
+   "ephemeral のキャッシュは呼び出しごとに破棄されるため、書き込みも記録されない"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。接頭辞がモデルごとの最小キャッシュ長（Opus 5.5 は512トークン）に満たないと、cache_control を付けてもキャッシュされず、エラーも返らない。",
+   "ttl を省略したときの既定は5分。1時間にするには `ttl: \"1h\"` を明示する。反映が遅れる仕組みもない。",
+   "cache_control は tools・system・messages のどのブロックにも付けられる。system に付けること自体は正しい。",
+   "ephemeral の既定の寿命は5分で、1分おきの呼び出しなら読み取りが記録されるはず。呼び出しごとに破棄されるわけではない。"
+  ],
+  "explanation": "prompt caching は、tools・system・messages の順に並んだ接頭辞を、cache_control を付けたブロックまで保存する仕組みです。ただしモデルごとに最小キャッシュ長があり、Opus 5.5 や Sonnet 5.5 は512トークン、Haiku 4.5 などは4,096トークンです。これに満たない接頭辞は、cache_control を付けてもキャッシュされず、エラーも出ません。usage の `cache_creation_input_tokens` と `cache_read_input_tokens` が両方 0 のままなら、まずこの条件を疑います。寿命は既定で5分、`ttl: \"1h\"` で1時間にできます。",
+  "takeaway": "短すぎる接頭辞は黙ってキャッシュされない。usage の cache_* が 0 なら最小長を確認。",
+  "refs": [{ "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }]
+ },
+ {
+  "id": "ap012",
+  "domain": "D2",
+  "topic": "stop_reason: refusal の扱い",
+  "type": "single",
+  "scenario": "サポートボットで、まれに回答欄が空のまま表示される。ログを見ると、該当の応答はどれも HTTP 200 で、`stop_reason` は `refusal` だった。現在のコードは HTTP ステータスが 200 なら成功とみなし、最初の text ブロックを表示している。",
+  "question": "最も適切な修正はどれか。",
+  "choices": [
+   "HTTP 200 以外だけを失敗とする判定は残し、空の応答なら同じ内容で再送する",
+   "refusal を 429 と同じ扱いにし、retry-after の秒数だけ待って同じモデルで再送する",
+   "refusal なら stop_details を記録し、別のモデルでの再試行に回す",
+   "max_tokens を引き上げ、応答が途中で切れずに最後まで届くようにして表示する"
+  ],
+  "answer": [2],
+  "why": [
+   "refusal は HTTP 200 の正常な応答として返るため、ステータスだけでは検出できない。同じモデル・同じ内容の再送では同じ結果になりやすい。",
+   "refusal はレート制限ではなく、retry-after ヘッダーも付かない。待って同じモデルに送っても解決しない。",
+   "正解。refusal は stop_reason で判定し、理由は stop_details で確認する。公式ドキュメントは別のモデルでの再試行を勧めている。",
+   "refusal は出力上限による打ち切り（max_tokens）とは別の停止理由で、上限を上げても変わらない。"
+  ],
+  "explanation": "`stop_reason: \"refusal\"` は、Claude が応答を断ったことを示し、エラーではなく HTTP 200 の通常の応答として返ります。そのため HTTP ステータスだけで成否を判定すると見逃します。詳細は `stop_details` に入り、他の stop_reason では null です。公式ドキュメントは、拒否された要求は別の Claude モデルで再試行すると多くの場合応答が得られるとしています。ただし `reasoning_extraction` による拒否は例外で、モデルを変えるのではなくプロンプトを直します。",
+  "takeaway": "refusal は 200 で返る。stop_reason で判定し、stop_details を見て別モデルで再試行。",
+  "refs": [{ "t": "Handling stop reasons", "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons" }]
+ },
+ {
+  "id": "ap013",
+  "domain": "D2",
+  "topic": "claude.ai と API の違い",
+  "type": "single",
+  "scenario": "企画担当が claude.ai で質問を試し、回答の書きぶりや前提の置き方に満足した。開発者が同じ質問文を、system を指定せずに Messages API で `claude-opus-5-5` に送ったところ、口調や前提の置き方が claude.ai とかなり違った。",
+  "question": "違いの原因と対処として最も適切なものはどれか。",
+  "choices": [
+   "API も claude.ai と同じ system prompt を自動で付けるため、モデル ID の違いを疑う",
+   "claude.ai の system prompt は API に適用されないため、必要な指示を system に書く",
+   "API の既定の temperature が claude.ai と違うため、temperature を 0 にして揃える",
+   "claude.ai の会話履歴は API と共有されるため、同じアカウントのキーで呼び直す"
+  ],
+  "answer": [1],
+  "why": [
+   "claude.ai やアプリが使う system prompt は API には付かない。同じモデルでも前提が違うので、ID だけ疑っても解決しない。",
+   "正解。claude.ai は会話の最初に独自の system prompt を使っており、その更新は API に適用されない。API では必要な振る舞いを system に自分で書く。",
+   "Opus 5.5 などの新しいモデルは temperature などのサンプリング指定を受け付けず、既定以外の値は 400 になる。",
+   "API は状態を持たず、claude.ai の会話履歴とはつながっていない。キーを変えても前提は揃わない。"
+  ],
+  "explanation": "claude.ai、デスクトップアプリ、モバイルアプリは、会話の最初に Anthropic が用意した system prompt を使っています。これは最新の情報や話し方の方針などを与えるもので、公式ドキュメントは「これらの更新は Claude API には適用されない」と明記しています。そのため、同じモデルに同じ質問をしても、API では前提や口調が変わることがあります。API で同じ振る舞いを得たいときは、必要な指示を自分で system に書き、評価で確かめます。面ごとに指示の入り方が違うことを前提に、プロトタイプから本番へ移すときは system prompt の設計を明示的な作業にします。",
+  "takeaway": "claude.ai の system prompt は API には付かない。API の振る舞いは自分の system で決める。",
+  "refs": [
+   { "t": "System prompts（release notes）", "u": "https://platform.claude.com/docs/en/release-notes/system-prompts" },
+   { "t": "Using the Messages API", "u": "https://platform.claude.com/docs/en/build-with-claude/working-with-messages" }
+  ]
+ },
+ {
+  "id": "ap014",
+  "domain": "D2",
+  "topic": "Messages API はステートレス",
+  "type": "single",
+  "scenario": "チャットボットで、ユーザーが最初に名乗った名前を3ターン目には忘れてしまう。リクエストを組み立てる部分は次のとおり。",
+  "code": "def reply(user_text):\n    resp = client.messages.create(\n        model=\"claude-opus-5-5\", max_tokens=1024,\n        system=SYSTEM,\n        messages=[{\"role\": \"user\", \"content\": user_text}],\n    )\n    return resp.content",
+  "question": "欠陥を最も直接的に直す変更はどれか。",
+  "choices": [
+   "名前を覚え続けるよう system prompt に書き、Claude 側で会話の内容を記憶させる",
+   "max_tokens を増やし、前の応答も含めた長い文脈を保持できる状態にしておく",
+   "前回の応答の id を metadata に入れて送り、前の会話の続きとして扱わせる",
+   "これまでの user と assistant のメッセージを順に並べ、全履歴を毎回送り直す"
+  ],
+  "answer": [3],
+  "why": [
+   "API は既定で会話を保持しない。指示を書いても、送っていない過去のターンは Claude から見えない。",
+   "max_tokens は出力の上限で、入力として何を送るかとは関係がない。",
+   "応答の id を送っても、過去の会話がリクエストに入るわけではない。",
+   "正解。Messages API は既定でステートレスなので、各リクエストに会話の全履歴を入れる。応答の content はそのまま assistant メッセージとして足す。"
+  ],
+  "explanation": "Messages API は既定でステートレスで、会話を続けるには毎回これまでの全履歴を messages に入れて送ります。前の応答は content を変えずに assistant メッセージとして足し、そのあとに新しい user メッセージを置きます。tool_use や thinking のブロックも受け取ったまま戻す必要があります。ベータの message threads を使うと新しいメッセージだけを送れますが、保持はベストエフォートで短期間なので、アプリ側でも会話全体を持っておく必要があります。会話の状態をどこで持つかは、アプリ設計の責任です。",
+  "takeaway": "API は会話を覚えない。毎回、全履歴を messages に入れて送る。",
+  "diagram": {
+   "caption": "3ターン目のリクエストには、過去の user と assistant のメッセージもすべて含める。",
+   "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='ステートレスな API には毎回全履歴を送る'><text x='20' y='24' class='ng-t b'>NG：最新の発言だけを送る</text><rect x='20' y='36' width='100' height='36' rx='6' class='ngb'/><text x='70' y='59' text-anchor='middle'>user 3</text><text x='140' y='59' class='s'>名前を知らない</text><text x='20' y='106' class='ok-t b'>OK：全履歴を送る</text><rect x='20' y='118' width='100' height='36' rx='6' class='box'/><text x='70' y='141' text-anchor='middle'>user 1</text><rect x='130' y='118' width='100' height='36' rx='6' class='box'/><text x='180' y='141' text-anchor='middle'>asst 1</text><rect x='240' y='118' width='100' height='36' rx='6' class='box'/><text x='290' y='141' text-anchor='middle'>user 2</text><rect x='350' y='118' width='100' height='36' rx='6' class='box'/><text x='400' y='141' text-anchor='middle'>asst 2</text><rect x='460' y='118' width='100' height='36' rx='6' class='okb'/><text x='510' y='141' text-anchor='middle'>user 3</text><text x='20' y='178' class='s'>1つのリクエストの messages 配列</text></svg>"
+  },
+  "refs": [{ "t": "Using the Messages API", "u": "https://platform.claude.com/docs/en/build-with-claude/working-with-messages" }]
+ },
+ {
+  "id": "ap015",
+  "domain": "D2",
+  "topic": "ツール出力をどこに入れるか",
+  "type": "single",
+  "scenario": "調査アシスタントが自作ツール `fetch_page` でウェブページを取得している。現在の実装は、取得したページ本文を次のリクエストの system prompt の末尾に「参考情報」として追記し、tool_result には「取得完了」とだけ返している。",
+  "question": "アプリの境界の扱いとして最も適切な変更はどれか。",
+  "choices": [
+   "ページ本文を system の先頭に移し、開発者の指示よりも先に読ませて参照させる",
+   "ページ本文を user の text ブロックに移し、ユーザー自身の発言として扱わせる",
+   "ページ本文は tool_result に入れて返し、system prompt には追記しない",
+   "ページ本文を assistant メッセージに入れ、Claude 自身が書いた内容として残す"
+  ],
+  "answer": [2],
+  "why": [
+   "system は開発者の指示を置く場所。外部のページを入れると、ページ内の文が指示と同じ重みで扱われる危険が増える。",
+   "ユーザーの発言として扱うと、出どころが外部のページであることが失われる。公式ドキュメントも plain な user の text ブロックに入れないよう勧めている。",
+   "正解。ツールの出力は外部由来のデータとして tool_result の中に置く。system は変わらないので、キャッシュも保たれる。",
+   "Claude が書いていない内容を assistant に入れると、外部の文章を自分の過去の発言として扱わせることになる。"
+  ],
+  "explanation": "ツールの結果には、ウェブページや受信メールなど、アプリが管理していない内容が入ります。公式ドキュメントは、こうした内容を信頼できないものとして扱い、system prompt や plain な user の text ブロックではなく tool_result ブロックの中に置くよう勧めています。メッセージの各位置には役割があり、system は開発者の指示、user はユーザーの入力、tool_result はツールが返したデータです。出どころに合った位置に置くことが、境界を越えて入ってくる内容を正しく扱う基本になります。なお、system を毎回書き換えると prompt caching も効かなくなります。",
+  "takeaway": "外部から取ったデータは tool_result に。system は開発者の指示だけに使う。",
+  "diagram": {
+   "caption": "内容の出どころごとに置く場所が決まっている。外部のページは tool_result に入れる。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='外部から取得した内容は tool_result に置く'><defs><marker id='m-ap015' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='20' width='180' height='36' rx='6' class='box'/><text x='110' y='43' text-anchor='middle'>system</text><text x='220' y='43' class='s'>開発者の指示</text><rect x='20' y='76' width='180' height='36' rx='6' class='box'/><text x='110' y='99' text-anchor='middle'>user の text</text><text x='220' y='99' class='s'>ユーザーの入力</text><rect x='20' y='132' width='180' height='36' rx='6' class='okb'/><text x='110' y='155' text-anchor='middle'>tool_result</text><text x='220' y='155' class='s'>ツールが返したデータ</text><rect x='470' y='132' width='150' height='36' rx='6' class='hlb'/><text x='545' y='155' text-anchor='middle'>取得したページ</text><line x1='467' y1='150' x2='380' y2='150' class='hl' marker-end='url(#m-ap015)'/><line x1='520' y1='130' x2='300' y2='50' stroke='currentColor' stroke-dasharray='4 4'/><text x='420' y='80' class='ng-t'>✕ system へ</text></svg>"
+  },
+  "refs": [{ "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" }]
+ },
+ {
+  "id": "ap016",
+  "domain": "D2",
+  "topic": "Files API の file_id とテナント境界",
+  "type": "multi",
+  "scenario": "複数の企業が使う契約書レビュー SaaS。利用者がアップロードした契約書は Files API に保存している。ブラウザは表示中の文書の `file_id` をバックエンドへ送り、バックエンドはそれをそのまま Messages API の document ブロックに入れている。全企業のファイルは1つの workspace にある。",
+  "question": "境界の設計として適切な変更を2つ選べ。",
+  "choices": [
+   "file_id は推測しにくい値なので、クライアントから受け取っても検証なしで使ってよい",
+   "アップロードしたファイルを downloadable にし、本人だけがダウンロードできるようにする",
+   "利用者と file_id の対応はサーバー側で持ち、クライアントから file_id を受け取らない",
+   "expires_in_seconds を短くし、他社の利用者が参照できる時間を減らして対策とする",
+   "企業ごとに workspace を分け、その企業用に絞った API キーでだけファイルを扱う"
+  ],
+  "answer": [2, 4],
+  "why": [
+   "ファイルは利用者や会話ではなく workspace 単位で見える。外から来た file_id を使うと、別の利用者のファイルを読めてしまう。",
+   "アップロードしたファイルは downloadable にできず、ダウンロードしようとすると 400 になる。境界の問題とも関係がない。",
+   "正解。公式ドキュメントは、file_id をエンドユーザーなど信頼できない入力から受け取らず、利用者とファイルの対応をアプリ側で持つよう求めている。",
+   "有効期限はファイルの寿命を決める機能で、アクセス制御ではない。期限内は同じ問題が残る。",
+   "正解。workspace はファイルの分離の単位。テナントごとに workspace を分ければ、他のテナントのデータと確実に分けられる。"
+  ],
+  "explanation": "Files API のファイルは、アップロードした workspace の中のどの API キーからも参照できます。ファイルは利用者・会話・セッションには紐づいていません。そのため、クライアントから送られた file_id をそのまま使うと、ある利用者が別の利用者のファイルを読めてしまいます。公式ドキュメントは、file_id をサーバー側の参照として扱い、利用者との対応をアプリで持つこと、マルチテナントでは workspace をテナントごとに分けることを勧めています。何がアプリの境界を越えて入ってくるかを把握し、ID のような小さな値も信頼しないことが要点です。",
+  "takeaway": "file_id はクライアントから受け取らない。テナントの分離は workspace で行う。",
+  "refs": [{ "t": "Files API", "u": "https://platform.claude.com/docs/en/build-with-claude/files" }]
+ },
+ {
+  "id": "ap017",
+  "domain": "D2",
+  "topic": "structured outputs のスキーマ設計",
+  "type": "single",
+  "scenario": "商品ページから属性を抽出する。属性名は商品ごとに違う（素材、容量、対応 OS など）ため、structured outputs のスキーマで `attributes` を `{\"type\": \"object\"}` とだけ定義した。リクエストは成功するが、`attributes` はいつも `{}` で返る。",
+  "question": "要件を満たすスキーマの変更として最も適切なものはどれか。",
+  "choices": [
+   "attributes を key と value を持つオブジェクトの配列にし、必要な数だけ返させる",
+   "attributes に additionalProperties: true を付け、任意のキーを返せるようにする",
+   "output_config.format を外し、system prompt で自由な形の JSON を指示して受け取る",
+   "attributes の required に想定される属性名を並べ、properties は空のまま送る"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。キーが事前に分からない場合、公式ドキュメントは key と value を持つ要素の配列にするよう勧めている。",
+   "structured outputs では additionalProperties は false でなければならず、それ以外の値は 400 になる。",
+   "形式は自由になるが、スキーマへの準拠という保証を失い、要件の「構造化された抽出」から後退する。",
+   "Claude が返せるのは properties に列挙したキーだけ。properties を空のままにしても任意のキーは返せない。"
+  ],
+  "explanation": "structured outputs では、オブジェクトの `additionalProperties` を false にする必要があり、Claude は properties に列挙したキーしか返せません。properties が空のオブジェクトは受け付けられますが、返せるのは `{}` だけです。Python や TypeScript の SDK は辞書型をこの形で送るため、同じ現象が起きます。キーが事前に分からない要件では、`key` と `value` を持つオブジェクトの配列にするのが公式の解決策です。スキーマの制約と要件が合っているかを、設計の段階で確かめます。",
+  "takeaway": "structured outputs で任意キーの辞書は作れない。key/value の配列にする。",
+  "refs": [{ "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }]
+ },
+ {
+  "id": "ap018",
+  "domain": "D2",
+  "topic": "会話途中の system メッセージ",
+  "type": "single",
+  "scenario": "`claude-opus-5-5` の長いサポート会話で、30ターン目から「返金の話題ではエスカレーション手順に従う」という指示を効かせたい。最初はトップレベルの `system` に追記したが、それ以降のリクエストでは過去の会話のキャッシュが読まれなくなった。",
+  "question": "キャッシュを保ったまま指示を足す方法として最も適切なものはどれか。",
+  "choices": [
+   "新しい指示を最初の user メッセージの先頭に書き足し、以降の全リクエストで送る",
+   "新しい指示を assistant メッセージとして挿入し、Claude 自身の方針として残す",
+   "role が system のメッセージを messages の先頭に置き、会話の最初から効かせる",
+   "system は変えず、user ターンの直後に role が system のメッセージを足す"
+  ],
+  "answer": [3],
+  "why": [
+   "接頭辞の途中を書き換えることになり、それより後のキャッシュがすべて作り直しになる。",
+   "Claude が言っていない内容を assistant に入れても、開発者の指示としての重みは持たない。",
+   "role が system のメッセージは messages の最初の要素にできない。",
+   "正解。会話途中の system メッセージはトップレベルの system と同じ権威を持ち、履歴の末尾に足すので、それ以前のキャッシュは無効にならない。"
+  ],
+  "explanation": "Opus 5.5 や Sonnet 5.5 などでは、user ターンの直後に `\"role\": \"system\"` のメッセージを入れて、会話の途中から指示を足せます。このメッセージはトップレベルの system と同じ権威を持ちます。prompt caching は tools・system・messages の順の接頭辞が一致することで効くため、トップレベルの system を書き換えると後ろのキャッシュがすべて無効になります。会話途中の system メッセージは履歴の末尾に追加されるので、それ以前にキャッシュされた接頭辞はそのまま使えます。最初から効かせたい指示はトップレベル、途中から必要になる指示は会話途中のメッセージと使い分けます。",
+  "takeaway": "途中から足す指示は、user ターンの後の role: system メッセージで。キャッシュが残る。",
+  "diagram": {
+   "caption": "トップレベルの system を変えると後ろのキャッシュが全部無効になる。末尾に足せば既存の接頭辞は使える。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='会話途中の system メッセージは末尾に足すのでキャッシュが残る'><text x='20' y='24' class='ng-t b'>NG：トップレベルの system を書き換える</text><rect x='20' y='36' width='120' height='36' rx='6' class='ngb'/><text x='80' y='59' text-anchor='middle'>system 変更</text><rect x='150' y='36' width='330' height='36' rx='6' class='ghost'/><text x='315' y='59' text-anchor='middle' class='s'>過去の会話（キャッシュ無効）</text><text x='20' y='112' class='ok-t b'>OK：末尾に system メッセージを足す</text><rect x='20' y='124' width='120' height='36' rx='6' class='box'/><text x='80' y='147' text-anchor='middle'>system</text><rect x='150' y='124' width='330' height='36' rx='6' class='okb'/><text x='315' y='147' text-anchor='middle'>過去の会話（キャッシュ利用）</text><rect x='490' y='124' width='130' height='36' rx='6' class='hlb'/><text x='555' y='147' text-anchor='middle'>role: system</text><text x='490' y='184' class='s'>user ターンの直後</text></svg>"
+  },
+  "refs": [
+   { "t": "Using the Messages API（System role in messages）", "u": "https://platform.claude.com/docs/en/build-with-claude/working-with-messages" },
+   { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+  ]
+ },
+ {
+  "id": "ap019",
+  "domain": "D2",
+  "topic": "CLAUDE.md が効く面と効かない面",
+  "type": "single",
+  "scenario": "リポジトリの `CLAUDE.md` にコーディング規約を書いており、開発者は Claude Code で規約どおりのコードを得ている。同じリポジトリの CI に、差分を Messages API へ送ってレビューさせる自作スクリプトを追加したが、そのレビューは規約をまったく考慮しない。",
+  "question": "最も適切な対処はどれか。",
+  "choices": [
+   "CLAUDE.md をリポジトリのルートに置き直し、API が自動で読み込める位置にする",
+   "規約の要点をスクリプトが system に入れ、API リクエストの中で明示的に渡す",
+   "CLAUDE.md の内容を settings.json の env に書き、API 呼び出しから参照させる",
+   "CLAUDE.md の先頭に @path の import を足し、規約ファイルを API からも辿らせる"
+  ],
+  "answer": [1],
+  "why": [
+   "CLAUDE.md を読み込むのは Claude Code で、Messages API はファイルを読まない。置き場所を変えても届かない。",
+   "正解。Messages API の Claude に見えるのはリクエストに入れた内容だけ。規約は system などで明示的に渡す。",
+   "settings.json は Claude Code の設定で、自作スクリプトの API 呼び出しには関係しない。",
+   "@path の import は Claude Code が CLAUDE.md を読み込むときの機能で、API には効かない。"
+  ],
+  "explanation": "CLAUDE.md は Claude Code が起動時やファイル操作時に読み込み、自分のコンテキストに入れる仕組みです。Messages API を直接呼ぶ場合、Claude が見るのはリクエストに含めた system・messages・tools だけで、リポジトリのファイルは自動では読まれません。そのため、規約を守らせたいならスクリプトが system などに規約を入れて渡す必要があります。CLAUDE.md をそのまま活かしたいなら、Claude Code 自体を CI で動かす（GitHub Actions の claude-code-action など）方法もあります。同じ「指示」でも、面によって入り方が違うことを押さえておきます。",
+  "takeaway": "CLAUDE.md は Claude Code の仕組み。API ではリクエストに入れたものしか見えない。",
+  "refs": [
+   { "t": "How Claude remembers your project（CLAUDE.md）", "u": "https://code.claude.com/docs/en/memory" },
+   { "t": "Claude Code GitHub Actions", "u": "https://code.claude.com/docs/en/github-actions" },
+   { "t": "Using the Messages API", "u": "https://platform.claude.com/docs/en/build-with-claude/working-with-messages" }
+  ]
+ },
+ {
+  "id": "ap020",
+  "domain": "D2",
+  "topic": "画像の多いセッションの設計",
+  "type": "single",
+  "scenario": "画面テストの補助アプリが、毎ターン新しいスクリーンショットを1枚ずつ追加し、会話の全履歴を毎回送っている。20ターンを超えたあたりから、リクエストが `invalid_request_error`（\"many-image requests\" に触れ、ピクセル数の上限を示すメッセージ）で失敗するようになった。",
+  "question": "原因と対処として最も適切なものはどれか。",
+  "choices": [
+   "API の1会話の画像は20枚までなので、新しい会話を始めて以前の履歴を捨てる",
+   "以前のターンの画像は枚数に数えないため、今回送る画像の解像度だけを下げる",
+   "画像を Files API の file_id 参照に変え、base64 の画像に限った制限から外す",
+   "20枚を超えると全画像に厳しい寸法上限がかかるため、古い画像を縮小か削除する"
+  ],
+  "answer": [3],
+  "why": [
+   "1回あたり20枚は claude.ai の上限。API は1リクエストで100枚（200k コンテキストのモデル）または600枚まで送れる。",
+   "再送した過去のターンの画像も、1リクエストの枚数に数えられる。",
+   "file_id で参照しても image ブロックであることは変わらず、すべての image ブロックが枚数に数えられる。",
+   "正解。1リクエストの画像が20枚を超えると、すべての画像により厳しい寸法上限がかかる。古い画像を縮小するか、履歴から外す。"
+  ],
+  "explanation": "API は1リクエストに多くの画像を入れられますが、20枚を超えると、そのリクエスト内のすべての画像により厳しい寸法上限がかかります。この判定には、再送した過去のターンの画像や tool_result の中の画像も含まれます。API はステートレスで毎回全履歴を送るため、画像を足し続けるセッションでは、いずれこの条件に達します。対処は、古い画像を縮小する、必要のない画像を履歴から外すなど、セッションの設計で枚数と大きさを管理することです。上限を超えた画像はエラーのメッセージで示されるので、その値に合わせて調整します。",
+  "takeaway": "1リクエスト20枚超で全画像の寸法上限が厳しくなる。過去の画像も数に入る。",
+  "refs": [{ "t": "Vision", "u": "https://platform.claude.com/docs/en/build-with-claude/vision" }]
+ },
+ {
+  "id": "ap021",
+  "domain": "D2",
+  "topic": "モデル ID の固定（スナップショット）",
+  "type": "single",
+  "scenario": "社内規程に「本番ではモデルのエイリアスを使わず、固定されたスナップショット ID を使う」とある。コードレビューで、`model: \"claude-opus-5-5\"` について「日付が付いていないのでエイリアスではないか」と指摘された。",
+  "question": "この指摘への判断として正しいものはどれか。",
+  "choices": [
+   "claude-opus-5-5 は最新版を指す別名なので、日付付きの ID を探して置き換える",
+   "claude-opus-5-5 自体が固定スナップショットで、ID の寿命の間はモデルが変わらない",
+   "claude-opus-5-5 は定期的に更新されるため、更新日を設定ファイルに記録して追う",
+   "claude-opus-5-5 は固定なので廃止もなく、移行の計画を立てておく必要はない"
+  ],
+  "answer": [1],
+  "why": [
+   "4.6 世代以降は日付の無い ID が正式な ID で、別名ではない。日付付きの ID は存在しない。",
+   "正解。4.6 世代以降の日付の無い ID は、それ自体が1つの固定スナップショットを指す。更新版は新しい ID で出る。",
+   "Anthropic は既存の ID の重みや設定を更新しない。更新日を追う対象にはならない。",
+   "どの ID にも個別の非推奨・廃止の予定がある。Opus 5.5 は「2027年9月22日より前には廃止しない」とされている。"
+  ],
+  "explanation": "Claude 4.6 世代以降のモデル ID は `claude-opus-5-5` のように日付を含みませんが、これは最新版を指すエイリアスではなく、1つの固定スナップショットそのものです。Anthropic は既存の ID の重みや設定を更新せず、更新版は新しい ID で公開します。一方、4.5 世代以前は `claude-haiku-4-5-20251001` のような日付付きの ID があり、`claude-haiku-4-5` のような短い名前はその小バージョンの最新の日付付きスナップショットを指す別名でした。どの ID にも廃止予定があるので、固定していても移行の計画は必要です。",
+  "takeaway": "4.6 世代以降の日付なし ID は固定スナップショット。ただし廃止予定はある。",
+  "refs": [
+   { "t": "Model IDs and versioning", "u": "https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions" },
+   { "t": "Models overview", "u": "https://platform.claude.com/docs/en/models/overview" }
+  ]
+ },
+ {
+  "id": "ap022",
+  "domain": "D2",
+  "topic": "プロンプトのバージョン管理と挙動の差",
+  "type": "single",
+  "scenario": "プロンプトをバージョン管理しており、本番は `prompt v12` と `claude-sonnet-5-5` の組み合わせで固定している。設定もコードも変えていないのに、週次の回帰評価で一部の出力の傾向にわずかな差が出た。",
+  "question": "この状況の説明と対応として最も適切なものはどれか。",
+  "choices": [
+   "ID の重みは固定だが提供基盤の更新で差が出うるので、回帰評価を続けて監視する",
+   "同じ ID でも重みが更新されたと考え、日付付きの ID を探して固定し直す",
+   "日付の無い ID は新版へ自動で移るため、差分は新しいモデルが公開された印とみなす",
+   "プロンプトとモデルが同じなら出力は常に一致するので、評価基盤の故障とみなして直す"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。重みは ID ごとに固定だが、ルーターや安全分類器、サンプリングなどの提供基盤は変わりうる。小さな差はその影響が最も考えられ、継続的な評価で監視する。",
+   "Anthropic は既存の ID の重みを更新しない。Sonnet 5.5 に日付付きの ID も無い。",
+   "日付の無い ID は最新版を指すエイリアスではなく、新しいモデルは新しい ID で出る。",
+   "同じプロンプトとモデルでも、生成には揺らぎがあり、提供基盤の更新でも差が出うる。完全一致を前提にした判断は誤り。"
+  ],
+  "explanation": "モデル ID の重みはその ID の寿命の間固定されますが、リクエストのルーター、安全分類器、サンプリングの処理といった提供基盤は更新されることがあります。公式ドキュメントは、安定していた ID で予期しない挙動の差に気づいたら、基盤の更新が最も考えられる原因だとしています。プロンプトをバージョン管理し、モデル ID を固定するのは、差が出たときに原因を切り分けるためでもあります。そのうえで回帰評価を定期的に回し、差分を検出・記録できるようにしておくことが、SDLC に組み込む運用になります。",
+  "takeaway": "ID 固定でも提供基盤の更新で小さな差は出る。プロンプト版管理＋定期評価で監視。",
+  "refs": [{ "t": "Model IDs and versioning", "u": "https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions" }]
+ },
+ {
+  "id": "ap023",
+  "domain": "D2",
+  "topic": "settings.json の優先順位",
+  "type": "single",
+  "scenario": "Claude Code で、3つの設定ファイルが次のように `model` を指定している。managed settings は無く、起動時のフラグや環境変数も使っていない。",
+  "code": "// ~/.claude/settings.json\n{\"model\": \"claude-opus-5-5\"}\n\n// <repo>/.claude/settings.json（コミット済み）\n{\"model\": \"claude-sonnet-5\"}\n\n// <repo>/.claude/settings.local.json\n{\"model\": \"claude-haiku-5-5\"}",
+  "question": "このリポジトリで `claude` を起動したとき、使われるモデルはどれか。",
+  "choices": [
+   "claude-opus-5-5。ユーザー設定は全プロジェクトに効くため、最も強く優先される",
+   "claude-sonnet-5。リポジトリで共有された設定が、チームの値として優先される",
+   "claude-haiku-5-5。ローカル設定が、共有のプロジェクト設定より上に来る",
+   "既定のモデル。同じキーが3か所で衝突するため、どの model の値も採用されない"
+  ],
+  "answer": [2],
+  "why": [
+   "ユーザー設定は優先順位が最も低い。範囲が広いことと優先度の高さは別。",
+   "共有のプロジェクト設定はユーザー設定より上だが、プロジェクトのローカル設定より下にある。",
+   "正解。優先順位は managed → コマンドライン → ローカル → 共有プロジェクト → ユーザーの順で、ローカル設定の値が使われる。",
+   "同じキーが複数のファイルにあるときは、最も上位の値が使われる。衝突して無効になることはない。"
+  ],
+  "explanation": "Claude Code の設定は、上から managed settings、コマンドラインの `--settings`、プロジェクトのローカル設定（`.claude/settings.local.json`）、共有のプロジェクト設定（`.claude/settings.json`）、ユーザー設定（`~/.claude/settings.json`）の順に優先されます。同じキーがあれば最も上位の値が使われます。ローカル設定は自分だけの上書きに使い、git には含めません。なお、`permissions.allow` のようなリストは上書きではなく結合されます。また `ANTHROPIC_MODEL` などの環境変数はこの層とは別の規則で優先されるので、キーごとに確認します。",
+  "takeaway": "managed ＞ コマンドライン ＞ local ＞ 共有 project ＞ user。範囲の広さと優先度は逆。",
+  "diagram": {
+   "caption": "同じキーは上の層の値が使われる。ローカル設定は共有のプロジェクト設定より上。",
+   "svg": "<svg viewBox='0 0 640 240' role='img' aria-label='Claude Code の設定の優先順位'><text x='20' y='22' class='b'>優先（上ほど強い）</text><rect x='20' y='34' width='300' height='32' rx='6' class='box'/><text x='170' y='55' text-anchor='middle'>managed settings</text><rect x='20' y='72' width='300' height='32' rx='6' class='box'/><text x='170' y='93' text-anchor='middle'>コマンドライン --settings</text><rect x='20' y='110' width='300' height='32' rx='6' class='okb'/><text x='170' y='131' text-anchor='middle'>.claude/settings.local.json</text><rect x='20' y='148' width='300' height='32' rx='6' class='box'/><text x='170' y='169' text-anchor='middle'>.claude/settings.json</text><rect x='20' y='186' width='300' height='32' rx='6' class='box'/><text x='170' y='207' text-anchor='middle'>~/.claude/settings.json</text><text x='340' y='131' class='ok-t b'>haiku-5-5 ← 採用</text><text x='340' y='169' class='s'>sonnet-5</text><text x='340' y='207' class='s'>opus-5-5</text><text x='340' y='55' class='s'>（設定なし）</text><text x='340' y='93' class='s'>（設定なし）</text></svg>"
+  },
+  "refs": [{ "t": "Settings files and precedence", "u": "https://code.claude.com/docs/en/settings" }]
+ },
+ {
+  "id": "ap024",
+  "domain": "D2",
+  "topic": "環境変数と model キーの関係",
+  "type": "single",
+  "scenario": "開発者がローカルで `claude -p` を実行すると、リポジトリの `.claude/settings.json` の `\"model\": \"claude-opus-5-5\"` が使われる。ところが CI の同じジョブでは Sonnet 5.5 が使われている。CI の環境変数には `ANTHROPIC_MODEL=claude-sonnet-5-5` が設定されている。",
+  "question": "違いの原因として最も適切な説明はどれか。",
+  "choices": [
+   "CI では .claude/settings.json が読まれないため、既定のモデルに戻っているから",
+   "シェルの ANTHROPIC_MODEL は、どのファイルの model キーよりも優先されるから",
+   "環境変数は managed settings と同じ最上位の層として扱われ、上書きしているから",
+   "settings.local.json が CI に無いと、共有設定の model まで無効になってしまうから"
+  ],
+  "answer": [1],
+  "why": [
+   "クローンしたリポジトリの `.claude/settings.json` は CI でも読まれる。使われているのも既定ではなく変数で指定した Sonnet 5.5。",
+   "正解。シェルで設定した `ANTHROPIC_MODEL` は、どのファイルの `model` キーより優先される。CI の変数を揃えるか外せば一致する。",
+   "環境変数は設定の層には含まれず、キーと変数の組ごとに優先関係が決まっている。managed と同じ層という扱いではない。",
+   "ローカル設定が無ければ、その層が無いだけで、下の層の値がそのまま使われる。"
+  ],
+  "explanation": "Claude Code の設定ファイルには優先順位の層がありますが、環境変数はその層に含まれません。シェルの変数と設定キーの両方があるときは、組ごとに優先関係が決まっています。たとえばシェルで設定した `ANTHROPIC_MODEL` はどのファイルの `model` キーより優先され、`ANTHROPIC_DEFAULT_MODEL` はどのファイルも `model` を設定していないときだけ使われます。CI とローカルで挙動が違うときは、設定ファイルだけでなく、各環境の変数も確認します。設定の変更が環境ごとにどう効くかを把握するのが、この種の不具合を防ぐ要点です。",
+  "takeaway": "ANTHROPIC_MODEL はファイルの model より強い。環境ごとの変数も設定の一部として管理。",
+  "refs": [{ "t": "Settings files and precedence", "u": "https://code.claude.com/docs/en/settings" }]
+ },
+ {
+  "id": "ap025",
+  "domain": "D2",
+  "topic": "GitHub Actions での Claude Code の設定",
+  "type": "multi",
+  "scenario": "チームで `anthropics/claude-code-action@v1` を使った自動レビューのワークフローを入れる。要件は「CI で使うモデルを明示的に固定する」「1回の実行が長引いて費用が膨らまないようにする」「リポジトリの CLAUDE.md の規約に沿ってレビューさせる」の3つ。",
+  "question": "要件に合う設定を2つ選べ。",
+  "choices": [
+   "claude_args に --model を書き、CI で使うモデル ID を明示して固定する",
+   "モデルは指定せず、Claude Code の既定モデルに任せて常に最新の挙動を使う",
+   "CLAUDE.md は CI では読まれないので、規約は prompt 入力に毎回すべて書き写す",
+   "claude_args に --max-turns を付け、1回の実行で回るターン数に上限を設ける",
+   "長引く対策は prompt に「10ターンで止めて」と書き、指示だけで回数を抑える"
+  ],
+  "answer": [0, 3],
+  "why": [
+   "正解。claude_args には Claude Code の CLI 引数を渡せる。`--model` を省くと Claude Code の既定モデルが使われる。",
+   "既定モデルは Claude Code 側の設定で決まり、要件の「明示的に固定」を満たさない。",
+   "リポジトリのルートの CLAUDE.md は CI の実行でも読まれる。公式ドキュメントも規約を CLAUDE.md に書くことを勧めている。",
+   "正解。`--max-turns` で反復の回数を制限できる。ワークフローのタイムアウトと組み合わせると暴走を防げる。",
+   "プロンプトの指示は上限の保証にならない。回数の上限は `--max-turns` で設定する。"
+  ],
+  "explanation": "claude-code-action@v1 では、`claude_args` 入力に Claude Code の CLI 引数をそのまま渡します。`--model` を指定しないと Claude Code の既定モデルが使われるので、固定したいなら明示します。費用の管理には、`--max-turns` によるターン数の上限、ワークフローのタイムアウト、同時実行の制御が勧められています。Claude はリポジトリの CLAUDE.md を読んでレビューや変更を行うため、規約はそこに簡潔に書きます。CLAUDE.md は毎回読まれるので、短く保つことも費用の削減になります。",
+  "takeaway": "CI では claude_args に --model と --max-turns。規約は CLAUDE.md に書けば読まれる。",
+  "refs": [{ "t": "Claude Code GitHub Actions", "u": "https://code.claude.com/docs/en/github-actions" }]
+ },
+ {
+  "id": "ap026",
+  "domain": "D2",
+  "topic": "プラグインの依存と版の制約",
+  "type": "single",
+  "scenario": "社内プラグイン `deploy-kit` は、`plugin.json` の dependencies に `\"secrets-vault\"` とだけ書いている。secrets-vault の 3.0 で MCP ツールの名前が変わり、更新を受けた利用者の環境で deploy-kit が動かなくなった。",
+  "question": "再発を防ぐ変更として最も適切なものはどれか。",
+  "choices": [
+   "deploy-kit の version を固定し、依存先の secrets-vault も同じ時点の版で固定させる",
+   "secrets-vault を dependencies から外し、利用者に手動で入れてもらうよう案内する",
+   "deploy-kit の defaultEnabled を false にし、利用者が更新を確かめてから有効にさせる",
+   "依存を name と version の形にし、~2.1.0 など検証済みの範囲に絞って宣言する"
+  ],
+  "answer": [3],
+  "why": [
+   "deploy-kit 自身の version は deploy-kit の版を決めるだけで、依存先の版は固定しない。",
+   "依存を宣言しないと、必要なプラグインが入らない・合わない版が入るといった問題を検出できなくなる。",
+   "defaultEnabled は最初に有効かどうかの既定値で、依存先の版の変化を防ぐ仕組みではない。",
+   "正解。`{\"name\": \"secrets-vault\", \"version\": \"~2.1.0\"}` のように semver の範囲を宣言すると、2.1.x の修正だけを受け取り 2.2 以降には移らない。"
+  ],
+  "explanation": "プラグインの dependencies を名前だけで書くと、依存先のどの新しい版でも受け入れます。依存先が MCP ツールの名前を変えるような変更を出すと、依存しているプラグインは更新とともに壊れます。`{\"name\": ..., \"version\": \"~2.1.0\"}` のように検証済みの範囲を宣言すれば、git で管理された依存先は範囲内のタグに解決され、範囲外の版には移りません。新しい版に対応するときは、検証したうえで範囲を広げた新しい版を出します。依存先の保守者は `<plugin>--v<version>` 形式のタグを付けて、範囲が解決できるようにします。",
+  "takeaway": "プラグインの依存は semver の範囲で宣言し、検証済みの版に絞る。",
+  "refs": [
+   { "t": "Plugin dependencies", "u": "https://code.claude.com/docs/en/plugins/dependencies" },
+   { "t": "Plugin manifest reference", "u": "https://code.claude.com/docs/en/plugins-reference" }
+  ]
+ },
+ {
+  "id": "ap027",
+  "domain": "D2",
+  "topic": "マーケットプレイスをまたぐ依存",
+  "type": "single",
+  "scenario": "マーケットプレイス `team-tools` にある `deploy-kit` は、`plugin.json` で別のマーケットプレイス `shared-tools` の `audit-logger` に依存している。利用者が deploy-kit をインストールすると、インストール自体は完了するが audit-logger は入らず、deploy-kit が読み込まれない。",
+  "question": "最も適切な修正はどれか。",
+  "choices": [
+   "依存を宣言する側の team-tools で、shared-tools を越境の許可リストに加える",
+   "依存される側の shared-tools で、team-tools を越境の許可リストに加える",
+   "dependencies から audit-logger を消し、無くても動く前提で deploy-kit を配る",
+   "deploy-kit の engines に新しい Claude Code を指定し、依存の自動解決を有効にする"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。許可リスト `allowCrossMarketplaceDependenciesOn` は、利用者がインストールするプラグインを持つ側（ルートのマーケットプレイス）の marketplace.json に書く。",
+   "許可リストを読むのは依存を宣言したプラグインのマーケットプレイス側で、依存される側に書いても効かない。",
+   "依存を消すと、audit-logger を必要とする機能が壊れたまま配られる。",
+   "engines は対応する Claude Code のバージョンを示すだけで、別のマーケットプレイスからの依存を許可しない。"
+  ],
+  "explanation": "Claude Code は既定で、宣言したプラグインと別のマーケットプレイスにある依存先を自動でインストールしません。利用者が確認していない入手元から、黙ってプラグインが入るのを防ぐためです。許可するには、利用者がインストールするプラグインを持つマーケットプレイスの `marketplace.json` で、`allowCrossMarketplaceDependenciesOn` に依存先のマーケットプレイス名を加えます。依存を plugin.json で宣言している場合、許可が無いとインストールは完了しても依存先が入らず、プラグインは読み込まれません。利用者が同じスコープで依存先を先に入れて有効にしている場合は、この確認は不要です。",
+  "takeaway": "マーケットプレイスをまたぐ依存は、インストールされる側の marketplace.json で許可する。",
+  "diagram": {
+   "caption": "許可リストは deploy-kit を持つ team-tools 側に書く。shared-tools 側には書かない。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='マーケットプレイスをまたぐ依存は依存元の marketplace.json で許可する'><defs><marker id='m-ap027' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='20' width='260' height='150' rx='10' class='frame'/><text x='150' y='44' text-anchor='middle' class='b'>team-tools</text><rect x='40' y='60' width='220' height='36' rx='6' class='box'/><text x='150' y='83' text-anchor='middle'>deploy-kit</text><rect x='40' y='112' width='220' height='40' rx='6' class='okb'/><text x='150' y='137' text-anchor='middle'>許可リストに shared-tools</text><rect x='360' y='20' width='260' height='150' rx='10' class='frame'/><text x='490' y='44' text-anchor='middle' class='b'>shared-tools</text><rect x='380' y='60' width='220' height='36' rx='6' class='box'/><text x='490' y='83' text-anchor='middle'>audit-logger</text><line x1='262' y1='78' x2='377' y2='78' stroke='currentColor' marker-end='url(#m-ap027)'/><text x='320' y='70' text-anchor='middle' class='s'>依存</text><text x='490' y='137' text-anchor='middle' class='ng-t'>ここに書いても効かない</text></svg>"
+  },
+  "refs": [{ "t": "Plugin dependencies", "u": "https://code.claude.com/docs/en/plugins/dependencies" }]
+ },
+ {
+  "id": "ap028",
+  "domain": "D2",
+  "topic": "リスト型の設定は結合される",
+  "type": "single",
+  "scenario": "フォルダは信頼済みとする。共有の `.claude/settings.json` に `permissions.allow: [\"Bash(npm run test *)\"]`、自分の `.claude/settings.local.json` に `permissions.allow: [\"Bash(npm run lint)\"]` がある。開発者は「ローカル設定が上位なので、allow は lint だけに置き換わる」と考えている。",
+  "question": "実際の挙動として正しいものはどれか。",
+  "choices": [
+   "ローカル設定が上位なので allow は lint だけになり、test は確認なしでは動かない",
+   "共有設定が優先されるので allow は test だけになり、lint のローカル指定は無視される",
+   "allow のリストは各ファイルの内容が結合され、lint と test の両方が確認なしで動く",
+   "同じキーが衝突して両方の allow が無効になり、どちらのコマンドも毎回確認が出る"
+  ],
+  "answer": [2],
+  "why": [
+   "単一の値のキーは上位が勝つが、permissions.allow のようなリストは置き換えではなく結合される。",
+   "共有設定はローカル設定より下位で、しかもリストは結合されるため、どちらかが無視されることはない。",
+   "正解。同じリストのキーが複数のファイルにあると、Claude Code はリストを結合する。各ファイルは他のファイルのエントリを消さずに追加できる。",
+   "衝突して無効になる仕組みはない。リストは結合され、単一の値は上位の値が使われる。"
+  ],
+  "explanation": "Claude Code の設定は、単一の値のキー（model など）なら最も上位のファイルの値が使われますが、`permissions.allow` のようなリストのキーは各ファイルの内容が結合されます。そのため、ローカル設定に allow を書いても共有設定の allow は消えず、両方が有効になります。ある操作を確実に止めたいなら、allow を減らすのではなく deny を使います。例外として、`fallbackModel` や `availableModels` など一部のキーは独自の規則で扱われます。設定の変更が実際にどう効くかは、`/status` で読み込まれたファイルを確かめて判断します。",
+  "takeaway": "単一の値は上位が勝つ。permissions.allow などのリストは全ファイル分が結合される。",
+  "refs": [{ "t": "Settings files and precedence", "u": "https://code.claude.com/docs/en/settings" }]
+ },
+ {
+  "id": "ap029",
+  "domain": "D2",
+  "topic": "API バージョンの更新が環境に与える影響",
+  "type": "single",
+  "scenario": "staging だけ `anthropic-version` ヘッダーを `2026-10-21` に上げたところ、staging のリクエストがすべて 400 になった。本番は古いバージョンのままで問題なく動いている。両環境とも同じコードで `claude-sonnet-5` を使い、リクエストに `\"temperature\": 1.0` を入れている。",
+  "question": "最も適切な対応はどれか。",
+  "choices": [
+   "temperature を 0 に変え、既定とは異なる値を明示して新しいバージョンに受け付けさせる",
+   "staging のヘッダーを本番と同じ古い値に戻し、以後もそのバージョンで固定し続ける",
+   "リクエストから temperature を外し、出力の傾向はプロンプトで指示するように改める",
+   "モデルを sampling 指定が使える旧世代に戻し、新しいヘッダーのまま運用を続ける"
+  ],
+  "answer": [2],
+  "why": [
+   "4.7 以降のモデルは既定以外の値でも 400 になり、`2026-10-21` 以降はどんな値でも 400 になる。",
+   "症状は消えるが、新しい API バージョンへの移行を止めるだけで、原因のパラメータは残る。",
+   "正解。temperature・top_p・top_k は新しいモデルと新しい API バージョンでは使えない。外して、プロンプトで振る舞いを指示する。",
+   "`2026-10-21` 以降は、どのモデルでもサンプリングの指定に 400 を返す。モデルを戻しても解決しない。"
+  ],
+  "explanation": "temperature、top_p、top_k は Claude 4.7 以降のモデルでは既定以外の値が 400 になり、API バージョン `2026-10-21` 以降はモデルを問わず、どんな値でも 400 になります。この例では本番は古いバージョンで既定値の 1.0 を送っているため通り、staging はヘッダーを上げたことで同じ値が拒否されました。設定の変更が環境ごとにどう効くかを見極め、変更を広げる前にリクエストの中身を新しい仕様に合わせることが重要です。公式ドキュメントは、これらのパラメータを外し、プロンプトで振る舞いを導くよう勧めています。",
+  "takeaway": "新しい API バージョンでは sampling パラメータは送らない。差分は環境ごとに確認。",
+  "diagram": {
+   "caption": "同じコードでも、ヘッダーを上げた staging だけが temperature を拒否される。",
+   "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='API バージョンを上げた環境だけ temperature が 400 になる'><rect x='20' y='20' width='290' height='140' rx='10' class='frame'/><text x='165' y='44' text-anchor='middle' class='b'>本番</text><rect x='40' y='58' width='250' height='36' rx='6' class='box'/><text x='165' y='81' text-anchor='middle'>旧 anthropic-version</text><rect x='40' y='106' width='250' height='36' rx='6' class='okb'/><text x='165' y='129' text-anchor='middle'>temperature 1.0 → 200</text><rect x='330' y='20' width='290' height='140' rx='10' class='frame'/><text x='475' y='44' text-anchor='middle' class='b'>staging</text><rect x='350' y='58' width='250' height='36' rx='6' class='hlb'/><text x='475' y='81' text-anchor='middle'>2026-10-21</text><rect x='350' y='106' width='250' height='36' rx='6' class='ngb'/><text x='475' y='129' text-anchor='middle'>temperature 1.0 → 400</text></svg>"
+  },
+  "refs": [{ "t": "Using the Messages API", "u": "https://platform.claude.com/docs/en/build-with-claude/working-with-messages" }]
+ },
+ {
+  "id": "ap030",
+  "domain": "D2",
+  "topic": "Files API のベータヘッダー除去",
+  "type": "single",
+  "scenario": "SDK の更新に合わせて `anthropic-beta: files-api-2025-04-14` を外したところ、ファイル一覧を辿る夜間処理が失敗するようになった。処理は `after_id` で次のページを指定し、`has_more` が false になるまで繰り返している。",
+  "question": "最も適切な修正はどれか。",
+  "choices": [
+   "応答の next_page を page パラメータに渡して辿り、after_id による繰り返しをやめる",
+   "after_id の代わりに before_id を使い、新しい順に並んだ一覧を逆向きに辿っていく",
+   "Files API はまだベータなので、beta ヘッダーを戻さない限り一覧は取得できない",
+   "一覧の取得をやめ、手元の file_id を ids[] に1回1000件ずつ渡して存在を確かめる"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。ヘッダーを外すと一覧の応答は `{ data, next_page }` になり、next_page を page に渡して次のページを取る。",
+   "ヘッダーなしでは before_id も after_id と同じく 400 になる。",
+   "Files API はベータを終えており、ヘッダーは不要。外すと応答の形が新しいものに切り替わるだけ。",
+   "ids[] で一度に渡せるのは100件まで。1000件は受け付けられない。"
+  ],
+  "explanation": "Files API はベータを終えており、`files-api-2025-04-14` ヘッダーは不要になりました。ヘッダーを付けたままなら従来の応答の形が返るため、既存の連携は動き続けます。外すと応答が新しい形に切り替わり、一覧は `has_more` や `after_id` ではなく `next_page` と `page` で辿ります。`before_id` や `after_id` を送ると 400 になります。このように、ヘッダーや SDK の更新という設定の変更が、応答の形を通じて既存のコードに影響することがあるため、移行の前に影響範囲を確認します。",
+  "takeaway": "ベータヘッダーを外すと応答の形が変わる。Files の一覧は next_page と page で辿る。",
+  "refs": [{ "t": "Files API（Migrate from files-api-2025-04-14）", "u": "https://platform.claude.com/docs/en/build-with-claude/files" }]
+ },
+ {
+  "id": "ap031",
+  "domain": "D2",
+  "topic": "ローカル専用の設定と CI の差",
+  "type": "single",
+  "scenario": "開発者のローカルでは、Claude Code が `CLAUDE.local.md` に書いた手順に従い、`.claude/settings.local.json` で許可したコマンドを確認なしで実行している。同じリポジトリを CI でクローンして `claude -p` を実行すると、その手順に従わず、コマンドも許可されていない。",
+  "question": "違いの原因として最も適切な説明はどれか。",
+  "choices": [
+   "CI の claude -p は CLAUDE.md 系のファイルを一切読まないため、指示がすべて無視される",
+   "CLAUDE.local.md と settings.local.json はコミットされず CI に無い",
+   "CI では managed settings が自動で有効になり、リポジトリのファイルを上書きしている",
+   "settings.local.json は CI でだけ最下位に下がり、共有設定の値に打ち消されている"
+  ],
+  "answer": [1],
+  "why": [
+   "CI でもリポジトリの CLAUDE.md は読まれる。読まれないのは、そもそもクローンに無いファイル。",
+   "正解。どちらも個人用のファイルで、git から除外される。CI のクローンには含まれないので、そこに書いた指示や許可は効かない。",
+   "managed settings は組織が配布したときだけ効く。CI だから自動で有効になるわけではない。",
+   "ローカル設定の優先順位は環境によって変わらない。CI ではファイル自体が無いだけ。"
+  ],
+  "explanation": "`CLAUDE.local.md` と `.claude/settings.local.json` は、そのプロジェクトでの自分だけの指示と設定を置く場所です。Claude Code は settings.local.json を書くときに git の除外設定に加え、CLAUDE.local.md も .gitignore に入れる運用が勧められています。そのため CI でクローンしたリポジトリには存在せず、ローカルで効いていた手順や allow のルールは CI では効きません。チーム全体や CI で必要な指示は `CLAUDE.md`、必要な設定は `.claude/settings.json` に書いてコミットします。設定の置き場所が、どの環境に届くかを決めるという視点で整理します。",
+  "takeaway": "*.local の指示と設定は自分の環境だけ。CI に必要なものは共有ファイルにコミット。",
+  "refs": [
+   { "t": "Settings files and precedence", "u": "https://code.claude.com/docs/en/settings" },
+   { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" }
+  ]
+ },
+ {
+  "id": "ap032",
+  "domain": "D2",
+  "topic": "エラーの種類を区別するリトライ",
+  "type": "multi",
+  "scenario": "要約サービスのリトライ処理と、障害時のログは次のとおり。どのエラーも同じように最大8回送り直している。",
+  "code": "def call(req):\n    for attempt in range(8):\n        try:\n            return client.messages.create(**req)\n        except anthropic.APIStatusError as e:\n            log(e.status_code, e.type)\n            time.sleep(2 ** attempt)  # どのエラーも同じ扱い\n    raise RuntimeError(\"give up\")\n\n# ログ\n400 invalid_request_error  ×8 回\n429 rate_limit_error (retry-after: 30)  1秒後, 2秒後, 4秒後に再送",
+  "question": "このリトライ処理の改善として適切なものを2つ選べ。",
+  "choices": [
+   "529 の overloaded_error は自社の上限超過なので、上限の引き上げを申請して待つ",
+   "400 の invalid_request_error は再送せず、リクエストを直すまで失敗として扱う",
+   "500 の api_error は恒久的な障害なので、1回目で処理を打ち切って運用者に通知する",
+   "どのエラーも待ち時間を固定1秒にし、成功するまで回数の上限なく送り続ける",
+   "429 に retry-after ヘッダーがあれば、その秒数以上待ってから再送する"
+  ],
+  "answer": [1, 4],
+  "why": [
+   "529 は自社の上限ではなく、全利用者の高負荷で API が一時的に過負荷になっている状態。上限の申請では解決しない。",
+   "正解。400 は形式や内容の誤りで、同じリクエストを何度送っても失敗する。",
+   "500 は Anthropic 側の予期しないエラーで、再試行の対象になる。`x-should-retry: false` のときだけ再送しない。",
+   "待ち時間を固定にし上限も設けないと、429 では制限を悪化させ、400 では無限に失敗し続ける。",
+   "正解。429 に retry-after があれば、その秒数待つ。早すぎる再送は失敗しやすい。"
+  ],
+  "explanation": "API のエラーは種類によって扱いが違います。400 `invalid_request_error` はリクエストの誤りなので再送せず修正します。429 `rate_limit_error` は retry-after があればその秒数待ちますが、月の利用上限による 429 は retry-after が無く、待っても回復しません。500 `api_error` と 529 `overloaded_error` は一時的な障害として、バックオフ付きで再試行できます。SDK は既定で 408・409・429・500 以上と接続エラーを最大2回再試行し、retry-after や x-should-retry に従うので、自前で重ねる場合は回数が掛け算になる点にも注意します。",
+  "takeaway": "400 は直す、429 は retry-after を守る、500/529 はバックオフで再試行。一律の再送はしない。",
+  "diagram": {
+   "caption": "エラーの種類ごとに、再送するかどうかと待ち方が違う。",
+   "svg": "<svg viewBox='0 0 640 220' role='img' aria-label='エラーの種類ごとのリトライの扱い'><rect x='20' y='20' width='200' height='36' rx='6' class='ngb'/><text x='120' y='43' text-anchor='middle'>400 invalid_request</text><text x='240' y='43'>再送しない → リクエストを直す</text><rect x='20' y='70' width='200' height='36' rx='6' class='hlb'/><text x='120' y='93' text-anchor='middle'>429 rate_limit</text><text x='240' y='93'>retry-after の秒数待って再送</text><rect x='20' y='120' width='200' height='36' rx='6' class='box'/><text x='120' y='143' text-anchor='middle'>500 / 529</text><text x='240' y='143'>バックオフして再送（上限あり）</text><rect x='20' y='170' width='200' height='36' rx='6' class='ngb'/><text x='120' y='193' text-anchor='middle'>429 支出上限</text><text x='240' y='193'>retry-after なし → 止めて通知</text></svg>"
+  },
+  "refs": [
+   { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" },
+   { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" }
+  ]
+ },
+ {
+  "id": "ap033",
+  "domain": "D2",
+  "topic": "支出上限による 429",
+  "type": "single",
+  "scenario": "夜間の要約ワーカーは、429 を受けると30秒待って再送する作りになっている。ある月末から、ワーカーが何日も同じ 429 を受け続け、ログが溢れた。受け取ったエラーは次のとおり。",
+  "code": "HTTP 429（retry-after ヘッダーなし）\n{\"type\": \"error\",\n \"error\": {\"type\": \"rate_limit_error\",\n   \"message\": \"You have reached your API usage limits: ...\",\n   \"details\": {\"error_code\": \"enforced_spend_limit_reached\"}},\n \"request_id\": \"req_018E...\"}",
+  "question": "最も適切な修正はどれか。",
+  "choices": [
+   "retry-after が無いので既定の60秒待ちに変え、成功するまで再送を続ける",
+   "429 なので並列数を半分に下げ、レート制限に収まる速さで再送を続けていく",
+   "別のモデルに切り替えれば別枠の上限になるので、モデルを変えて送り直す",
+   "error_code で支出上限と判別したら再送をやめ、処理を止めて運用者に知らせる"
+  ],
+  "answer": [3],
+  "why": [
+   "月の支出上限による 429 は、上限が解除されるまで何度送っても失敗する。待ち時間を変えても回復しない。",
+   "速度の問題ではなく、組織の月の支出上限に達している。並列数を下げても失敗は続く。",
+   "支出上限は組織の上限で、モデルを変えても同じく止まる。",
+   "正解。error_code で通常のレート制限と区別し、再送をやめて運用者に知らせる。上限の引き上げなどの対応が必要になる。"
+  ],
+  "explanation": "429 `rate_limit_error` には、レート制限だけでなく、利用ティアの月の支出上限に達した場合も含まれます。支出上限による 429 には retry-after ヘッダーが無く、上限が解除されるまで（翌月の UTC 0時、または上限の引き上げまで）失敗し続けます。Messages API ではこの場合 `error.details.error_code` が `enforced_spend_limit_reached` になるので、コードで区別できます。SDK では `EnforcedSpendLimitReachedError` のような専用のクラスがあり、429 の一般的な分岐より前に置きます。429 の後の再送回数に上限を設けることも、公式ドキュメントが勧める対策です。",
+  "takeaway": "同じ 429 でも支出上限は待っても戻らない。error_code で区別して止める。",
+  "refs": [
+   { "t": "Claude API errors（Error codes）", "u": "https://platform.claude.com/docs/en/api/errors" },
+   { "t": "Rate limits（Reaching your spend cap）", "u": "https://platform.claude.com/docs/en/api/rate-limits" },
+   { "t": "Handle errors", "u": "https://platform.claude.com/docs/en/api/handle-errors" }
+  ]
+ },
+ {
+  "id": "ap034",
+  "domain": "D2",
+  "topic": "急増による 429（ramp limit）",
+  "type": "single",
+  "scenario": "毎朝6時に始まる一括処理が、開始直後に数千件のリクエストを一斉に送っている。ITPM・OTPM のどちらも上限よりかなり低いのに、次の 429 が多発する。",
+  "code": "HTTP 429（retry-after: 12）\n{\"type\": \"error\",\n \"error\": {\"type\": \"rate_limit_error\",\n   \"message\": \"...\",\n   \"details\": {\"error_code\": \"ramp_limit_exceeded\"}}}",
+  "question": "最も適切な対応はどれか。",
+  "choices": [
+   "上限内なので API 側の障害とみなし、529 と同じく別モデルへすぐに切り替える",
+   "max_tokens を下げて出力の見込みを減らし、OTPM の消費を上限の内側に収める",
+   "キャッシュ読み取りも ramp に数えられるので、prompt caching を止めて送り直す",
+   "低い速度で均等に送り始め、成功する水準から1分ごとに段階的に増やしていく"
+  ],
+  "answer": [3],
+  "why": [
+   "ramp limit は障害ではなく、使用量の急増を抑える制限。別モデルへの切り替えは原因に対応していない。",
+   "max_tokens は OTPM の計算に入らない。また今回は OTPM の上限には達していない。",
+   "キャッシュから読んだトークンは ramp limit に数えられない。キャッシュを止めると、かえって数えられるトークンが増える。",
+   "正解。retry-after 以上待ったうえで、成功する水準を保ち、1分に1段階ずつ増やす。一括処理は低い速度で均等に始める。"
+  ],
+  "explanation": "ramp limit は、組織のモデルごとのトークン使用量が増える速さを制限するもので、直近のピークに一定の段階を足した値までしか1分あたりの使用量を伸ばせません。そのため ITPM や OTPM の上限より下でも、一斉に送ると 429 になります。この場合 `error.details.error_code` が `ramp_limit_exceeded` になるので、通常のレート制限と区別できます。対策は、retry-after の秒数以上待ち、成功する水準を保って1分に1段階ずつ増やすこと、一括処理を低い速度で均等に始めることです。急がない一括処理なら、ramp limit の対象外である Message Batches API も選択肢になります。",
+  "takeaway": "上限内の 429 で ramp_limit_exceeded なら、一斉送信をやめて段階的に増やす。",
+  "diagram": {
+   "caption": "一斉に送ると上限より下でも 429 になる。成功する水準から1分ごとに段階的に増やす。",
+   "svg": "<svg viewBox='0 0 640 220' role='img' aria-label='使用量は1分ごとに段階的に増やす'><line x1='60' y1='190' x2='620' y2='190' stroke='currentColor'/><line x1='60' y1='190' x2='60' y2='20' stroke='currentColor'/><text x='70' y='34' class='s'>レート制限（ITPM）</text><line x1='60' y1='40' x2='620' y2='40' stroke='currentColor' stroke-dasharray='5 5'/><rect x='80' y='60' width='60' height='130' class='ngb'/><text x='110' y='52' text-anchor='middle' class='ng-t'>一斉</text><rect x='300' y='160' width='50' height='30' class='okb'/><rect x='360' y='140' width='50' height='50' class='okb'/><rect x='420' y='120' width='50' height='70' class='okb'/><rect x='480' y='100' width='50' height='90' class='okb'/><rect x='540' y='80' width='50' height='110' class='okb'/><text x='445' y='72' text-anchor='middle' class='ok-t'>1分ごとに1段階</text><text x='110' y='210' text-anchor='middle' class='s'>429</text><text x='445' y='210' text-anchor='middle' class='s'>時間 →</text></svg>"
+  },
+  "refs": [
+   { "t": "Rate limits（Ramp limits）", "u": "https://platform.claude.com/docs/en/api/rate-limits" },
+   { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+  ]
+ },
+ {
+  "id": "ap035",
+  "domain": "D2",
+  "topic": "ストリーム途中のエラーイベント",
+  "type": "single",
+  "scenario": "SDK を使わずに SSE を自前で読むチャット画面がある。接続が閉じたら応答が完了したとみなして保存している。長い回答がまれに途中で終わり、エラー表示も出ない。該当時の受信ログは次のとおり。",
+  "code": "HTTP/1.1 200 OK\n...\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0,\n       \"delta\": {\"type\": \"text_delta\", \"text\": \"手順の3つ目は\"}}\n\nevent: error\ndata: {\"type\": \"error\", \"error\": {\"type\": \"overloaded_error\",\n       \"message\": \"Overloaded\"}}\n（接続終了）",
+  "question": "欠陥を最も直接的に直す変更はどれか。",
+  "choices": [
+   "error イベントを受けたら失敗として扱い、message_stop が届いたときだけ完了とする",
+   "HTTP ステータスが 200 なので成功とみなし、届いたテキストをそのまま完了とする",
+   "overloaded_error は 429 と同じなので、retry-after の秒数だけ待って続きを受信する",
+   "ping イベントが途切れた時点を終端とみなし、そこまでのテキストを完了として保存する"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。ストリームでは 200 の後にも error イベントが届きうる。完了の判定は終端イベントの message_stop で行い、error を受けたら失敗として扱う。",
+   "ストリームのエラーは 200 を返した後に起きるので、ステータスでは検出できない。",
+   "overloaded_error は通常 529 に相当する過負荷で、429 ではない。同じ接続で続きを受信することもできない。",
+   "ping は任意の数だけ届く補助的なイベントで、終端の目印ではない。"
+  ],
+  "explanation": "ストリーミングでは、API が 200 を返した後でもイベントの中でエラーが送られることがあります。たとえば高負荷時には、非ストリーミングなら 529 に相当する `overloaded_error` が `event: error` として届きます。正しいストリームは `message_start` で始まり、各ブロックの後に `message_delta` と終端の `message_stop` で終わるので、完了の判定は message_stop の到着で行います。SDK はストリーム内のエラーを再試行しないため、続きが必要なら受け取った部分を保存して、新しいリクエストで続きを依頼します。接続が途中で切れた場合も、message_stop が無いことで検出できます。",
+  "takeaway": "ストリームの完了は message_stop で判定。200 の後でも error イベントは来る。",
+  "diagram": {
+   "caption": "200 の後に error イベントが来て接続が閉じる場合がある。完了は message_stop の到着で判定する。",
+   "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='ストリームの完了は message_stop で判定し error イベントは失敗として扱う'><text x='20' y='24' class='b'>正常</text><rect x='70' y='8' width='120' height='28' rx='6' class='box'/><text x='130' y='27' text-anchor='middle'>message_start</text><rect x='200' y='8' width='120' height='28' rx='6' class='box'/><text x='260' y='27' text-anchor='middle'>ブロック…</text><rect x='330' y='8' width='120' height='28' rx='6' class='box'/><text x='390' y='27' text-anchor='middle'>message_delta</text><rect x='460' y='8' width='120' height='28' rx='6' class='okb'/><text x='520' y='27' text-anchor='middle'>message_stop</text><text x='20' y='94' class='b'>今回</text><rect x='70' y='78' width='120' height='28' rx='6' class='box'/><text x='130' y='97' text-anchor='middle'>message_start</text><rect x='200' y='78' width='120' height='28' rx='6' class='box'/><text x='260' y='97' text-anchor='middle'>ブロック…</text><rect x='330' y='78' width='120' height='28' rx='6' class='ngb'/><text x='390' y='97' text-anchor='middle'>event: error</text><rect x='460' y='78' width='120' height='28' rx='6' class='ghost'/><text x='520' y='97' text-anchor='middle' class='s'>接続終了</text><text x='70' y='150' class='ok-t'>message_stop が届いたら完了</text><text x='70' y='180' class='ng-t'>error を受けた・message_stop が無い → 失敗として扱う</text></svg>"
+  },
+  "refs": [
+   { "t": "Streaming messages（Error events）", "u": "https://platform.claude.com/docs/en/build-with-claude/streaming" },
+   { "t": "Handle errors（Handle an error in a stream）", "u": "https://platform.claude.com/docs/en/api/handle-errors" }
+  ]
+ },
+ {
+  "id": "ap036",
+  "domain": "D2",
+  "topic": "長時間のリクエストとタイムアウト",
+  "type": "multi",
+  "scenario": "年次レポートを1回で生成するため、SDK の非ストリーミング呼び出しで `max_tokens: 100000` を指定したところ、SDK がリクエストを送る前にエラーを出した（非ストリーミングでは10分を超えると見込まれる、という内容）。生成には数十分かかることがある。",
+  "question": "適切な対応を2つ選べ。",
+  "choices": [
+   "ストリーミングで送り、SDK の集約機能で完成した Message を受け取る",
+   "クライアントの timeout を数時間に延ばし、非ストリーミングのまま完了を待つ",
+   "Message Batches API に送り、接続を保たずに処理の完了をポーリングで待つ",
+   "max_tokens を4096に下げ、レポートが途中で切れても受け入れる運用に変える",
+   "同じリクエストを並列に3本送り、最初に返ってきた応答だけを採用して残りは捨てる"
+  ],
+  "answer": [0, 2],
+  "why": [
+   "正解。ストリーミングなら接続が保たれ、SDK の集約機能で非ストリーミングと同じ Message を得られる。",
+   "ネットワークによってはアイドルな接続が途中で切られ、応答を受け取れずに失敗する。SDK も10分を超える見込みの非ストリーミング要求を止める。",
+   "正解。急がない長時間の生成は Message Batches API でもよい。接続を保ち続ける必要がなく、ポーリングで結果を取れる。",
+   "症状を避けるだけで、レポートを1回で生成するという要件を満たさない。",
+   "同じ問題を3倍の費用で抱えるだけで、どの接続も切られうる。"
+  ],
+  "explanation": "公式ドキュメントは、長時間の要求、特に10分を超えるものにはストリーミングか Message Batches API を使うよう勧めています。大きな `max_tokens` を非ストリーミングで送ると、ネットワークがアイドルな接続を切って応答を受け取れないことがあり、SDK は10分を超える見込みの非ストリーミング要求を事前に検証して止めます。イベントを逐次処理する必要がなければ、`messages.stream` と `get_final_message()` で完成した Message を受け取れます。即時性が不要なら、Batches API で結果をポーリングする方法もあります。",
+  "takeaway": "長い生成は stream（get_final_message）か Batches。非ストリーミングで粘らない。",
+  "diagram": {
+   "caption": "長時間の生成は、接続を保つストリーミングか、ポーリングで受け取るバッチで扱う。",
+   "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='長時間の生成はストリーミングかバッチで扱う'><rect x='20' y='20' width='180' height='40' rx='6' class='ngb'/><text x='110' y='45' text-anchor='middle'>非ストリーミング</text><text x='220' y='45'>アイドル接続が切れうる・SDK が事前に拒否</text><rect x='20' y='80' width='180' height='40' rx='6' class='okb'/><text x='110' y='105' text-anchor='middle'>ストリーミング</text><text x='220' y='105'>接続を保ち、get_final_message で集約</text><rect x='20' y='140' width='180' height='40' rx='6' class='okb'/><text x='110' y='165' text-anchor='middle'>Message Batches</text><text x='220' y='165'>接続不要、完了をポーリング</text></svg>"
+  },
+  "refs": [
+   { "t": "Claude API errors（Long requests）", "u": "https://platform.claude.com/docs/en/api/errors" },
+   { "t": "Streaming messages", "u": "https://platform.claude.com/docs/en/build-with-claude/streaming" }
+  ]
+ },
+ {
+  "id": "ap037",
+  "domain": "D2",
+  "topic": "Files API での複数形式の取り込み",
+  "type": "multi",
+  "scenario": "社内文書の取り込み処理が、アップロードしたファイルをすべて次の形で参照している。PDF とテキストは成功するが、一部の形式が 400 で失敗する。",
+  "code": "for f in [\"report.pdf\", \"notes.txt\", \"photo.png\", \"spec.docx\"]:\n    up = client.files.upload(file=open(f, \"rb\"))\n    blocks.append({\"type\": \"document\",\n                   \"source\": {\"type\": \"file\", \"file_id\": up.id}})",
+  "question": "修正として適切なものを2つ選べ。",
+  "choices": [
+   "400 になったファイルを再アップロードし、同じ document ブロックで再送する",
+   "PNG などの画像は image ブロックにし、source に file_id を指定して渡す",
+   "すべてのファイルを image ブロックに統一し、形式の違いを画像として吸収させる",
+   ".docx はテキストに変換して本文に含めるか、PDF に変換して document で渡す",
+   ".docx は container_upload で渡せば、document と同じく本文として読まれる"
+  ],
+  "answer": [1, 3],
+  "why": [
+   "原因はファイル形式とブロックの種類の不一致。再アップロードしても同じ組み合わせなら同じく 400 になる。",
+   "正解。画像（JPEG・PNG・GIF・WebP）は image ブロックで参照する。document で参照すると形式の不一致で 400 になる。",
+   "image ブロックは画像専用で、PDF やテキストを画像として渡すことはできない。",
+   "正解。document ブロックが対応しない .docx などは、テキストに変換して本文に入れる。画像を含む .docx は PDF に変換すると PDF の画像解析を使える。",
+   "container_upload はコード実行ツールにファイルを渡すためのブロックで、本文として読ませる仕組みではない。"
+  ],
+  "explanation": "Files API では、ファイルの種類ごとに参照に使うブロックが決まっています。PDF と plain text は `document`、JPEG・PNG・GIF・WebP の画像は `image`、データセットなどコード実行ツールで分析するものは `container_upload` です。形式とブロックが合わないと 400（invalid file type）になります。.docx や .xlsx のように document が対応しない形式は、テキストに変換して本文に含めます。.csv や .md のようなテキストは、そのまま本文に入れるか、`text/plain` を明示してアップロードします。複数の形式を取り込む処理では、形式ごとの振り分けを最初に設計します。",
+  "takeaway": "PDF/テキスト→document、画像→image、分析用データ→container_upload、docx は変換。",
+  "diagram": {
+   "caption": "ファイルの形式ごとに、参照するブロックの種類が決まっている。",
+   "svg": "<svg viewBox='0 0 640 230' role='img' aria-label='ファイル形式ごとの参照ブロック'><defs><marker id='m-ap037' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='20' width='170' height='36' rx='6' class='box'/><text x='105' y='43' text-anchor='middle'>PDF・.txt</text><rect x='20' y='72' width='170' height='36' rx='6' class='box'/><text x='105' y='95' text-anchor='middle'>PNG・JPEG など</text><rect x='20' y='124' width='170' height='36' rx='6' class='box'/><text x='105' y='147' text-anchor='middle'>分析するデータ</text><rect x='20' y='176' width='170' height='36' rx='6' class='box'/><text x='105' y='199' text-anchor='middle'>.docx・.xlsx</text><rect x='380' y='20' width='240' height='36' rx='6' class='okb'/><text x='500' y='43' text-anchor='middle'>document ブロック</text><rect x='380' y='72' width='240' height='36' rx='6' class='okb'/><text x='500' y='95' text-anchor='middle'>image ブロック</text><rect x='380' y='124' width='240' height='36' rx='6' class='okb'/><text x='500' y='147' text-anchor='middle'>container_upload</text><rect x='380' y='176' width='240' height='36' rx='6' class='hlb'/><text x='500' y='199' text-anchor='middle'>テキスト化して本文へ</text><line x1='192' y1='38' x2='377' y2='38' stroke='currentColor' marker-end='url(#m-ap037)'/><line x1='192' y1='90' x2='377' y2='90' stroke='currentColor' marker-end='url(#m-ap037)'/><line x1='192' y1='142' x2='377' y2='142' stroke='currentColor' marker-end='url(#m-ap037)'/><line x1='192' y1='194' x2='377' y2='194' stroke='currentColor' marker-end='url(#m-ap037)'/></svg>"
+  },
+  "refs": [
+   { "t": "Files API", "u": "https://platform.claude.com/docs/en/build-with-claude/files" },
+   { "t": "Vision", "u": "https://platform.claude.com/docs/en/build-with-claude/vision" }
+  ]
+ },
+ {
+  "id": "ap038",
+  "domain": "D2",
+  "topic": "バッチ結果の errored の扱い",
+  "type": "single",
+  "scenario": "毎晩のバッチ処理で、結果のうち `errored` と `expired` の件をまとめ、内容を変えずに新しいバッチとして再投入している。ところが同じ数件が毎晩 errored になり続ける。その結果は次のとおり。",
+  "code": "// 結果の .jsonl の1行（抜粋）\ncustom_id: \"sku-1042\"\nresult.type: \"errored\"\nresult.error の type: \"invalid_request_error\"",
+  "question": "最も適切な修正はどれか。",
+  "choices": [
+   "errored と expired はすべて同じ内容で再投入し、成功するまで新しいバッチを作る",
+   "1件でも errored があればバッチ全体が無効なので、全件を同期 API で送り直す",
+   "エラーの種類を見て、invalid_request_error は内容を直し、それ以外は再投入する",
+   "errored の件は課金済みなので再投入せず、欠損として結果から除外しておく"
+  ],
+  "answer": [2],
+  "why": [
+   "invalid_request_error はリクエストの誤りで、同じ内容で送り直しても毎回失敗する。",
+   "バッチの中の1件の失敗は、他のリクエストの処理に影響しない。全件の送り直しは不要。",
+   "正解。errored には無効なリクエストと内部エラーの両方が含まれる。前者は内容を直し、一時的なエラーや expired は再投入する。",
+   "errored・canceled・expired の件は課金されない。必要な処理なら原因に応じて再投入する。"
+  ],
+  "explanation": "Message Batches の結果は succeeded・errored・canceled・expired の4種類です。errored には無効なリクエストと内部サーバーエラーの両方が含まれ、エラーの中身は通常の API と同じ形で入ります。invalid_request_error は同期 API と同じくリクエストの誤りなので、内容を直さずに再投入しても失敗し続けます。一方、内部エラーや、24時間以内に処理されなかった expired は、そのまま再投入して構いません。バッチの1件の失敗は他の件に影響せず、errored・canceled・expired の件は課金されません。",
+  "takeaway": "バッチの errored もエラーの種類で分ける。invalid_request は直す、一時的なものは再投入。",
+  "diagram": {
+   "caption": "バッチの結果は種類ごとに次の対応が違う。errored はさらにエラーの種類で分ける。",
+   "svg": "<svg viewBox='0 0 640 230' role='img' aria-label='バッチ結果の種類ごとの対応'><rect x='20' y='20' width='170' height='36' rx='6' class='okb'/><text x='105' y='43' text-anchor='middle'>succeeded</text><text x='210' y='43'>結果を custom_id で保存</text><rect x='20' y='72' width='170' height='36' rx='6' class='ngb'/><text x='105' y='95' text-anchor='middle'>errored（invalid）</text><text x='210' y='95'>リクエストを直してから再投入</text><rect x='20' y='124' width='170' height='36' rx='6' class='hlb'/><text x='105' y='147' text-anchor='middle'>errored（内部）</text><text x='210' y='147'>そのまま再投入してよい</text><rect x='20' y='176' width='170' height='36' rx='6' class='box'/><text x='105' y='199' text-anchor='middle'>expired</text><text x='210' y='199'>24時間内に未処理 → 再投入（課金なし）</text></svg>"
+  },
+  "refs": [
+   { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" },
+   { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+  ]
+ },
+ {
+  "id": "ap039",
+  "domain": "D2",
+  "topic": "ツールの往復と thinking ブロック",
+  "type": "single",
+  "scenario": "`claude-opus-5-5` を使うツールの往復ループで、2回目のリクエストが次の 400 で失敗する。ループは応答の content から、type が `text` と `tool_use` のブロックだけを取り出して assistant メッセージに入れている。",
+  "code": "400 invalid_request_error\nmessages.1.content.0: `thinking` or `redacted_thinking` blocks\nin the latest assistant message cannot be modified. These\nblocks must remain as they were in the original response.",
+  "question": "欠陥を最も直接的に直す変更はどれか。",
+  "choices": [
+   "thinking ブロックの中身を要約して短くし、トークンを減らしてから送り返す",
+   "応答の content を種類で絞らず、thinking も含めて受け取ったまま送り返す",
+   "thinking を disabled にして、ツールの往復で思考ブロックが出ないようにする",
+   "redacted_thinking だけを外し、中身の読める thinking ブロックは残して送る"
+  ],
+  "answer": [1],
+  "why": [
+   "thinking ブロックは受け取ったとおりに戻す必要がある。中身を変えると同じエラーになる。",
+   "正解。ツールを使う往復では、thinking と redacted_thinking を含む content を受け取ったまま assistant メッセージに入れる。",
+   "Opus 5.5 は思考が常に有効で、disabled は 400 になる。",
+   "redacted_thinking も thinking と同様にそのまま戻す必要がある。外すと同じエラーになる。"
+  ],
+  "explanation": "thinking が有効な状態でツールを使うと、応答の content には tool_use の前に thinking ブロックが入ることがあり、これはツールを呼んだ理由となる推論を運びます。次のリクエストでは、この content を受け取ったまま assistant メッセージに入れる必要があり、thinking や redacted_thinking を削ったり書き換えたりすると 400 になります。種類でブロックを絞る処理を書くなら、thinking と redacted_thinking も含めます。thinking の中身が空のブロックでも同じく残します。会話の履歴は追記のみで扱い、過去の応答を加工しないのが原則です。",
+  "takeaway": "ツールの往復では、応答の content を thinking も含めて受け取ったまま戻す。",
+  "diagram": {
+   "caption": "thinking を削って送り返すと 400。受け取った content をそのまま assistant メッセージに入れる。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='thinking ブロックも含めて content をそのまま返す'><text x='20' y='24' class='b'>受け取った応答の content</text><rect x='20' y='36' width='160' height='36' rx='6' class='hlb'/><text x='100' y='59' text-anchor='middle'>thinking</text><rect x='190' y='36' width='120' height='36' rx='6' class='box'/><text x='250' y='59' text-anchor='middle'>text</text><rect x='320' y='36' width='140' height='36' rx='6' class='box'/><text x='390' y='59' text-anchor='middle'>tool_use</text><text x='20' y='110' class='ng-t b'>NG：種類で絞る</text><rect x='190' y='120' width='120' height='30' rx='6' class='box'/><text x='250' y='140' text-anchor='middle'>text</text><rect x='320' y='120' width='140' height='30' rx='6' class='box'/><text x='390' y='140' text-anchor='middle'>tool_use</text><text x='480' y='140' class='ng-t'>→ 400</text><text x='20' y='178' class='ok-t b'>OK：thinking も含めて受け取ったまま返す</text></svg>"
+  },
+  "refs": [{ "t": "Claude API errors（Thinking blocks cannot be modified）", "u": "https://platform.claude.com/docs/en/api/errors" }]
+ },
+ {
+  "id": "ap040",
+  "domain": "D2",
+  "topic": "エラーの種類を区別しないフォールバック",
+  "type": "multi",
+  "scenario": "問い合わせ分類サービスは、失敗したら必ず小さいモデルに切り替える作りになっている。ログでは、スキーマの誤りによる 400 でも切り替えて同じく 400 になり、支出上限の 429 でも切り替え続けていた。",
+  "code": "try:\n    return create(model=\"claude-opus-5-5\", **req)\nexcept Exception:\n    # どんな失敗でも別モデルへ\n    return create(model=\"claude-haiku-5-5\", **req)",
+  "question": "このフォールバックの改善として適切なものを2つ選べ。",
+  "choices": [
+   "400 の invalid_request_error は別モデルでも失敗するので、切り替えずに記録する",
+   "429 はすべて一時的なので、retry-after の有無を問わず数秒後に同じモデルで送り続ける",
+   "SDK の自動リトライを max_retries=0 で止め、すべての失敗を切り替えだけで扱う",
+   "接続エラーやタイムアウトは検証エラーと同じなので、リクエストの内容を見直す",
+   "529 の overloaded_error は一時的な過負荷として、待ってから再送する対象にする"
+  ],
+  "answer": [0, 4],
+  "why": [
+   "正解。リクエストの形式や内容の誤りは、モデルを変えても直らない。切り替えずに原因を記録して直す。",
+   "支出上限による 429 は retry-after が無く、待っても回復しない。429 の再送には回数の上限を設ける。",
+   "SDK の自動リトライは retry-after や x-should-retry に従う。止めると一時的なエラーまで切り替えで扱うことになる。",
+   "接続エラーやタイムアウトは応答が届かない失敗で、リクエストの内容の誤りではない。",
+   "正解。529 は API 全体の一時的な過負荷で、バックオフを入れた再送の対象になる。"
+  ],
+  "explanation": "フォールバックや再試行は、エラーの種類に応じて決めます。400 `invalid_request_error` はリクエストの誤りなので、どのモデルに送っても失敗し、切り替えは原因を隠すだけです。429 はレート制限なら retry-after に従い、支出上限（`enforced_spend_limit_reached`）なら止めて通知します。500 `api_error` や 529 `overloaded_error`、接続エラーやタイムアウトは一時的な失敗として、バックオフ付きの再試行の対象になります。`except Exception` のような一括の捕捉は、これらの区別を失わせるため、エラーの種類ごとに分岐させます。",
+  "takeaway": "フォールバックはエラーの種類で分ける。400 は直す対象で、切り替えても直らない。",
+  "diagram": {
+   "caption": "失敗を一括で捕まえず、種類ごとに「直す・待つ・止める・再試行」を分ける。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='エラーの種類ごとにフォールバックの扱いを分ける'><rect x='20' y='20' width='180' height='36' rx='6' class='ngb'/><text x='110' y='43' text-anchor='middle'>except Exception</text><text x='220' y='43' class='ng-t'>すべて別モデルへ → 区別が消える</text><rect x='20' y='76' width='140' height='30' rx='6' class='box'/><text x='90' y='96' text-anchor='middle'>400</text><text x='180' y='96'>直す（切り替えない）</text><rect x='20' y='114' width='140' height='30' rx='6' class='box'/><text x='90' y='134' text-anchor='middle'>429</text><text x='180' y='134'>retry-after を守る／支出上限なら止める</text><rect x='20' y='152' width='140' height='30' rx='6' class='box'/><text x='90' y='172' text-anchor='middle'>500・529</text><text x='180' y='172'>バックオフして再試行</text></svg>"
+  },
+  "refs": [
+   { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" },
+   { "t": "Handle errors", "u": "https://platform.claude.com/docs/en/api/handle-errors" }
   ]
  }
 ]

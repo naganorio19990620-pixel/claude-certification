@@ -1,35 +1,879 @@
 [
  {
-  "id": "tu007",
+  "id": "pc001",
   "domain": "D6",
-  "topic": "strict tool use",
+  "topic": "strict tool use で保証されること",
   "type": "multi",
-  "question": "ツール定義に `strict: true` を指定したときに保証されることとして正しいものを2つ選べ。",
+  "scenario": "ホテル予約エージェントで、`book_room` ツールの定義に `strict: true` を付け、`input_schema` には `additionalProperties: false` を指定した。チームの設計メモには、これで何が保証されるかの期待が5つ書かれている。",
+  "question": "`strict: true` によって実際に保証されることを2つ選べ。",
   "choices": [
-   "Claude が毎回いずれかのツールを必ず呼び出す",
-   "input が input_schema に必ず合う",
-   "input の値が業務上も正しい内容になる",
-   "name が定義済みのツール名になる",
-   "ツール定義の分の入力トークン消費がなくなる"
+   "Claude が応答のたびに必ず `book_room` を呼び出すようになり、テキストだけの応答では終わらなくなる",
+   "tool_use の `input` が `input_schema` に合い、型の違いや必須項目の欠落が起きない",
+   "`guests` などの値が業務上も妥当になり、存在しない部屋番号は渡されなくなる",
+   "tool_use の `name` が、渡したツールかサーバーツールのどれかの名前になる",
+   "ツール定義が入力トークンに数えられなくなり、ツールを増やしても入力コストが増えなくなる"
   ],
-  "answer": [
-   1,
-   3
-  ],
+  "answer": [1, 3],
   "why": [
-   "strict はツールを呼ぶかどうかには関わらない。呼び出しを強制するには tool_choice を使う。",
-   "正解。文法に制約をかけた生成（grammar-constrained sampling）により、input はスキーマに必ず合う。",
-   "スキーマに合うことと、値が正しいことは別。たとえば実在しない顧客 ID でも型が合えば通る。",
-   "正解。name は、渡したツールかサーバーツールのどれかの名前になることが保証される。",
-   "ツール定義は strict の有無に関係なく入力トークンとして数えられる。"
+   "strict はツールを呼ぶかどうかには関わらない。呼び出しを促すには tool_choice やプロンプトを使う。",
+   "正解。文法で制約した生成（grammar-constrained sampling）により、input は必ずスキーマに合う。",
+   "スキーマに合うことと値が正しいことは別。型が合えば実在しない部屋番号でも通るので、アプリ側の検証が要る。",
+   "正解。ドキュメントは name が常に有効（渡したツールかサーバーツール）であることを保証している。",
+   "ツール定義は strict の有無に関係なく入力トークンとして数えられ、コンテキストも消費する。"
   ],
-  "explanation": "strict: true を付けると、生成そのものがスキーマに沿うよう制約されます。その結果、tool_use の input は input_schema に必ず従い、name も有効なツール名になります。ただし、ツールを呼ぶこと自体は保証されません。呼び出しも確実にしたいなら、対応しているモデルでは tool_choice の any や tool と組み合わせます。また、保証されるのは「形」だけで、値の意味が正しいかはアプリ側で検証が必要です。strict を使う場合、スキーマは structured outputs と同じ JSON Schema の制限内で書き、additionalProperties: false を指定するのが一般的です。",
+  "explanation": "`strict: true` を付けると、生成そのものがスキーマに沿うよう制約されます。その結果、tool_use の `input` は `input_schema` に必ず従い（`\"2\"` ではなく `2` が入る）、`name` も有効なツール名になります。ただし、ツールを呼ぶかどうかは保証されず、保証されるのは「形」だけで値の意味の正しさではありません。スキーマは structured outputs と同じ JSON Schema の制限内で書き、オブジェクトには `additionalProperties: false` を指定します。値の妥当性（部屋の在庫、日付の範囲など）は受け取った側のコードで検証してください。",
   "takeaway": "strict が保証するのは input の形とツール名だけ。呼び出すかどうかと値の正しさは保証しない。",
   "refs": [
-   {
-    "t": "Strict tool use",
-    "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use"
-   }
+   { "t": "Strict tool use", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use" },
+   { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+  ]
+ },
+ {
+  "id": "pc002",
+  "domain": "D6",
+  "topic": "古いツール結果の消去（context editing）",
+  "type": "single",
+  "scenario": "市場調査エージェントは `fetch_page` で毎回1〜2万トークンのページ本文を取得する。30回ほど呼んだころから入力が大きく膨らみ、最初のほうに読んだページの細部に引きずられた回答が増えた。必要なのは直近数ページの本文と、それまでに Claude が書いたメモだけである。",
+  "question": "肥大化とずれを抑える手法として最も適切なものはどれか。",
+  "choices": [
+   "`max_tokens` をできるだけ大きく引き上げて、履歴が長くなっても回答を最後まで出し切れるようにしておく",
+   "毎ターン会話全体を自前で要約し直し、直近のページ本文も含めてすべて要約に置き換える",
+   "`clear_tool_uses_20250919` で古い tool_result を消して直近数件を残す",
+   "システムプロンプトに「古いページの内容は無視せよ」と書き、参照する範囲を指示で絞る"
+  ],
+  "answer": [2],
+  "why": [
+   "`max_tokens` は出力の上限で、入力に溜まったページ本文は減らない。肥大化もずれも残る。",
+   "直近のページ本文まで要約に変わるので、いま必要な細部が失われる。毎ターン要約するコストもかかる。",
+   "正解。tool result clearing は古い結果から順に消してプレースホルダーに置き換え、直近の `keep` 件を残す。",
+   "トークンはコンテキストに残ったままなので、context rot は解消しない。指示だけでは参照を確実に絞れない。"
+  ],
+  "explanation": "context editing の `clear_tool_uses_20250919` は、入力がしきい値（`trigger`）を超えたときに古い tool_result から順に消し、消した所は「内容を削除した」というプレースホルダーに置き換えます。`keep` で直近何件を残すかを決められ、Claude が書いたテキストはそのまま残ります。Anthropic の context engineering の記事でも、ツール結果の消去は「最も安全で軽い compaction」と位置付けられています。会話全体を要約する方法は直近の細部まで失い、指示で無視させる方法はトークンが残るので根本的な対処になりません。",
+  "takeaway": "古くなった大きなツール結果は、tool result clearing で消して直近だけ残す。",
+  "diagram": {
+   "caption": "しきい値を超えると古い tool_result から消され、直近の keep 件と Claude のテキストは残る。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='古いツール結果が消去され直近だけが残る'><text x='320' y='24' text-anchor='middle' class='b'>clear_tool_uses の動き（keep = 2）</text><rect x='20' y='50' width='110' height='44' class='ghost'/><text x='75' y='77' text-anchor='middle' class='s'>結果1 消去</text><rect x='145' y='50' width='110' height='44' class='ghost'/><text x='200' y='77' text-anchor='middle' class='s'>結果2 消去</text><rect x='270' y='50' width='110' height='44' class='ghost'/><text x='325' y='77' text-anchor='middle' class='s'>結果3 消去</text><rect x='395' y='50' width='110' height='44' class='okb'/><text x='450' y='77' text-anchor='middle'>結果4</text><rect x='520' y='50' width='100' height='44' class='okb'/><text x='570' y='77' text-anchor='middle'>結果5</text><rect x='20' y='120' width='360' height='40' class='box'/><text x='200' y='145' text-anchor='middle'>プレースホルダーに置き換え</text><rect x='395' y='120' width='225' height='40' class='hlb'/><text x='507' y='145' text-anchor='middle'>直近 keep 件は残す</text><text x='320' y='188' text-anchor='middle' class='s'>Claude が書いたテキストは消されない</text></svg>"
+  },
+  "refs": [
+   { "t": "Context editing", "u": "https://platform.claude.com/docs/en/build-with-claude/context-editing" },
+   { "t": "Effective context engineering for AI agents", "u": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" }
+  ]
+ },
+ {
+  "id": "pc003",
+  "domain": "D6",
+  "topic": "compaction ブロックの扱い",
+  "type": "single",
+  "scenario": "長い問い合わせ対応の会話に、しきい値での compaction を入れた。ところが入力がしきい値を超えて以降、毎回のリクエストで `usage.iterations` に `compaction` の項目が現れ、要約が毎回作り直されてコストが増えている。クライアントのコードは次のとおり。",
+  "code": "resp = client.beta.messages.create(\n    betas=[\"compact-2026-01-12\"],\n    model=\"claude-opus-5-5\", max_tokens=4096,\n    messages=messages,\n    context_management={\"edits\": [{\"type\": \"compact_20260112\"}]},\n)\ntexts = [b for b in resp.content if b.type == \"text\"]\nmessages.append({\"role\": \"assistant\", \"content\": texts})",
+  "question": "この問題を最も直接的に解消する修正はどれか。",
+  "choices": [
+   "`resp.content` を compaction ブロックごと assistant の履歴に追加する",
+   "`trigger` の値を引き上げて、compaction が始まるまでのトークン数に余裕を持たせる",
+   "`pause_after_compaction` を true にし、圧縮のたびに応答を止めて要約を確認する",
+   "compaction の要約文をシステムプロンプトの末尾に毎回追記し、元の履歴もそのまま全部送り続ける"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。compaction ブロックを履歴に残せば、API はそれより前の内容を無視するので、入力がしきい値を下回る。",
+   "発生を先送りするだけ。しきい値を超えた後は、ブロックを捨てている限り毎回また圧縮される。",
+   "止めて確認しても、ブロックを捨てるコードが同じなら次のリクエストでまた圧縮が起きる。",
+   "元の履歴を全部送るので入力はしきい値を超えたまま。要約の分だけ入力がさらに増える。"
+  ],
+  "explanation": "しきい値での compaction（`compact_20260112`）が働くと、応答の先頭に `compaction` ブロックが返ります。クライアントは応答の content をそのまま履歴に追加し、次のリクエストで送り返す必要があります。API は最後の compaction ブロックより前の内容を無視するので、それ以降の入力は要約と新しいやり取りだけになります。このコードは text ブロックだけを残してブロックを捨てているため、毎回全履歴が送られ、しきい値を超えて再び要約が作られていました。",
+  "takeaway": "compaction ブロックは捨てずに履歴へ戻す。API はブロックより前を無視する。",
+  "diagram": {
+   "caption": "compaction ブロックを履歴に残すと、API はそれより前のメッセージを無視して要約から続ける。",
+   "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='compaction ブロックより前は無視される'><defs><marker id='m-pc003' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='320' y='24' text-anchor='middle' class='b'>次のリクエストの messages</text><rect x='20' y='50' width='120' height='44' class='ghost'/><text x='80' y='77' text-anchor='middle' class='s'>古いターン</text><rect x='155' y='50' width='120' height='44' class='ghost'/><text x='215' y='77' text-anchor='middle' class='s'>古いターン</text><rect x='290' y='50' width='150' height='44' class='hlb'/><text x='365' y='77' text-anchor='middle'>compaction</text><rect x='455' y='50' width='165' height='44' class='okb'/><text x='537' y='77' text-anchor='middle'>新しいターン</text><line x1='280' y1='130' x2='30' y2='130' stroke='currentColor' marker-end='url(#m-pc003)'/><text x='150' y='155' text-anchor='middle' class='ng-t'>API が無視する</text><line x1='300' y1='130' x2='610' y2='130' stroke='currentColor' class='hl' marker-end='url(#m-pc003)'/><text x='455' y='155' text-anchor='middle' class='ok-t'>Claude が読む</text></svg>"
+  },
+  "refs": [
+   { "t": "Compaction at a token threshold", "u": "https://platform.claude.com/docs/en/build-with-claude/compaction-threshold" }
+  ]
+ },
+ {
+  "id": "pc004",
+  "domain": "D6",
+  "topic": "サブエージェントによる文脈の分離",
+  "type": "single",
+  "scenario": "Agent SDK で作った移行計画エージェントが、メインの会話の中で60個のファイルを `Read` して依存関係を調べている。後半になると、最初にユーザーが決めた「外部 API の呼び出し形式は変えない」という方針を外れた提案が出始めた。計画を立てるのに必要なのは、各モジュールの依存関係の要約だけである。",
+  "question": "方針のずれを防ぐ構成として最も適切なものはどれか。",
+  "choices": [
+   "より大きな context window のモデルに替え、全ファイルを読んでも収まる余裕を作る",
+   "読む予定のファイル本文をすべて最初にシステムプロンプトへ入れ、往復の回数を減らす",
+   "ファイルを読むたびに方針をユーザーメッセージで繰り返し、忘れないように念押しする",
+   "調査をサブエージェントに任せ、別の文脈で読ませて依存関係の要約だけを返させる"
+  ],
+  "answer": [3],
+  "why": [
+   "窓が広くても、トークンが増えるほど想起の精度は落ちる（context rot）。メインの文脈に全文が溜まる点も変わらない。",
+   "最初から全文を入れるとメインの文脈がさらに重くなる。方針が埋もれる原因はそのまま残る。",
+   "症状を抑えるだけで、ファイル本文は溜まり続ける。念押しの分だけトークンも増える。",
+   "正解。サブエージェントの途中のツール呼び出しと結果はその中に留まり、親には最終メッセージだけが返る。"
+  ],
+  "explanation": "サブエージェントは自分の会話（コンテキスト）を持ち、途中で読んだファイルやツール結果はその中に留まります。親に返るのは最終メッセージだけなので、メインの会話には要約しか溜まらず、ユーザーの方針も埋もれにくくなります。Anthropic の context engineering の記事でも、サブエージェントが「凝縮した要約（多くは1,000〜2,000トークン）」を返す構成が紹介されています。大きな窓や念押しでは、コンテキストに大量の本文が溜まるという原因が残ります。",
+  "takeaway": "大量に読む調査はサブエージェントに分け、メインには要約だけを返させる。",
+  "diagram": {
+   "caption": "サブエージェントがファイルを読み、メインのエージェントには要約だけが返る。",
+   "svg": "<svg viewBox='0 0 640 220' role='img' aria-label='サブエージェントが要約だけを返す'><defs><marker id='m-pc004' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='80' width='170' height='60' class='hlb'/><text x='105' y='106' text-anchor='middle' class='b'>メイン</text><text x='105' y='126' text-anchor='middle' class='s'>方針と要約だけ</text><rect x='270' y='30' width='170' height='50' class='box'/><text x='355' y='60' text-anchor='middle'>サブエージェント A</text><rect x='270' y='140' width='170' height='50' class='box'/><text x='355' y='170' text-anchor='middle'>サブエージェント B</text><rect x='500' y='30' width='120' height='50' class='frame'/><text x='560' y='60' text-anchor='middle' class='s'>30 ファイル</text><rect x='500' y='140' width='120' height='50' class='frame'/><text x='560' y='170' text-anchor='middle' class='s'>30 ファイル</text><line x1='440' y1='55' x2='498' y2='55' stroke='currentColor' marker-end='url(#m-pc004)'/><line x1='440' y1='165' x2='498' y2='165' stroke='currentColor' marker-end='url(#m-pc004)'/><line x1='268' y1='60' x2='192' y2='95' stroke='currentColor' class='hl' marker-end='url(#m-pc004)'/><line x1='268' y1='160' x2='192' y2='125' stroke='currentColor' class='hl' marker-end='url(#m-pc004)'/><text x='230' y='210' text-anchor='middle' class='ok-t'>要約だけ返す</text></svg>"
+  },
+  "refs": [
+   { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" },
+   { "t": "Effective context engineering for AI agents", "u": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" }
+  ]
+ },
+ {
+  "id": "pc005",
+  "domain": "D6",
+  "topic": "消去と記憶の組み合わせ",
+  "type": "multi",
+  "scenario": "コーディングエージェントで、tool result clearing（`keep` は3件）を有効にした。すると、作業の最初に `read_spec` で読んだ仕様書の tool_result が途中で消え、後半で仕様と違う実装をするようになった。ほかのツール（`grep`、`run_tests`）の古い結果は消えてかまわない。",
+  "question": "古い結果の消去は続けつつ、仕様の情報を失わないための変更として適切なものを2つ選べ。",
+  "choices": [
+   "`exclude_tools` に `read_spec` を入れ、仕様書の結果を消去の対象から外す",
+   "`keep` を十分大きな値にして、これまでの tool_result が実質的に消えないようにする",
+   "`clear_tool_inputs` を true にして、ツールの呼び出し引数も結果と一緒に消すようにする",
+   "memory ツールを併用し、消去前に届く警告を受けて要点をメモリファイルに保存させる",
+   "`trigger` を小さな値に下げて、仕様書を読んだ直後から消去が始まるようにする"
+  ],
+  "answer": [0, 3],
+  "why": [
+   "正解。`exclude_tools` に挙げたツールの呼び出しと結果は消去されない。",
+   "消去そのものを止めることになり、grep などの古い結果も残って肥大化が戻る。",
+   "引数まで消えるので、どのファイルを読んだかの手がかりもなくなる。仕様の内容は戻らない。",
+   "正解。memory ツールを併用すると、消去のしきい値が近づいたときに Claude へ警告が届き、要点を保存できる。",
+   "消去が早く始まるだけで、仕様書の結果はかえって早く消える。"
+  ],
+  "explanation": "tool result clearing には、消さないツールを指定する `exclude_tools` があります。何度も参照する仕様書のような結果はここに入れて残します。また memory ツール（`memory_20250818`）と組み合わせると、しきい値が近づいたときに Claude に自動の警告が届き、消える前に大事な情報をメモリファイルに書き出せます。後で必要になればファイルから読み戻せるので、アクティブなコンテキストに置き続ける必要はありません。`keep` を大きくする・`trigger` を下げるといった変更は、消去の効果をなくすか、問題を悪化させます。",
+  "takeaway": "消してはいけない結果は exclude_tools で守り、残したい要点は memory ツールで外に保存する。",
+  "refs": [
+   { "t": "Context editing", "u": "https://platform.claude.com/docs/en/build-with-claude/context-editing" },
+   { "t": "Memory tool", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool" }
+  ]
+ },
+ {
+  "id": "pc006",
+  "domain": "D6",
+  "topic": "新しいセッションを始める基準",
+  "type": "single",
+  "scenario": "開発者は朝から同じ会話で Claude と作業している。午前は決済モジュールのログ形式の統一を行い、変更はすべてコミット済みである。午後に無関係なフロントエンドのバグ修正を頼んだところ、午前に決めた「ログには必ず取引 ID を入れる」などの方針を混ぜた的外れな提案が続いた。",
+  "question": "午後の作業で最も適切な対処はどれか。",
+  "choices": [
+   "午前分の会話を compaction で要約して残し、同じ会話のまま午後の作業を続ける",
+   "新しいセッションを始め、午後の作業に必要な情報だけを最初のメッセージで渡す",
+   "同じ会話のまま「午前の方針は忘れて」と伝え、以降の提案を毎回自分で確かめる",
+   "午前の会話はすべて残したまま、午後のタスクの説明をより長く詳しく書き直す"
+  ],
+  "answer": [1],
+  "why": [
+   "要約にも午前の方針が残るので、無関係な方針が混ざる原因は消えない。",
+   "正解。午前の作業は完了してコミット済みで、午後には不要。関係のない文脈を持ち込まずに始め直せる。",
+   "「忘れて」と書いても文脈は残り続ける。毎回確かめる手間も増え、症状を抑えるだけになる。",
+   "無関係な文脈は残ったまま。説明が長くなる分、コンテキストはさらに膨らむ。"
+  ],
+  "explanation": "コンテキストにあるものは、すべて Claude の判断材料になります。前のタスクが完了して成果物（コミットやファイル）に残っており、次のタスクと関係がないなら、新しいセッションを始めて必要な情報だけを渡すのが最も確実です。compaction は同じタスクを続けるための手法で、要約にも前のタスクの方針が残ります。プロンプトの公式ガイドでも、状態をファイルや git から読み取れる場合は compaction より新しいコンテキストで始める選択肢が挙げられています。",
+  "takeaway": "前のタスクが終わり次と無関係なら、要約で引き継がず新しいセッションで始める。",
+  "diagram": {
+   "caption": "完了したタスクの文脈は引き継がず、新しいセッションに必要な情報だけを渡す。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='新しいセッションに必要な情報だけ渡す'><defs><marker id='m-pc006' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='40' width='220' height='120' class='frame'/><text x='130' y='65' text-anchor='middle' class='b'>午前のセッション</text><rect x='40' y='80' width='180' height='30' class='ghost'/><text x='130' y='100' text-anchor='middle' class='s'>ログ形式の方針</text><rect x='40' y='118' width='180' height='30' class='okb'/><text x='130' y='138' text-anchor='middle'>コミット済み</text><rect x='400' y='40' width='220' height='120' class='frame'/><text x='510' y='65' text-anchor='middle' class='b'>午後の新しいセッション</text><rect x='420' y='95' width='180' height='40' class='hlb'/><text x='510' y='120' text-anchor='middle'>必要な情報だけ</text><line x1='242' y1='133' x2='418' y2='115' stroke='currentColor' class='hl' marker-end='url(#m-pc006)'/><text x='320' y='150' text-anchor='middle' class='s'>成果物を参照</text><text x='320' y='190' text-anchor='middle' class='ng-t'>無関係な方針は持ち込まない</text></svg>"
+  },
+  "refs": [
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" },
+   { "t": "Context windows", "u": "https://platform.claude.com/docs/en/build-with-claude/context-windows" }
+  ]
+ },
+ {
+  "id": "pc007",
+  "domain": "D6",
+  "topic": "compaction の要約指示",
+  "type": "single",
+  "scenario": "サポート用エージェントで、要約に未解決のチケット番号が残らない問題があったため、compaction に次の設定を加えた。すると番号は残るようになったが、要約がほぼ番号の一覧だけになり、ユーザーの目的やそれまでの決定事項を見失うようになった。",
+  "code": "context_management={\"edits\": [{\n    \"type\": \"compact_20260112\",\n    \"instructions\": \"未解決のチケット番号を必ず残すこと。\"\n}]}",
+  "question": "この問題を最も直接的に解消する修正はどれか。",
+  "choices": [
+   "`instructions` を外し、チケット番号は compaction の後で毎回ユーザーに聞き直す",
+   "`trigger` の値を下げて圧縮を早めに起こし、要約の対象になる会話を短く保つ",
+   "`instructions` に、目的・決定事項・進み具合も要約する指示を番号と合わせて書く",
+   "`pause_after_compaction` を true にし、要約の後に元の会話全文を再び挿入する"
+  ],
+  "answer": [2],
+  "why": [
+   "元の問題（番号が消える）に戻るうえ、ユーザーに同じことを何度も聞く体験になる。",
+   "`instructions` が既定の要約プロンプトを置き換えている点は変わらず、要約は番号だけのまま。",
+   "正解。`instructions` は既定のプロンプトを補うのではなく丸ごと置き換えるので、残すべき項目をすべて書く。",
+   "全文を戻すと圧縮の意味がなくなり、すぐにまたしきい値を超える。"
+  ],
+  "explanation": "compaction の `instructions` パラメーターは、既定の要約プロンプトに追記されるのではなく、それを完全に置き換えます。番号を残す指示だけを書くと、既定のプロンプトが要約していた目的や決定事項、進捗が要約から抜け落ちます。直し方は、残したい項目（目的、決定事項、未完了の作業、チケット番号など）をすべて自分の指示に含めることです。要約の対象を短くしたり全文を戻したりしても、指示が足りないという原因は解消しません。",
+  "takeaway": "compaction の instructions は既定を置き換える。残したいものは全部書く。",
+  "refs": [
+   { "t": "Compaction at a token threshold", "u": "https://platform.claude.com/docs/en/build-with-claude/compaction-threshold" }
+  ]
+ },
+ {
+  "id": "pc008",
+  "domain": "D6",
+  "topic": "上限が近いときの早期終了",
+  "type": "single",
+  "scenario": "大規模なリファクタリングを行う長時間エージェントを、サーバー側の compaction を有効にして動かしている。ログを見ると、タスクがまだ残っているのに「コンテキストが残り少ないため、ここまでの内容をまとめて終了します」と書いて作業を打ち切ることがある。",
+  "question": "この挙動を直すプロンプトの変更として最も適切なものはどれか。",
+  "choices": [
+   "コンテキストは自動で圧縮されると伝え、上限が近づいたら進捗を保存して続けるよう指示する",
+   "`max_tokens` を最大まで引き上げ、一度の応答で残りのタスクをすべて書き切れるようにする",
+   "compaction を無効にして、上限に達したら会話をリセットし、最初から作業をやり直させる",
+   "「絶対に途中で止まるな」と大文字で何度も書き、強い言葉で作業の継続を求める"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。公式ガイドは、圧縮される環境ではそれを伝え、上限前に進捗を保存して作業を続けるよう促すことを勧めている。",
+   "早期終了の原因はモデルが上限を気にしていることで、出力の上限ではない。長い1回の応答で終わる作業でもない。",
+   "やり直しのたびに進捗が失われる。長時間タスクをかえって終えられなくなる。",
+   "最近のモデルは強い言葉に過剰に反応しやすい。理由を伝えないので、上限を気にする挙動は残る。"
+  ],
+  "explanation": "Claude は、コンテキストの上限が近づくと作業を自然に締めくくろうとすることがあります。プロンプトの公式ガイドは、compaction や外部ファイルへの保存ができる環境ではそのことをプロンプトで伝え、上限が近づいたら進捗と状態を保存して作業を続けるよう指示する例を示しています。進捗をファイル（progress.txt や tests.json、git のログなど）に残しておけば、圧縮や新しいコンテキストの後でも続きから再開できます。強い言葉で迫るより、状況と理由を説明するほうが効果的です。",
+  "takeaway": "圧縮される環境だと伝え、上限前に進捗を保存して続けるよう指示する。",
+  "diagram": {
+   "caption": "上限が近づいたら進捗をファイルに保存し、圧縮後や新しい窓ではそれを読んで続ける。",
+   "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='進捗を保存して次の窓で再開する'><defs><marker id='m-pc008' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='40' width='180' height='60' class='box'/><text x='110' y='66' text-anchor='middle'>作業中の文脈</text><text x='110' y='86' text-anchor='middle' class='s'>上限が近い</text><rect x='240' y='40' width='160' height='60' class='hlb'/><text x='320' y='66' text-anchor='middle'>進捗を保存</text><text x='320' y='86' text-anchor='middle' class='s'>progress.txt</text><rect x='440' y='40' width='180' height='60' class='okb'/><text x='530' y='66' text-anchor='middle'>圧縮後の文脈</text><text x='530' y='86' text-anchor='middle' class='s'>保存を読んで続行</text><line x1='200' y1='70' x2='238' y2='70' stroke='currentColor' marker-end='url(#m-pc008)'/><line x1='400' y1='70' x2='438' y2='70' stroke='currentColor' marker-end='url(#m-pc008)'/><rect x='20' y='130' width='600' height='40' class='ngb'/><text x='320' y='155' text-anchor='middle'>避けたい挙動：上限を理由に作業をまとめて打ち切る</text></svg>"
+  },
+  "refs": [
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+  ]
+ },
+ {
+  "id": "pc009",
+  "domain": "D6",
+  "topic": "書式の指示は「すること」で書く",
+  "type": "single",
+  "scenario": "社内ナレッジ検索ボットの回答は、チャットウィジェットにプレーンテキストのまま表示される。回帰評価で、見出しの `##` や太字の `**`、箇条書きの記号がそのまま表示されるケースが約3割見つかった。現在のシステムプロンプトは次のとおり。",
+  "code": "## あなたの役割\n- 社内ナレッジベースの案内係です\n- **正確さ**を最優先にします\n\n## 回答のルール\n- 根拠となる記事名を添えること\n- Markdown を使わないこと",
+  "question": "このずれを閉じるプロンプトの修正として最も効果的なものはどれか。",
+  "choices": [
+   "「Markdown を使わないこと」に「絶対に」を付けて3回繰り返し、禁止をより強く伝える",
+   "応答を受け取った後に正規表現で記号を消すことにして、プロンプトは今のまま運用する",
+   "`temperature` を 0 にして出力のばらつきを抑え、Markdown が出る確率を下げる",
+   "「段落で続く平文で書く」と求める形に改め、プロンプト自体の Markdown もなくす"
+  ],
+  "answer": [3],
+  "why": [
+   "禁止を強めても「何を書けばよいか」は伝わらない。プロンプトの Markdown の書き方に引きずられる原因も残る。",
+   "表示は直っても、プロンプトと出力のずれは閉じていない。記号の種類が増えるたびに後処理を直すことになる。",
+   "ばらつきを抑えても、プロンプトの書き方に寄った出力が安定して出るだけで、ずれの原因は変わらない。",
+   "正解。してほしいことを肯定形で書き、プロンプトの書式を望む出力の書式にそろえるのが公式の推奨。"
+  ],
+  "explanation": "プロンプトの公式ガイドは、書式を制御するには「しないこと」ではなく「すること」を伝える（例：「Markdown を使わない」ではなく「流れるような段落の文章で書く」）よう勧めています。また、プロンプト自体の書き方が出力の書き方に影響するので、Markdown を減らしたいならプロンプトからも Markdown を除くと効果があります。このプロンプトは見出しと太字と箇条書きで書かれており、それが出力に写っていました。禁止の強調や後処理は症状を隠すだけで、修正後は同じケースを回帰評価に残して再発を見張ります。",
+  "takeaway": "書式は「しないこと」でなく「すること」で指示し、プロンプトの書式も出力にそろえる。",
+  "refs": [
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+  ]
+ },
+ {
+  "id": "pc010",
+  "domain": "D6",
+  "topic": "few-shot の例の偏り",
+  "type": "single",
+  "scenario": "問い合わせを「請求」「技術」「解約」「その他」に分類するプロンプトに、次の3つの例を載せている。回帰評価で、複数の話題を含む長い問い合わせの多くが「請求」に分類され、ラベル以外の文が付くこともあると分かった。",
+  "code": "例1: 「請求額が先月より高い」 → 請求\n例2: 「二重に引き落とされた」 → 請求\n例3: 「領収書を再発行したい」 → 請求\n\n次の問い合わせを分類してください: {inquiry}",
+  "question": "このずれを閉じる修正として最も適切なものはどれか。",
+  "choices": [
+   "例を10個に増やし、いまと同じ請求の例を言い回しだけ変えて何度も繰り返し載せる",
+   "各カテゴリと話題の多い長文を含む多様な例を `<example>` で囲んで示す",
+   "例をすべて削除して zero-shot にし、カテゴリ名の一覧だけを渡して判断を任せる",
+   "例の直後に「例に引きずられないこと」と書き、例の影響を指示で打ち消しておく"
+  ],
+  "answer": [1],
+  "why": [
+   "偏った例を増やすと「請求」への偏りがさらに強まる。長い問い合わせの扱いも示されないまま。",
+   "正解。例は実際の入力に近く、多様で、タグで指示と区別できる形にする。3〜5個が目安とされる。",
+   "例をなくすと出力形式（ラベルだけ）を示す手がかりも失う。基準もカテゴリ名だけでは足りない。",
+   "例は出力を強く方向づけるので、指示で打ち消すのは難しい。偏った例そのものを直す必要がある。"
+  ],
+  "explanation": "例（few-shot / multishot）は出力の形式や判断を方向づける最も確実な手段の一つですが、そのぶん例の偏りもそのまま写ります。公式ガイドは、例を「実際の使い方に近い」「多様で端のケースも含む」「`<example>` タグで囲んで指示と区別する」ものにし、3〜5個を目安にするよう勧めています。この例は3つとも短い請求の問い合わせで、出力もラベルだけという形を十分に示せていませんでした。各カテゴリと、話題が混ざった長い問い合わせの例を加え、出力はラベルだけであることも例で示します。",
+  "takeaway": "few-shot の例は関連・多様・タグで区別。偏った例は出力も偏らせる。",
+  "diagram": {
+   "caption": "同じ種類の例ばかりだと出力が偏り、多様な例をタグで区切ると判断の幅が伝わる。",
+   "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='偏った例と多様な例の比較'><rect x='20' y='30' width='280' height='160' class='frame'/><text x='160' y='54' text-anchor='middle' class='ng-t'>偏った例</text><rect x='40' y='70' width='240' height='30' class='ngb'/><text x='160' y='90' text-anchor='middle'>請求</text><rect x='40' y='106' width='240' height='30' class='ngb'/><text x='160' y='126' text-anchor='middle'>請求</text><rect x='40' y='142' width='240' height='30' class='ngb'/><text x='160' y='162' text-anchor='middle'>請求</text><rect x='340' y='30' width='280' height='160' class='frame'/><text x='480' y='54' text-anchor='middle' class='ok-t'>多様な例（example タグ）</text><rect x='360' y='70' width='115' height='30' class='okb'/><text x='417' y='90' text-anchor='middle'>請求</text><rect x='485' y='70' width='115' height='30' class='okb'/><text x='542' y='90' text-anchor='middle'>技術</text><rect x='360' y='106' width='115' height='30' class='okb'/><text x='417' y='126' text-anchor='middle'>解約</text><rect x='485' y='106' width='115' height='30' class='okb'/><text x='542' y='126' text-anchor='middle'>その他</text><rect x='360' y='142' width='240' height='30' class='okb'/><text x='480' y='162' text-anchor='middle'>話題が混ざった長文</text></svg>"
+  },
+  "refs": [
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" },
+   { "t": "Effective context engineering for AI agents", "u": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" }
+  ]
+ },
+ {
+  "id": "pc011",
+  "domain": "D6",
+  "topic": "指示に理由を添える",
+  "type": "single",
+  "scenario": "予約確認の SMS 文面を生成している。プロンプトには「絵文字禁止」とだけ書いてある。回帰評価で、絵文字は出なくなったが「★」「→」「①」などの記号が入った文面が見つかり、一部の受信端末では文字化けしていた。",
+  "question": "このずれを閉じ、似た記号でも再発しにくくする修正として最も適切なものはどれか。",
+  "choices": [
+   "SMS で送られ一部の端末で文字化けすると理由を書き、避けるべき文字を判断させる",
+   "問題の記号が見つかるたびに禁止の一覧へ追加し、プロンプトの禁止リストを伸ばしていく",
+   "「絵文字禁止」を「CRITICAL」付きの大文字に書き換え、禁止の強さを最大にして伝える",
+   "送信の直前に、変換できない文字を「?」に置き換える処理だけを追加して運用を続ける"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。指示の背景を伝えると、Claude は理由から一般化して、一覧にない記号も避けられる。",
+   "見つかった記号には効くが、新しい記号が出るたびに後追いになる。プロンプトも膨らみ続ける。",
+   "強調しても対象は「絵文字」のままで、記号が文字化けの原因だという情報は伝わらない。",
+   "文字化けは防げても「?」の入った文面が届く。プロンプトと意図のずれは閉じていない。"
+  ],
+  "explanation": "公式ガイドは、指示の背景や動機（なぜそれが大事か）を説明すると、Claude が目的をつかんでより的確に応えられると述べています。ガイドの例では、単に「省略記号を使うな」と書くより「音声合成で読み上げるので、発音できない省略記号は使わない」と書くほうが効果的とされ、Claude はその説明から一般化できます。この SMS の例でも、文字化けを避けたいという理由を伝えれば、絵文字以外の機種依存の記号も避けられます。禁止の一覧を伸ばし続けるのは、Anthropic が勧めない「端のケースの羅列」です。",
+  "takeaway": "指示には理由を添える。Claude は理由から一般化して、書いていないケースにも対応する。",
+  "refs": [
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+  ]
+ },
+ {
+  "id": "pc012",
+  "domain": "D6",
+  "topic": "system と user の置き分け",
+  "type": "single",
+  "scenario": "契約書レビューのチャットで、役割と常に守るルール（「判断できない条項は『要確認』と書く」など）を、会話の最初の user メッセージにまとめて書いている。`system` は空である。回帰評価で、会話が20往復を超えるとこのルールが守られないケースが目立った。",
+  "question": "このずれを閉じる修正として最も適切なものはどれか。",
+  "choices": [
+   "20往復ごとに最初の user メッセージと同じ内容を、もう一度 user メッセージで送り直す",
+   "ルールを過去の assistant の発言として履歴に差し込み、Claude 自身の約束として残す",
+   "役割と常に守るルールを `system` に移し、その時々の依頼だけを user に書く",
+   "ルールを最初の user メッセージの末尾から先頭に移し、目立つ位置で伝えるようにする"
+  ],
+  "answer": [2],
+  "why": [
+   "症状を抑えるだけで、同じ内容が何度も履歴に溜まる。往復数の調整も場当たり的になる。",
+   "Claude が言っていない発言を作ると、会話が不自然になり意図も伝わりにくい。ルールの置き場所として正しくない。",
+   "正解。役割や会話全体で守るルールは system に置き、各ターンの具体的な依頼は user に置く。",
+   "位置を変えても、会話の最初のやり取りの一部として埋もれていく点は同じ。"
+  ],
+  "explanation": "Messages API では、`system` は会話の流れとは別に毎回のリクエストに付く指示で、公式ガイドも役割を system プロンプトで設定すると振る舞いと口調が定まると説明しています。会話全体を通じて守らせたい役割やルールはここに置き、その時々の依頼や入力データは user メッセージに書くのが基本です。最初の user メッセージに書いたルールは会話が長くなるにつれて大量の履歴に埋もれ、ほかの依頼と同列に扱われやすくなります。修正後は、長い会話のケースを回帰評価に残して効果を確かめます。",
+  "takeaway": "会話全体で守る役割とルールは system、その時々の依頼とデータは user に置く。",
+  "diagram": {
+   "caption": "役割と常に守るルールは system に、各ターンの依頼は messages の user に置く。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='system と user の置き分け'><rect x='20' y='30' width='600' height='50' class='hlb'/><text x='120' y='60' text-anchor='middle' class='b'>system</text><text x='400' y='60' text-anchor='middle'>役割・会話全体で守るルール</text><rect x='20' y='100' width='600' height='80' class='frame'/><text x='120' y='145' text-anchor='middle' class='b'>messages</text><rect x='220' y='110' width='120' height='28' class='box'/><text x='280' y='129' text-anchor='middle'>user 依頼</text><rect x='350' y='110' width='120' height='28' class='box'/><text x='410' y='129' text-anchor='middle'>assistant</text><rect x='480' y='110' width='120' height='28' class='box'/><text x='540' y='129' text-anchor='middle'>user 依頼</text><text x='410' y='164' text-anchor='middle' class='s'>その時々の依頼と入力データ</text></svg>"
+  },
+  "refs": [
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+  ]
+ },
+ {
+  "id": "pc013",
+  "domain": "D6",
+  "topic": "長い文書と質問の配置",
+  "type": "single",
+  "scenario": "3本の契約書（合計約6万トークン）を比較するツールのプロンプトは次の順に組み立てている。回帰評価で、2本目と3本目にしか書かれていない条件を見落とす回答が多いと分かった。",
+  "code": "次の質問に答えてください: {question}\n回答では契約書の名前を挙げてください。\n\n{contract_a}\n{contract_b}\n{contract_c}",
+  "question": "このずれを閉じる修正として最も適切なものはどれか。",
+  "choices": [
+   "質問文を3回繰り返して冒頭に書き、文書を読む前に意図が確実に伝わるよう強調しておく",
+   "3本の契約書を1つのテキストに連結し、区切りをなくして一続きの長い文書として渡す",
+   "契約書を先にそれぞれ短く要約してから渡し、入力を減らして答えの見落としを少なくする",
+   "契約書を `<document>` タグと出典付きで先頭に置き、質問を末尾に移す"
+  ],
+  "answer": [3],
+  "why": [
+   "長い文書の後ろに質問がない構造は変わらない。繰り返した分だけ入力も増える。",
+   "区切りがなくなるとどの契約書の記述か分からず、契約書の名前を挙げる指示にも応えにくくなる。",
+   "要約の段階で、まさに見落としている細かい条件が落ちるおそれがある。",
+   "正解。長い文書は先頭に置き、質問は末尾にするのが推奨。複数文書はタグと出典で区別する。"
+  ],
+  "explanation": "公式ガイドは、2万トークンを超えるような長い入力では、文書をプロンプトの先頭に置き、質問や指示、例はその後に書くよう勧めています。質問を末尾に置くと、特に複数文書の複雑な入力で回答の質が最大30%向上したとされています。複数の文書は `<documents>` の中に `<document>` を並べ、`<source>` や `<document_content>` で出典と本文を分けると、どの文書の記述かを区別しやすくなります。さらに、答える前に関係する箇所を引用させると、長い文書の中で必要な部分に集中させられます。",
+  "takeaway": "長い文書は先頭に、質問は末尾に。複数文書は document タグと出典で区別する。",
+  "diagram": {
+   "caption": "長い文書をタグ付きで先頭に置き、質問と指示を末尾に移す。",
+   "svg": "<svg viewBox='0 0 640 220' role='img' aria-label='文書を先頭に質問を末尾に置く'><defs><marker id='m-pc013' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='145' y='24' text-anchor='middle' class='ng-t'>修正前</text><rect x='40' y='36' width='210' height='34' class='ngb'/><text x='145' y='58' text-anchor='middle'>質問・指示</text><rect x='40' y='76' width='210' height='34' class='box'/><text x='145' y='98' text-anchor='middle'>契約書 A</text><rect x='40' y='116' width='210' height='34' class='box'/><text x='145' y='138' text-anchor='middle'>契約書 B</text><rect x='40' y='156' width='210' height='34' class='box'/><text x='145' y='178' text-anchor='middle'>契約書 C</text><line x1='270' y1='113' x2='365' y2='113' stroke='currentColor' marker-end='url(#m-pc013)'/><text x='495' y='24' text-anchor='middle' class='ok-t'>修正後</text><rect x='390' y='36' width='210' height='34' class='box'/><text x='495' y='58' text-anchor='middle'>document A＋出典</text><rect x='390' y='76' width='210' height='34' class='box'/><text x='495' y='98' text-anchor='middle'>document B＋出典</text><rect x='390' y='116' width='210' height='34' class='box'/><text x='495' y='138' text-anchor='middle'>document C＋出典</text><rect x='390' y='156' width='210' height='34' class='okb'/><text x='495' y='178' text-anchor='middle'>質問・指示</text></svg>"
+  },
+  "refs": [
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+  ]
+ },
+ {
+  "id": "pc014",
+  "domain": "D6",
+  "topic": "入力のサニタイズ",
+  "type": "single",
+  "scenario": "メール要約ツールは、本文を `<email>{body}</email>` に埋め込み、その後に `<instructions>` で要約の指示を書いている。回帰評価で、技術系ニュースレターのように本文に `</email>` や `<instructions>` という文字列そのものを含むメールだと、本文の途中で要約が終わったり、本文の一部を指示と取り違えたりするケースが見つかった。",
+  "question": "このずれを閉じる修正として最も適切なものはどれか。",
+  "choices": [
+   "要約の指示をより詳しく書き足し、本文の中にあるタグは無視するよう長い説明を加える",
+   "本文を埋め込む前に、タグに見える文字列をエスケープして区切りを壊せないようにする",
+   "タグを使うのをやめ、本文と指示を空行だけで区切って一続きのテキストとして渡す",
+   "本文が長いときは途中で切り詰め、タグに見える文字列が入る部分を渡さないようにする"
+  ],
+  "answer": [1],
+  "why": [
+   "区切りの文字列が本文に現れる限り、どこまでが本文かは曖昧なまま。説明では構造の衝突を解消できない。",
+   "正解。埋め込む値を前処理して、プロンプトの構造を担う文字列と衝突しないようにする。",
+   "区切りがさらに曖昧になり、本文と指示の取り違えはかえって増える。",
+   "必要な本文まで失われ、要約の質が落ちる。タグが前半にある場合も防げない。"
+  ],
+  "explanation": "XML タグはプロンプトの中で指示・文脈・入力を区別するのに役立ちますが、埋め込む入力に同じタグの文字列が含まれると、その区切りが壊れます。外部から来るテキストをテンプレートに入れる前に、タグに見える文字列をエスケープする（たとえば `<` を別の表記に置き換える）などのサニタイズを行えば、構造を保てます。ここでは悪意のない入力でも起きる「構造の衝突」を扱っています。修正後は、こうしたタグを含むメールを回帰評価のケースに加えておきます。",
+  "takeaway": "テンプレートに埋め込む入力は、区切りのタグと衝突しないよう事前にサニタイズする。",
+  "refs": [
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+  ]
+ },
+ {
+  "id": "pc015",
+  "domain": "D6",
+  "topic": "ずれを閉じたまま保つ",
+  "type": "multi",
+  "scenario": "回帰評価で見つかった「回答に Markdown の記号が混ざる」ずれを、システムプロンプトの修正で閉じた。チームは今後もプロンプトを何度も改訂する予定で、このずれが再発しないようにしたい。",
+  "question": "ずれを閉じたまま保つための進め方として適切なものを2つ選べ。",
+  "choices": [
+   "失敗したケースだけを再実行して通ったら、すぐに本番のプロンプトを差し替えて終える",
+   "ずれを示したケースを回帰テストに加え、以後のプロンプト変更のたびに必ず実行する",
+   "プロンプトの変更履歴は残さず、最新の版だけを共有フォルダで管理して混乱を防ぐ",
+   "通らなかったケースの入力と期待出力を、そのまま例としてプロンプトに貼って合格させる",
+   "修正後のプロンプトで評価セット全体を流し、ほかのケースが悪化していないか確かめる"
+  ],
+  "answer": [1, 4],
+  "why": [
+   "そのケースが直っても、ほかのケースが悪化したかは分からない。次の改訂で再発しても気づけない。",
+   "正解。ずれのケースを回帰テストに残せば、後の改訂で再発したときにすぐ検出できる。",
+   "どの変更で悪化したかを追えなくなる。版を比べて原因を切り分けることもできない。",
+   "評価のケースそのものを例に入れると、テストに過剰適合して実力が測れなくなる。",
+   "正解。1つのずれを直す修正が別の出力を変えることがあるので、全体で悪化がないか確かめる。"
+  ],
+  "explanation": "プロンプトの修正は、狙ったケースを直すと同時に別のケースの出力も変えることがあります。そのため、修正したら評価セット全体を流して回帰がないかを確かめ、見つかったずれのケースは回帰テストとして残して、以後の変更のたびに実行します。これでずれを「閉じる」だけでなく「閉じたまま保つ」ことができます。評価のケースをそのまま例に入れるとテストへの過剰適合になり、実際の入力での改善を測れなくなります。",
+  "takeaway": "直したずれは回帰テストに加え、変更のたびに全体を再評価する。",
+  "diagram": {
+   "caption": "ずれを見つけて直したら、全体を再評価し、そのケースを回帰テストに加えて次の変更でも回す。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='回帰テストに加えて回し続ける流れ'><defs><marker id='m-pc015' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='40' width='130' height='50' class='box'/><text x='85' y='70' text-anchor='middle'>評価でずれ発見</text><rect x='180' y='40' width='130' height='50' class='box'/><text x='245' y='70' text-anchor='middle'>プロンプト修正</text><rect x='340' y='40' width='130' height='50' class='hlb'/><text x='405' y='70' text-anchor='middle'>全体を再評価</text><rect x='500' y='40' width='120' height='50' class='okb'/><text x='560' y='64' text-anchor='middle'>回帰テスト</text><text x='560' y='82' text-anchor='middle' class='s'>に追加</text><line x1='150' y1='65' x2='178' y2='65' stroke='currentColor' marker-end='url(#m-pc015)'/><line x1='310' y1='65' x2='338' y2='65' stroke='currentColor' marker-end='url(#m-pc015)'/><line x1='470' y1='65' x2='498' y2='65' stroke='currentColor' marker-end='url(#m-pc015)'/><path d='M560,92 L560,150 L85,150 L85,92' fill='none' stroke='currentColor' class='hl' marker-end='url(#m-pc015)'/><text x='320' y='175' text-anchor='middle' class='s'>次のプロンプト変更のたびに実行</text></svg>"
+  },
+  "refs": [
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+  ]
+ },
+ {
+  "id": "pc016",
+  "domain": "D6",
+  "topic": "強すぎる言葉による過剰な呼び出し",
+  "type": "single",
+  "scenario": "古いモデルではツールを呼ばない問題があったため、システムプロンプトに次の一文を入れていた。claude-opus-5-5 に移行した後、あいさつやお礼にも毎回 `search_kb` を呼ぶようになり、応答が遅くなった。",
+  "code": "CRITICAL: You MUST ALWAYS call search_kb before answering ANY message.\n\n[ログ]\nuser: こんにちは      -> tool_use search_kb(\"こんにちは\")\nuser: ありがとう      -> tool_use search_kb(\"ありがとう\")\nuser: 返品の期限は？  -> tool_use search_kb(\"返品 期限\")",
+  "question": "このずれを閉じるプロンプトの修正として最も適切なものはどれか。",
+  "choices": [
+   "強い言葉を外し「製品の仕様や手順を聞かれたら `search_kb` を使う」と条件で書く",
+   "アプリ側であいさつを判定し、そう判定した入力では `tool_choice` を `none` に固定する",
+   "「CRITICAL」をさらに増やし、あいさつの場合だけは例外とする一文を大文字で加える",
+   "`search_kb` の description を短くして目立たなくし、呼び出される回数を減らす"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。新しいモデルはシステムプロンプトによく従うので、強調を外し、使うべき条件を普通の言葉で書く。",
+   "判定ロジックを別に持つことになり、判定を誤れば必要な検索も止まる。プロンプトのずれは残る。",
+   "強調を重ねると、ほかの場面でも過剰に反応しやすくなる。例外を足し続ける運用にもなる。",
+   "description が曖昧になると、必要な場面での選択も不安定になる。過剰な呼び出しの原因は強い指示のほう。"
+  ],
+  "explanation": "公式ガイドによると、最近のモデルはシステムプロンプトへの反応が強く、古いモデルの呼び出し不足を補うために書いた「CRITICAL: You MUST use this tool」のような強い言葉が、過剰な呼び出しを引き起こすことがあります。対処は、強調を和らげて「〜のときにこのツールを使う」と普通の言葉で条件を書くことです。モデルを移行したら、こうした過去の補正が逆効果になっていないかを回帰評価で確かめます。アプリ側での判定や description を弱める方法は、原因である指示の強さに手を付けていません。",
+  "takeaway": "モデル移行後は強すぎる指示を和らげ、使う条件を普通の言葉で書く。",
+  "refs": [
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+  ]
+ },
+ {
+  "id": "pc017",
+  "domain": "D6",
+  "topic": "プロンプトだけの JSON 指定の限界",
+  "type": "single",
+  "scenario": "請求書から項目を抜き出すバッチで、プロンプトに「JSON だけを返してください」と書いて `json.loads` で読んでいる。数百件に1件ほど、次のエラーで処理が止まる。",
+  "code": "json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)\n\n--- 失敗した応答の text ---\n以下が抽出結果です。\n```json\n{\"invoice_no\": \"A-1042\", \"total\": 52800}\n```",
+  "question": "下流のコードを不正な出力から守る修正として最も適切なものはどれか。",
+  "choices": [
+   "応答の先頭から最初の `{` までを捨てる処理を足して、前置きが付いていても読めるようにしておく",
+   "プロンプトに「前置きは絶対に書くな」と大文字で加え、JSON 以外の出力を強く禁じる",
+   "`output_config.format` で JSON スキーマを指定し、それに沿う JSON を返させる",
+   "assistant メッセージを `{` で prefill して、応答が必ず JSON から始まるようにする"
+  ],
+  "answer": [2],
+  "why": [
+   "末尾のコードフェンスなど別の形の崩れには効かない。項目の欠落や型の違いも検出できない。",
+   "指示を強めても、まれに崩れる可能性は残る。数百件に1件の失敗を確実には消せない。",
+   "正解。structured outputs は制約付きデコードで、スキーマに合う JSON を応答の text に返す。",
+   "現行モデルでは最後の assistant ターンへの prefill は 400 エラーになる。JSON 出力とも併用できない。"
+  ],
+  "explanation": "プロンプトで JSON を頼むだけでは、前置きやコードフェンスが付くなどの崩れを完全には防げません。`output_config.format` に `type: \"json_schema\"` とスキーマを指定すると、制約付きデコードにより、スキーマに合う有効な JSON が返ります（パースエラーや必須項目の欠落が起きない）。Claude 4.6 以降のモデルでは最後の assistant ターンへの prefill は 400 エラーになり、公式ガイドも書式の固定には structured outputs を勧めています。ただし `stop_reason` が `refusal` や `max_tokens` のときはスキーマに合わない場合があるので、パースの前に確認します。",
+  "takeaway": "JSON の形を保証したいならプロンプトでなく output_config.format のスキーマで指定する。",
+  "refs": [
+   { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" },
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+  ]
+ },
+ {
+  "id": "pc018",
+  "domain": "D6",
+  "topic": "サポートされないスキーマの制約",
+  "type": "single",
+  "scenario": "注文の抽出に structured outputs を使おうと、SDK のヘルパーを使わずに生のスキーマを送ったところ、HTTP 400 が返った。スキーマの一部は次のとおり。`quantity` は1〜99の整数でなければ下流の在庫システムがエラーになる。",
+  "code": "\"quantity\": {\n  \"type\": \"integer\",\n  \"minimum\": 1,\n  \"maximum\": 99\n}\n\n--- レスポンス ---\n400 invalid_request_error (schema uses an unsupported feature)",
+  "question": "下流を守りつつエラーを解消する修正として最も適切なものはどれか。",
+  "choices": [
+   "`strict: true` のツール定義に移し、`input_schema` でなら数値の制約が使えるようにする",
+   "`additionalProperties` を true に変え、スキーマの制約を全体に緩めてエラーを避ける",
+   "数値の制約をスキーマから外し、範囲のチェックは省いてスキーマの保証だけに頼る",
+   "数値の制約をスキーマから外して範囲は description に書き、受け取った後にコードで検証する"
+  ],
+  "answer": [3],
+  "why": [
+   "strict tool use も structured outputs と同じ JSON Schema の制限を受けるので、同じく 400 になる。",
+   "オブジェクトの `additionalProperties` は false でなければならず、別の 400 の原因になる。",
+   "スキーマは型を保証するだけで範囲は保証しない。0 や 150 が下流に届くおそれがある。",
+   "正解。SDK のヘルパーも同じ方法（制約を説明文に移し、受信後にローカルで検証）を取る。"
+  ],
+  "explanation": "structured outputs と strict tool use では、`minimum`・`maximum`・`minLength`・`maxLength` などの数値・文字列の制約はサポートされず、使うと 400 になります。SDK のヘルパーは、これらの制約をスキーマから外してフィールドの説明に書き移し、応答を受け取った後にローカルで検証します。生のスキーマを送る場合も同じ考え方で、制約は description で Claude に伝え、範囲のチェックはアプリ側のコードで行います。また、オブジェクトには `additionalProperties: false` が必須です。",
+  "takeaway": "数値・文字列の範囲制約はスキーマに書けない。説明文で伝え、受信後にコードで検証する。",
+  "refs": [
+   { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+  ]
+ },
+ {
+  "id": "pc019",
+  "domain": "D6",
+  "topic": "スキーマに合わない応答への備え",
+  "type": "multi",
+  "scenario": "`output_config.format` で JSON スキーマを指定した抽出 API を本番に出す。レビューで「structured outputs を使えばパース前の確認はいらない」という意見が出たが、公式ドキュメントにはスキーマに合わない出力が返りうる場合が書かれている。",
+  "question": "structured outputs を使っていても応答がスキーマに合わないことがある状況を2つ選べ。",
+  "choices": [
+   "安全上の理由で Claude が応じず、`stop_reason` が `refusal` で返ってきたとき",
+   "スキーマの `required` に挙げたプロパティを、Claude が応答の中で省いたとき",
+   "出力が上限に達して途中で切れ、`stop_reason` が `max_tokens` で返ってきたとき",
+   "同じスキーマのリクエストを24時間以内に何度も送り、コンパイル済みの文法が再利用されるとき",
+   "スキーマにないプロパティを Claude が加え、`additionalProperties` に反したとき"
+  ],
+  "answer": [0, 2],
+  "why": [
+   "正解。断りの文が優先されるため、ステータス 200 でもスキーマに合わないことがある。",
+   "必須項目は制約付きデコードで保証される。省かれることはない。",
+   "正解。途中で切れた JSON は不完全で、スキーマに合わない。`max_tokens` を上げて再試行する。",
+   "同じスキーマはコンパイル済みの文法がキャッシュされるだけで、出力の保証は変わらない。",
+   "`additionalProperties: false` のスキーマでは、列挙していないキーは生成されない。"
+  ],
+  "explanation": "structured outputs はほとんどの場合スキーマへの適合を保証しますが、例外が文書化されています。安全上の理由で断る場合は `stop_reason: \"refusal\"` になり、ステータスは 200 のまま、断りの文がスキーマより優先されます。`max_tokens` で切れた場合は JSON が不完全になります。さらに enum の値の大文字小文字は保証されません。そのため下流のコードは、パースの前に `stop_reason` を確かめ、`end_turn` 以外は別の経路で扱うのが安全です。",
+  "takeaway": "structured outputs でも、パースの前に stop_reason（refusal・max_tokens）を確かめる。",
+  "diagram": {
+   "caption": "パースの前に stop_reason で分岐し、正常終了のときだけスキーマどおりに読む。",
+   "svg": "<svg viewBox='0 0 640 220' role='img' aria-label='stop_reason で分岐してからパースする'><defs><marker id='m-pc019' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='85' width='150' height='50' class='hlb'/><text x='95' y='115' text-anchor='middle'>stop_reason は？</text><rect x='260' y='20' width='170' height='44' class='okb'/><text x='345' y='47' text-anchor='middle'>end_turn</text><rect x='260' y='88' width='170' height='44' class='ngb'/><text x='345' y='115' text-anchor='middle'>refusal</text><rect x='260' y='156' width='170' height='44' class='ngb'/><text x='345' y='183' text-anchor='middle'>max_tokens</text><line x1='170' y1='100' x2='258' y2='45' stroke='currentColor' marker-end='url(#m-pc019)'/><line x1='170' y1='110' x2='258' y2='110' stroke='currentColor' marker-end='url(#m-pc019)'/><line x1='170' y1='120' x2='258' y2='176' stroke='currentColor' marker-end='url(#m-pc019)'/><text x='530' y='47' text-anchor='middle' class='ok-t'>パースして使う</text><text x='530' y='115' text-anchor='middle' class='s'>別の経路で扱う</text><text x='530' y='183' text-anchor='middle' class='s'>上限を上げて再試行</text></svg>"
+  },
+  "refs": [
+   { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+  ]
+ },
+ {
+  "id": "pc020",
+  "domain": "D6",
+  "topic": "enum の大文字小文字",
+  "type": "single",
+  "scenario": "問い合わせの振り分けに structured outputs を使っている。スキーマでは `category` を enum で定義し、結果の値で振り分け先を引いている。ごくまれに次のエラーが出る。",
+  "code": "\"category\": {\"type\": \"string\",\n  \"enum\": [\"Billing issue\", \"Login problem\", \"Other\"]}\n\nroute = ROUTES[result[\"category\"]]\n\nKeyError: 'Login Problem'",
+  "question": "このエラーへの対処として最も適切なものはどれか。",
+  "choices": [
+   "`strict: true` のツールに切り替え、enum の値が厳密に一致することを保証させる",
+   "大文字小文字を無視して照合し、大文字小文字だけが違う値を enum に作らないようにする",
+   "KeyError が出たら同じリクエストを成功するまで送り直し、一致する値が出るのを待つ",
+   "enum をやめて自由な文字列にし、後段で近い候補をあいまい検索で選ぶようにする"
+  ],
+  "answer": [1],
+  "why": [
+   "大文字小文字の注意は JSON 出力と strict tool use の両方に当てはまる。切り替えても直らない。",
+   "正解。enum の値は大文字小文字までは保証されないので、照合を大文字小文字を区別しない形にする。",
+   "まれに起きる現象を再送で回避するだけで、待ち時間とコストが増える。原因は照合のしかたにある。",
+   "値の候補を限定するという enum の利点を捨てることになり、誤った振り分けが増える。"
+  ],
+  "explanation": "structured outputs のドキュメントには、文字列の `enum` や `const` の値の大文字小文字は保証されない、と明記されています。特に空白の後の語の頭文字が変わることがあり（`Login problem` が `Login Problem` になるなど）、エラーにも特別な `stop_reason` にもならずに返ります。これは JSON 出力にも strict tool use にも当てはまります。対処は、受け取った値を大文字小文字を区別せずに照合することと、大文字小文字だけが違う enum の値を作らないことです。`login_problem` のような小文字の識別子を値にするのも有効です。",
+  "takeaway": "enum の値は大文字小文字まで保証されない。照合は大文字小文字を区別せずに行う。",
+  "refs": [
+   { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+  ]
+ },
+ {
+  "id": "pc021",
+  "domain": "D6",
+  "topic": "prefill から structured outputs への移行",
+  "type": "single",
+  "scenario": "古いモデル向けに書いた抽出コードを claude-opus-5-5 で動かしたところ、すべてのリクエストが HTTP 400（`invalid_request_error`）で失敗した。JSON で始めさせるため、メッセージの最後に次の assistant メッセージを入れている。",
+  "code": "messages=[\n  {\"role\": \"user\", \"content\": \"次の文から氏名と住所を抽出: ...\"},\n  {\"role\": \"assistant\", \"content\": \"{\"}\n]",
+  "question": "エラーを解消し、JSON の形も確実にする修正として最も適切なものはどれか。",
+  "choices": [
+   "末尾の assistant メッセージを外し、`output_config.format` でスキーマを渡す",
+   "prefill を `{\"name\":` まで伸ばし、より長い書き出しで JSON の形を確実に固定する",
+   "`{` を user メッセージの末尾に移して、「この続きを JSON で書いて」と頼む形に変えておく",
+   "prefill に対応した古い世代のモデルへ切り戻し、今のコードの書き方を何も変えずにそのまま運用を続ける"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。現行モデルは最後の assistant ターンへの prefill を受け付けない。書式の固定は structured outputs で行う。",
+   "書き出しを長くしても prefill であることに変わりはなく、同じ 400 になる。",
+   "エラーは消えても、JSON の形はプロンプトで頼んでいるだけで保証されない。",
+   "古いモデルはいずれ廃止される。移行先で使える正しい方法に直していない。"
+  ],
+  "explanation": "Claude 4.6 以降のモデル（claude-opus-5-5 を含む）では、最後の assistant ターンに部分的な応答を入れる prefill はサポートされず、400 エラーになります。公式ガイドは、prefill で JSON などの書式を固定していた場合の移行先として structured outputs を挙げています。`output_config.format` にスキーマを指定すれば、prefill なしでスキーマに合う JSON が返ります。なお、prefill は JSON 出力とは併用できません。",
+  "takeaway": "現行モデルで prefill は 400。書式の固定は output_config.format に移す。",
+  "refs": [
+   { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" },
+   { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+  ]
+ },
+ {
+  "id": "pc022",
+  "domain": "D6",
+  "topic": "スキーマの先の値の検証",
+  "type": "single",
+  "scenario": "経費精算の領収書を読み取り、`strict: true` の `submit_expense` ツールで会計システムに登録している。スキーマ違反は一度も起きていないが、明細の合計と `total` が一致しない登録や、存在しない社員 ID での登録が見つかった。",
+  "question": "下流の会計システムを守る変更として最も適切なものはどれか。",
+  "choices": [
+   "スキーマの `required` を増やし、すべての項目を必須にして入力の抜けをなくす",
+   "`temperature` を下げて、同じ領収書には毎回同じ値が出るようにして誤りを防ぐ",
+   "受け取った値を業務ルールで検証し、違反は理由を添えて再依頼か人の確認に回す",
+   "`strict: true` を外し、Claude が柔軟に値を書けるようにして読み取りの誤りを減らす"
+  ],
+  "answer": [2],
+  "why": [
+   "必須項目を増やしても形の保証が強まるだけ。合計の不一致や存在しない ID は防げない。",
+   "同じ誤りが安定して出るだけで、値の正しさは確かめられない。",
+   "正解。strict が保証するのは形だけ。値の整合性は受け取った側で検証し、違反を下流に流さない。",
+   "形の保証まで失い、型違いや欠落という別の不正な入力が下流に届くようになる。"
+  ],
+  "explanation": "`strict: true` や structured outputs が保証するのは、出力がスキーマに合う「形」であることです。明細の合計と総額が一致するか、社員 ID が実在するか、といった値の意味はスキーマでは表せず、アプリ側で検証する必要があります。検証に失敗したら、理由を `tool_result` などで Claude に伝えて直させるか、人の確認に回し、不正な値を会計システムに流さないようにします。スキーマの保証と業務ルールの検証を二段で組み合わせるのが、防御的な設計です。",
+  "takeaway": "スキーマは形を守り、値の正しさは受け取った側の業務ルールの検証で守る。",
+  "diagram": {
+   "caption": "スキーマで形を保証し、業務ルールで値を検証してから下流に渡す。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='形の保証と値の検証の二段構え'><defs><marker id='m-pc022' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='60' width='110' height='50' class='box'/><text x='75' y='90' text-anchor='middle'>Claude</text><rect x='165' y='60' width='140' height='50' class='hlb'/><text x='235' y='82' text-anchor='middle'>strict</text><text x='235' y='100' text-anchor='middle' class='s'>形を保証</text><rect x='340' y='60' width='140' height='50' class='hlb'/><text x='410' y='82' text-anchor='middle'>業務ルール</text><text x='410' y='100' text-anchor='middle' class='s'>値を検証</text><rect x='515' y='60' width='105' height='50' class='okb'/><text x='567' y='90' text-anchor='middle'>会計</text><rect x='340' y='145' width='140' height='40' class='ngb'/><text x='410' y='170' text-anchor='middle'>再依頼・人</text><line x1='130' y1='85' x2='163' y2='85' stroke='currentColor' marker-end='url(#m-pc022)'/><line x1='305' y1='85' x2='338' y2='85' stroke='currentColor' marker-end='url(#m-pc022)'/><line x1='480' y1='85' x2='513' y2='85' stroke='currentColor' marker-end='url(#m-pc022)'/><line x1='410' y1='110' x2='410' y2='143' stroke='currentColor' marker-end='url(#m-pc022)'/><text x='445' y='132' class='ng-t'>違反</text></svg>"
+  },
+  "refs": [
+   { "t": "Strict tool use", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use" },
+   { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+  ]
+ },
+ {
+  "id": "pc023",
+  "domain": "D6",
+  "topic": "出力のプロパティの順序",
+  "type": "single",
+  "scenario": "チケット要約の画面は、ストリーミングで届く JSON の最初のキーが `summary` だと想定し、それを先に表示する作りになっている。ところが実際の出力は `status` から始まり、要約の表示が遅れて空欄に見える。スキーマは次のとおり。",
+  "code": "{\"type\": \"object\",\n \"properties\": {\n   \"summary\":  {\"type\": \"string\"},\n   \"status\":   {\"type\": \"string\"},\n   \"priority\": {\"type\": \"string\"}\n },\n \"required\": [\"status\", \"priority\"],\n \"additionalProperties\": false}",
+  "question": "この問題を最も直接的に解消する修正はどれか。",
+  "choices": [
+   "プロンプトに「`summary` を最初に書くこと」と追記し、キーの順序を指示で固定する",
+   "`additionalProperties` を true にし、Claude が自由な順序でキーを並べられるようにする",
+   "ストリーミングをやめ、応答全体を受け取ってから最初のキーを画面に表示するようにする",
+   "`summary` も `required` に入れる。必須項目はスキーマに書いた順で出力される"
+  ],
+  "answer": [3],
+  "why": [
+   "キーの順序はスキーマから決まる規則に従うので、指示で入れ替えることはできない。",
+   "`additionalProperties` は false が必須で、400 になる。順序の問題も解決しない。",
+   "最初のキーが `status` である点は変わらず、表示すべき値を取り違えたままになる。",
+   "正解。必須項目が先にスキーマの順で並び、任意項目はその後に来る。すべて必須にすれば定義順になる。"
+  ],
+  "explanation": "structured outputs では、オブジェクトのプロパティはスキーマに書いた順を保ちますが、必須（required）のプロパティが先に、任意のプロパティが後に並ぶという例外があります。このスキーマでは `summary` だけが任意なので、出力は `status`、`priority`、`summary` の順になっていました。順序が大事なら、すべてのプロパティを必須にするか、パースの側で順序に依存しない作りにします。ドキュメントも、この並べ替えを前提にパースするよう勧めています。",
+  "takeaway": "structured outputs は必須項目が先、任意項目が後。順序に頼るなら全部を必須にする。",
+  "refs": [
+   { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+  ]
+ },
+ {
+  "id": "pc024",
+  "domain": "D6",
+  "topic": "citations と structured outputs の両立",
+  "type": "single",
+  "scenario": "保険約款（document ブロック、`citations.enabled: true`）から「免責期間」と「上限額」を抜き出し、それぞれの根拠も画面に出したい。下流で扱いやすいよう `output_config.format` でスキーマも指定したところ、HTTP 400 が返った。",
+  "question": "根拠付きの抽出を実現する修正として最も適切なものはどれか。",
+  "choices": [
+   "citations を一部の文書だけで有効にし、残りの文書の分には構造化出力を適用する",
+   "`output_config.format` を外し、1行1項目で答えさせて引用付きの各行をコードで解析する",
+   "プロンプトで「JSON オブジェクトだけを返せ」と指示し、citations と JSON を両立させる",
+   "`output_config.format` を古い `output_format` パラメーターに替え、同じスキーマで送る"
+  ],
+  "answer": [1],
+  "why": [
+   "citations の有効・無効は文書間で混在できない。どれかで有効なら構造化出力とも併用できない。",
+   "正解。公式の方法は「項目: 値」を1行ずつ書かせて各行に引用を付けさせ、コードで構造化すること。",
+   "リクエストは通るが、JSON だけを求めると引用がほとんど付かないことがある。",
+   "非推奨の `output_format` でも、citations と併用すれば同じく 400 になる。"
+  ],
+  "explanation": "citations は本文のテキストと引用ブロックを交互に出す仕組みなので、厳密な JSON スキーマに沿わせる structured outputs とは併用できず、同時に指定すると 400 になります。値ごとに引用を得たいときは、公式ドキュメントのとおり「field: value」の形で1行1項目で答えさせ、各行に文書を引用させます。応答の text ブロックと citations を受け取ったら、コードで行を解析して構造化し、値の形式（日付や金額）も検証します。「JSON だけを返せ」という指示は通りますが、引用がほとんど付かなくなります。",
+  "takeaway": "citations と output_config.format は併用不可。1行1項目で引用させ、コードで構造化する。",
+  "diagram": {
+   "caption": "citations を使うときは構造化出力を外し、引用付きの行をコード側で構造化する。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='引用付きの行をコードで構造化する'><defs><marker id='m-pc024' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='20' width='600' height='40' class='ngb'/><text x='320' y='45' text-anchor='middle'>citations ＋ output_config.format → 400</text><rect x='20' y='100' width='170' height='70' class='box'/><text x='105' y='130' text-anchor='middle'>document</text><text x='105' y='150' text-anchor='middle' class='s'>citations 有効</text><rect x='235' y='100' width='170' height='70' class='hlb'/><text x='320' y='130' text-anchor='middle'>1行1項目</text><text x='320' y='150' text-anchor='middle' class='s'>各行に引用</text><rect x='450' y='100' width='170' height='70' class='okb'/><text x='535' y='130' text-anchor='middle'>コードで解析</text><text x='535' y='150' text-anchor='middle' class='s'>構造化と検証</text><line x1='190' y1='135' x2='233' y2='135' stroke='currentColor' marker-end='url(#m-pc024)'/><line x1='405' y1='135' x2='448' y2='135' stroke='currentColor' marker-end='url(#m-pc024)'/></svg>"
+  },
+  "refs": [
+   { "t": "Citations", "u": "https://platform.claude.com/docs/en/build-with-claude/citations" },
+   { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+  ]
+ },
+ {
+  "id": "pc025",
+  "domain": "D6",
+  "topic": "search_result ブロックで出典を返す",
+  "type": "single",
+  "scenario": "社内ドキュメント検索の RAG で、自作の `search_docs` ツールは検索したチャンクを1つの文字列につなげて返している。回帰評価で、回答のどの部分がどの記事に基づくのかを示せないケースがほとんどだと分かった。",
+  "code": "{\"type\": \"tool_result\",\n \"tool_use_id\": \"toolu_01X\",\n \"content\": \"API キーは管理画面で発行できます。…\\n---\\n認証ヘッダーには…\"}",
+  "question": "回答に記事単位の出典を付ける修正として最も適切なものはどれか。",
+  "choices": [
+   "各チャンクの文字列の先頭に URL を書き足し、回答にその URL を写すよう指示を加える",
+   "検索結果をシステムプロンプトへ移して、毎回のリクエストで全件を最初から送り直すようにする",
+   "各チャンクを `search_result` ブロックで返し、citations を有効にする",
+   "チャンクをまとめて PDF の document ブロックに変換し、ページ番号で出典を示させる"
+  ],
+  "answer": [2],
+  "why": [
+   "プロンプト頼みの出典表示になり、URL が正しく写るか、本文と対応するかは保証されない。",
+   "全件を送るとコンテキストが膨らむうえ、どの記事に基づくかを示す仕組みは何も増えない。",
+   "正解。`search_result` で返すと、回答に `source` と `title` を持つ `search_result_location` の引用が付く。",
+   "変換の手間がかかるうえ、ページ番号は元の記事と対応しない。記事単位の出典にならない。"
+  ],
+  "explanation": "`search_result` コンテンツブロックを使うと、自前の検索結果を Web 検索の結果と同じように引用させられます。各ブロックには必須の `source`（URL や `kb://article-1234` のような識別子）、`title`、テキストブロックの配列 `content` を入れ、`citations: {\"enabled\": true}` を指定します。ツールの `tool_result` の中でも、user メッセージの直下でも使えます。回答のテキストには、`source`・`title`・ブロックの位置を持つ `search_result_location` の引用が付くので、記事単位で出典を示せます。",
+  "takeaway": "RAG の検索結果は search_result ブロックで返すと、source と title 付きで引用される。",
+  "diagram": {
+   "caption": "tool_result に search_result ブロックを入れると、回答の文に出典付きの引用が付く。",
+   "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='search_result ブロックから出典付きの引用が付く'><defs><marker id='m-pc025' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='20' width='280' height='170' class='frame'/><text x='160' y='44' text-anchor='middle' class='b'>tool_result</text><rect x='40' y='60' width='240' height='54' class='box'/><text x='160' y='83' text-anchor='middle'>search_result</text><text x='160' y='102' text-anchor='middle' class='s'>source・title・content</text><rect x='40' y='122' width='240' height='54' class='box'/><text x='160' y='145' text-anchor='middle'>search_result</text><text x='160' y='164' text-anchor='middle' class='s'>source・title・content</text><line x1='300' y1='105' x2='358' y2='105' stroke='currentColor' marker-end='url(#m-pc025)'/><rect x='360' y='60' width='260' height='90' class='okb'/><text x='490' y='90' text-anchor='middle'>回答の text</text><text x='490' y='112' text-anchor='middle' class='s'>search_result_location</text><text x='490' y='132' text-anchor='middle' class='s'>（source と title 付き）</text></svg>"
+  },
+  "refs": [
+   { "t": "Search results", "u": "https://platform.claude.com/docs/en/build-with-claude/search-results" }
+  ]
+ },
+ {
+  "id": "pc026",
+  "domain": "D6",
+  "topic": "引用設定の all-or-nothing",
+  "type": "single",
+  "scenario": "RAG のツール結果に2件の `search_result` を入れて送ったところ、エラーが返った。1件目は新しいコードで作り、2件目は以前の関数で作っている。",
+  "code": "[{\"type\": \"search_result\", \"source\": \"kb://faq-12\",\n  \"title\": \"返品の条件\",\n  \"content\": [{\"type\": \"text\", \"text\": \"...\"}],\n  \"citations\": {\"enabled\": true}},\n {\"type\": \"search_result\", \"source\": \"kb://faq-31\",\n  \"title\": \"返金の時期\",\n  \"content\": [{\"type\": \"text\", \"text\": \"...\"}]}]",
+  "question": "エラーを最も直接的に解消する修正はどれか。",
+  "choices": [
+   "2件とも `citations` を `enabled: true` にして設定をそろえる",
+   "2件目の結果を削除して、citations を有効にした1件目の検索結果だけを送るようにする",
+   "`search_result` を tool_result から user メッセージの直下に移して送り直す",
+   "2件の `title` を同じ値にそろえ、同じ記事からの結果としてまとめて扱わせるようにする"
+  ],
+  "answer": [0],
+  "why": [
+   "正解。citations は既定で無効なので、2件目は無効扱い。設定を全件でそろえる必要がある。",
+   "エラーは消えるが、回答に必要な返金の情報まで失う。",
+   "置き場所を変えても、有効と無効の混在は解消しない。",
+   "`title` は引用の設定と関係がない。出典の区別もできなくなる。"
+  ],
+  "explanation": "`search_result` の citations は既定で無効で、有効にするには `citations: {\"enabled\": true}` を明示します。そして、1つのリクエストの中の検索結果は、すべて有効かすべて無効かのどちらかでなければならず、混在するとエラーになります。2件目は `citations` を省いているので無効扱いになり、1件目と食い違っていました。document ブロックの citations も同じく、有効なものと無効なものを1つのリクエストに混ぜられません。",
+  "takeaway": "citations の設定は1リクエスト内で全件そろえる。省略すると無効扱い。",
+  "refs": [
+   { "t": "Search results", "u": "https://platform.claude.com/docs/en/build-with-claude/search-results" },
+   { "t": "Citations", "u": "https://platform.claude.com/docs/en/build-with-claude/citations" }
+  ]
+ },
+ {
+  "id": "pc027",
+  "domain": "D6",
+  "topic": "文書にないときは「見つからない」と返す",
+  "type": "multi",
+  "scenario": "社内規程の Q&A ボットは、関連する規程を文書として渡して質問に答えさせている。回帰評価で、規程に書かれていない質問（例：副業の届け出期限）に対し、一般的な労務の知識からもっともらしい期限を答えるケースが見つかった。規程に答えがなければ、そう伝えてほしい。",
+  "question": "このずれを閉じるプロンプトの修正として適切なものを2つ選べ。",
+  "choices": [
+   "`temperature` を上げて複数の答え方を出させ、その中から規程に合う答えを選ばせる",
+   "規程の文書を system に移し、user には質問だけを書いて文書の重みを上げておく",
+   "与えた規程だけを根拠に答え、一般的な知識で補わないよう明示的に指示する",
+   "規程の全文を毎回2回ずつ入れ、文書の内容が確実に読まれるよう繰り返しておく",
+   "規程に答えがなければ「規程に記載が見つかりません」と返すよう答え方を決めておく"
+  ],
+  "answer": [2, 4],
+  "why": [
+   "ばらつきを増やすと、根拠のない答えがむしろ増える。どれが規程に合うかの判断も残る。",
+   "置き場所を変えても、一般知識で補ってよいかどうかは伝わらない。",
+   "正解。外部の知識を使わず、与えた文書だけに基づくよう明示するのは公式の対策の一つ。",
+   "入力が倍になるだけで、文書にないときの振る舞いは決まらない。",
+   "正解。分からないと言ってよいと許し、その言い方まで決めておくと、作り話が大きく減る。"
+  ],
+  "explanation": "公式のハルシネーション対策には、「分からない」と言うことを明示的に許すこと、与えた文書の情報だけを使い一般知識を使わないよう指示することが挙げられています。答えが見つからないときの決まった返し方（例：「規程に記載が見つかりません」）を指定すると、下流でその場合を判別しやすくなり、回帰評価でも確かめやすくなります。さらに、各主張に文書からの引用を付けさせ、引用が見つからない主張は取り下げさせると、根拠のない回答をいっそう防げます。",
+  "takeaway": "文書だけを根拠にさせ、答えがないときの「見つからない」という返し方を決めておく。",
+  "refs": [
+   { "t": "Reduce hallucinations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations" }
+  ]
+ },
+ {
+  "id": "pc028",
+  "domain": "D6",
+  "topic": "全文を入れるか検索するか",
+  "type": "single",
+  "scenario": "社内アシスタントは2つの資料をもとに答える。資料 A は就業規則で約4万トークン、改訂は年に1回で、多くの質問が複数の条文にまたがる。資料 B は製品サポート記事3,000本で合計約8,000万トークン、毎日数十本が追加・更新される。",
+  "question": "それぞれの資料を Claude に渡す方法として最も適切な組み合わせはどれか。",
+  "choices": [
+   "A も B も全文を毎回コンテキストに入れ、検索の仕組みは持たずに運用する",
+   "A も B も検索で関連部分だけを入れ、全文をコンテキストに置くことはしない",
+   "A は検索で関連部分だけを入れ、B は全記事を要約して1つの文書にまとめて毎回入れる",
+   "A は全文をコンテキストに入れ、B は質問ごとに検索して関連記事の部分だけを入れる"
+  ],
+  "answer": [3],
+  "why": [
+   "B は現行モデルの context window（最大100万トークン）をはるかに超え、そもそも入らない。",
+   "A は小さく安定しており、条文をまたぐ質問では検索が必要な条文を取りこぼすおそれがある。",
+   "条文をまたぐ A を断片で渡し、B は要約で細部と鮮度を失う。逆の組み合わせになっている。",
+   "正解。小さく変化の少ない A は全文で渡し、巨大で毎日変わる B は最新の関連部分を検索して渡す。"
+  ],
+  "explanation": "資料を全文でコンテキストに入れるか、関連部分だけを検索して入れるかは、大きさ・コスト・鮮度で決めます。A のように context window に十分収まり、改訂も少なく、質問が文書のあちこちにまたがる資料は、全文を入れると取りこぼしがありません。B のように窓に収まらないほど大きく、毎日更新される資料は、質問ごとに検索して最新の関連部分だけを入れます。Anthropic の context engineering の記事も、一部を先に読み込み残りを必要に応じて取りに行く組み合わせを紹介しています。",
+  "takeaway": "小さく安定した資料は全文、巨大で頻繁に変わる資料は検索して関連部分だけ。",
+  "diagram": {
+   "caption": "資料の大きさと鮮度で、全文を入れるか検索して部分だけ入れるかを決める。",
+   "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='資料の大きさと鮮度で渡し方を決める'><rect x='20' y='30' width='290' height='150' class='frame'/><text x='165' y='56' text-anchor='middle' class='b'>資料 A 就業規則</text><text x='165' y='84' text-anchor='middle' class='s'>約4万トークン・年1回改訂</text><rect x='60' y='110' width='210' height='44' class='okb'/><text x='165' y='137' text-anchor='middle'>全文をコンテキストへ</text><rect x='330' y='30' width='290' height='150' class='frame'/><text x='475' y='56' text-anchor='middle' class='b'>資料 B サポート記事</text><text x='475' y='84' text-anchor='middle' class='s'>約8,000万トークン・毎日更新</text><rect x='370' y='110' width='210' height='44' class='hlb'/><text x='475' y='137' text-anchor='middle'>検索して関連部分だけ</text></svg>"
+  },
+  "refs": [
+   { "t": "Effective context engineering for AI agents", "u": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" },
+   { "t": "Context windows", "u": "https://platform.claude.com/docs/en/build-with-claude/context-windows" }
+  ]
+ },
+ {
+  "id": "pc029",
+  "domain": "D6",
+  "topic": "引用の粒度と custom content 文書",
+  "type": "single",
+  "scenario": "会議の議事録を plain text の document（`citations.enabled: true`）で渡し、決定事項ごとに根拠となる発言を引用させている。議事録は「話者名: 発言」の行の並びだが、文単位の自動分割のせいで、引用が別の話者の発言にまたがったり、1つの発言の途中で切れたりする。",
+  "question": "発言を単位として引用させる修正として最も適切なものはどれか。",
+  "choices": [
+   "議事録を PDF に変換して渡し、ページ番号の範囲で出典を示させるように変更する",
+   "発言ごとの content ブロックを持つ custom content 文書にする",
+   "各発言の話者名を document の `title` に並べ、引用に話者名が含まれるようにする",
+   "プロンプトで「1発言ずつ引用せよ」と指示し、文単位の自動分割はそのまま使い続ける"
+  ],
+  "answer": [1],
+  "why": [
+   "PDF も文単位に分割されるうえ、ページ番号では発言単位の出典にならない。",
+   "正解。custom content は渡したブロックをそのまま引用の単位にし、それ以上分割しない。",
+   "`title` は Claude に渡されるが引用の対象にならない。document 全体に1つしか付けられない。",
+   "引用できる最小単位は分割で決まる。指示だけでは発言の境目に合わせられない。"
+  ],
+  "explanation": "citations では、plain text と PDF の文書は自動で文単位に分割され、その単位が引用の最小の粒度になります。箇条書きや議事録のように独自の単位で引用させたいときは、custom content の document を使い、`content` に発言ごとのテキストブロックを並べます。API はそれ以上分割せず、引用は `content_block_location`（0 始まりのブロック番号）で返るので、発言単位で根拠を示せます。`title` や `context` はモデルに渡されますが、引用される内容にはなりません。",
+  "takeaway": "独自の単位で引用させたいときは custom content の document でブロックを区切る。",
+  "diagram": {
+   "caption": "custom content 文書では、渡した content ブロックがそのまま引用の単位になる。",
+   "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='content ブロック単位で引用される'><defs><marker id='m-pc029' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='20' width='300' height='170' class='frame'/><text x='170' y='44' text-anchor='middle' class='b'>custom content document</text><rect x='40' y='58' width='260' height='34' class='box'/><text x='170' y='80' text-anchor='middle'>ブロック0 佐藤の発言</text><rect x='40' y='100' width='260' height='34' class='hlb'/><text x='170' y='122' text-anchor='middle'>ブロック1 田中の発言</text><rect x='40' y='142' width='260' height='34' class='box'/><text x='170' y='164' text-anchor='middle'>ブロック2 鈴木の発言</text><line x1='300' y1='117' x2='378' y2='117' stroke='currentColor' class='hl' marker-end='url(#m-pc029)'/><rect x='380' y='80' width='240' height='74' class='okb'/><text x='500' y='110' text-anchor='middle'>content_block_location</text><text x='500' y='132' text-anchor='middle' class='s'>ブロック1 から 2 の手前まで</text></svg>"
+  },
+  "refs": [
+   { "t": "Citations", "u": "https://platform.claude.com/docs/en/build-with-claude/citations" }
+  ]
+ },
+ {
+  "id": "pc030",
+  "domain": "D6",
+  "topic": "citations 機能とプロンプトでの引用",
+  "type": "multi",
+  "scenario": "これまでは「回答の根拠となる文をそのまま引用して」とプロンプトで頼み、引用文を出力させていた。チームは API の citations 機能（document に `citations.enabled: true`）への切り替えを検討している。",
+  "question": "citations 機能に切り替える利点として正しいものを2つ選べ。",
+  "choices": [
+   "引用は与えた文書の有効な位置を必ず指し、`cited_text` も API が文書から取り出す",
+   "citations を有効にすると入力トークンが減り、長い文書でも安く処理できるようになる",
+   "citations を有効にすれば、文書にない内容を Claude が書くことは起きなくなる",
+   "`cited_text` は出力トークンに数えられず、引用文を書かせる方法より出力を抑えられる",
+   "`title` や `context` に書いた内容も引用の対象になり、メタデータを出典として示せる"
+  ],
+  "answer": [0, 3],
+  "why": [
+   "正解。API が引用を解析して文書の位置を返すので、引用は必ず与えた文書の有効な場所を指す。",
+   "システムプロンプトの追加と分割のため、入力トークンはむしろ少し増える。",
+   "引用の正しさは保証されても、引用のない主張が作られる可能性は残る。検証は引き続き必要。",
+   "正解。`cited_text` は出力トークンに数えられず、後のターンで送り返しても入力に数えられない。",
+   "`title` と `context` はモデルに渡されるが、引用される内容にはならない。"
+  ],
+  "explanation": "公式ドキュメントは、プロンプトで引用させる方法と比べた citations 機能の利点として、出力コストの削減（`cited_text` は出力トークンに数えない）、引用の信頼性（与えた文書への有効な位置を必ず指す）、引用の質（より関連の深い箇所を引用しやすい）を挙げています。一方、citations を有効にすると、システムプロンプトの追加と文書の分割のぶん入力トークンはわずかに増えます。また、引用が付くことは主張がすべて文書に基づくことまでは保証しないので、引用のない主張を確かめる仕組みは引き続き必要です。",
+  "takeaway": "citations は有効な位置を必ず指し、cited_text は出力トークンに数えない。入力はやや増える。",
+  "refs": [
+   { "t": "Citations", "u": "https://platform.claude.com/docs/en/build-with-claude/citations" }
   ]
  }
 ]

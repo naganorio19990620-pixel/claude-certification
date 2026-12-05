@@ -1,1 +1,594 @@
-[]
+[
+  {
+    "id": "ev001",
+    "domain": "D4",
+    "topic": "LLM-as-judge の較正",
+    "type": "single",
+    "scenario": "サポート回答の品質を LLM-as-judge で採点する仕組みを作った。採点プロンプトは「回答が正確で役に立つかを1〜5で採点せよ」の1文だけである。チームはこの判定スコアを週次の品質指標としてダッシュボードに載せたいが、人手による採点と比べたことはまだ一度もない。",
+    "question": "判定スコアを品質指標として使い始める前に、最初に行うべきことはどれか。",
+    "choices": [
+      "判定モデルを生成側より大きなモデルに替え、より賢い採点者にすることで採点の正しさを担保する",
+      "数百件に人手でラベルを付けて判定との一致率を測り、ずれた事例を読んで採点基準を直してから使う",
+      "同じ回答を判定モデルで5回ずつ採点して平均を取り、ばらつきを抑えたスコアを正式な指標にする",
+      "採点プロンプトに「厳しく採点せよ」と書き加え、甘い採点を防いだうえで本番の指標として使い始める"
+    ],
+    "answer": [1],
+    "why": [
+      "大きなモデルにしても、採点が人の判断と合っているかは測らなければ分からない。較正なしでは指標の妥当性を示せない。",
+      "正解。人手ラベルとの一致率を測り、食い違いを読んで採点基準を具体化することで、判定が人の見る「良い回答」を測っていると確かめられる。",
+      "平均を取れば再現性は上がるが、系統的にずれた採点は何回平均しても直らない。妥当性は人手ラベルとの比較でしか確かめられない。",
+      "厳しさの言い回しを変えても、何を基準に採点するかは曖昧なまま。人手と比べなければ改善したかどうかも分からない。"
+    ],
+    "explanation": "LLM-as-judge は柔軟で大量に採点できますが、非決定的で、人の判断とずれることがあります。Anthropic の評価に関する記事は、LLM-as-judge の採点器を人の専門家と密に較正し、判定と人手の採点がほとんど食い違わない状態にすることを勧めています。具体的には、人手でラベルを付けた事例を判定に採点させて一致率を測り、食い違った事例を読んで採点基準（ルーブリック）を具体的に書き直す、を一致率が十分になるまで繰り返します。モデルを大きくする、回数を増やす、言い回しを厳しくするといった変更は、判定が何を測っているかを確かめる手段にはなりません。",
+    "takeaway": "LLM-as-judge は、人手ラベルとの一致率を測って較正してから指標に使う。",
+    "diagram": {
+      "caption": "人手ラベルとの一致率が十分になるまで採点基準を直し、そのあとで判定を指標に使う。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='人手ラベルとの一致率が十分になるまで採点基準を直してから判定を指標に使う流れ'><defs><marker id='m-ev001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='40' width='120' height='44' rx='6'/><text x='80' y='67' text-anchor='middle'>人手ラベル</text><rect class='box' x='180' y='40' width='130' height='44' rx='6'/><text x='245' y='67' text-anchor='middle'>判定モデルで採点</text><rect class='hlb' x='350' y='40' width='110' height='44' rx='6'/><text x='405' y='67' text-anchor='middle' class='b'>一致率を測る</text><rect class='okb' x='500' y='40' width='120' height='44' rx='6'/><text x='560' y='67' text-anchor='middle'>指標として使う</text><line x1='140' y1='62' x2='178' y2='62' stroke='currentColor' marker-end='url(#m-ev001)'/><line x1='310' y1='62' x2='348' y2='62' stroke='currentColor' marker-end='url(#m-ev001)'/><line x1='460' y1='62' x2='498' y2='62' stroke='currentColor' marker-end='url(#m-ev001)'/><text x='479' y='32' text-anchor='middle' class='ok-t'>十分</text><rect class='box' x='180' y='130' width='130' height='44' rx='6'/><text x='245' y='157' text-anchor='middle'>採点基準を直す</text><path d='M405,84 L405,152 L312,152' fill='none' stroke='currentColor' marker-end='url(#m-ev001)'/><text x='415' y='125' class='ng-t'>低い</text><line x1='245' y1='130' x2='245' y2='86' stroke='currentColor' marker-end='url(#m-ev001)'/></svg>"
+    },
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" },
+      { "t": "Define success criteria and build evaluations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests" }
+    ]
+  },
+  {
+    "id": "ev002",
+    "domain": "D4",
+    "topic": "対比較の判定と位置バイアス",
+    "type": "single",
+    "scenario": "新旧2つのプロンプトの出力を LLM-as-judge で対比較している。判定プロンプトには常に旧版の出力を「回答A」、新版の出力を「回答B」として渡してきた。念のため同じ200組を、AとBを入れ替えて採点し直したところ、次の結果になった。",
+    "code": "              元の順序   入れ替え後\n旧版の勝ち        122         71\n新版の勝ち         78        129\n\n元の順序:   回答A=旧版, 回答B=新版\n入れ替え後: 回答A=新版, 回答B=旧版",
+    "question": "この結果の解釈と対策として最も適切なものはどれか。",
+    "choices": [
+      "入れ替え後は新版が明らかに勝っているので、こちらの結果を採用して新版へ切り替える根拠にする",
+      "旧版が優れているという元の結果を正とし、入れ替え後の採点は外れ値として集計から取り除く",
+      "差は偶然のばらつきなので、組数を2000に増やして同じ順序のまま採点し、差が残るか確かめる",
+      "先に置いた回答が勝ちやすい偏りなので、両方の順序で採点し、判定が一致した組だけを集計する"
+    ],
+    "answer": [3],
+    "why": [
+      "入れ替え後も「回答A」が勝っているだけで、元の順序では逆の結論だった。どちらか一方の順序を選んでも位置の偏りは残る。",
+      "元の順序の結果も同じ偏りの産物である。都合のよい側だけを残すと、偏りを結論として採用することになる。",
+      "どちらの順序でも「回答A」が6割強勝っており、偶然ではなく系統的な偏り。同じ順序のまま件数を増やしても偏りが確かに見えるだけ。",
+      "正解。順序を入れ替えて勝者が変わる組は位置で決まっているので、両順序で判定が一致した組だけを勝ちとし、食い違いは引き分けや要確認として扱う。"
+    ],
+    "explanation": "判定モデルは、内容と無関係な要因、たとえば提示された順序に影響されることがあります（位置バイアス）。この表では、どちらの順序でも「回答A」が6割強勝っているので、差は出力の質ではなく位置によるものと読むべきです。対策は、同じ組を両方の順序で採点し、判定が一致した組だけを勝敗として数えることです。偏りの有無は、このように条件を入れ替えて採点し直さないと見えないため、判定を使う評価では順序の入れ替えを較正の手順に組み込んでおきます。",
+    "takeaway": "対比較の判定は両方の順序で採点し、一致した判定だけを数える。",
+    "diagram": {
+      "caption": "同じ組でも先に置いた側が勝つなら、判定は位置で決まっている。食い違った組は集計から外す。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='提示順を入れ替えると勝者が変わる組は判定が食い違うので集計から外す'><defs><marker id='m-ev002' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='20' y='22' class='s'>順序1</text><rect class='box' x='20' y='30' width='110' height='40' rx='6'/><text x='75' y='55' text-anchor='middle'>A: 旧版</text><rect class='box' x='145' y='30' width='110' height='40' rx='6'/><text x='200' y='55' text-anchor='middle'>B: 新版</text><line x1='255' y1='50' x2='298' y2='50' stroke='currentColor' marker-end='url(#m-ev002)'/><rect class='hlb' x='300' y='30' width='120' height='40' rx='6'/><text x='360' y='55' text-anchor='middle'>判定: A 勝ち</text><text x='20' y='102' class='s'>順序2</text><rect class='box' x='20' y='110' width='110' height='40' rx='6'/><text x='75' y='135' text-anchor='middle'>A: 新版</text><rect class='box' x='145' y='110' width='110' height='40' rx='6'/><text x='200' y='135' text-anchor='middle'>B: 旧版</text><line x1='255' y1='130' x2='298' y2='130' stroke='currentColor' marker-end='url(#m-ev002)'/><rect class='hlb' x='300' y='110' width='120' height='40' rx='6'/><text x='360' y='135' text-anchor='middle'>判定: A 勝ち</text><line x1='420' y1='50' x2='468' y2='80' stroke='currentColor' marker-end='url(#m-ev002)'/><line x1='420' y1='130' x2='468' y2='100' stroke='currentColor' marker-end='url(#m-ev002)'/><rect class='ngb' x='470' y='68' width='150' height='44' rx='6'/><text x='545' y='95' text-anchor='middle'>食い違い→集計外</text><text x='320' y='180' text-anchor='middle' class='s'>同じ組なのに勝者が入れ替わる＝位置で決まっている</text></svg>"
+    },
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "ev003",
+    "domain": "D4",
+    "topic": "冗長さバイアスと採点基準",
+    "type": "single",
+    "scenario": "FAQ 回答を LLM-as-judge が1〜5で採点している。人手ラベルとの一致を回答の長さ別に調べたところ、次のようになった。",
+    "code": "回答の長さ     件数  人の平均  判定の平均\n〜150字         120     3.9       3.8\n150〜400字     140     3.6       3.9\n400字〜         90     3.1       4.4\n\n採点プロンプト: 「回答の質を1〜5で採点せよ」",
+    "question": "判定を較正し直す方法として最も適切なものはどれか。",
+    "choices": [
+      "必要な情報・正確さ・簡潔さを点ごとに定めたルーブリックにし、長さでは加点しないと明記して較正し直す",
+      "判定のスコアから回答の長さに比例した値を一律に差し引き、長い回答の高い点を集計時に補正する",
+      "400字を超える回答を評価セットから外し、判定と人の採点が一致する範囲だけで品質を測るようにする",
+      "長い回答の採点例を few-shot で多く見せ、判定モデルを長い回答に慣れさせて一致率を上げる"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。何があれば何点かを具体的に定め、長さを評価しないと明記すれば、見かけの丁寧さに頼る余地が減る。直した後に長さ帯ごとの一致を測り直す。",
+      "一律に引くと、長くて本当に良い回答まで減点される。判定が何を見て採点しているかは何も変わらない。",
+      "長い回答も本番で実際に出る。外すと評価が本番の分布を映さなくなり、偏りを隠すだけになる。",
+      "例を増やしても採点基準は曖昧なままで、長さに引かれる傾向は直らない。何を評価するかを先に定める必要がある。"
+    ],
+    "explanation": "判定モデルは、長く丁寧に見える回答を実際の質より高く採点することがあります（冗長さバイアス）。この表では、長い回答ほど判定が人より高く採点しており、「質を採点せよ」という曖昧な指示がその余地を残しています。Anthropic のドキュメントは、LLM による採点では詳細で明確なルーブリックを用意し、正誤や1〜5のような具体的な形で出させることを勧めています。基準を直したら、もう一度人手ラベルと比べて長さ帯ごとの一致を確かめます。評価セットは実際のタスクの分布を映すべきなので、偏りが出る事例を外すのは逆効果です。",
+    "takeaway": "判定が長さに引かれるなら、評価項目を具体化したルーブリックで較正し直す。",
+    "refs": [
+      { "t": "Define success criteria and build evaluations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests" },
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "ev004",
+    "domain": "D4",
+    "topic": "タスクに合う指標の選び方",
+    "type": "multi",
+    "scenario": "あるチームが Claude を使う3つの機能の評価を設計している。(a) 問い合わせを決まった6つのカテゴリのどれか1つに分類する。(b) 長い議事録を要約する。(c) 仕様から関数を生成する。(c) では開発者が候補を複数受け取り、単体テストに通るものを1つ採用する運用である。",
+    "question": "タスクと評価方法の組み合わせとして妥当なものを2つ選べ。",
+    "choices": [
+      "(a) の分類は、出力全体を LLM-as-judge にルーブリックで1〜5の点を付けさせ、平均点を指標にする",
+      "(a) の分類は、空白と大文字小文字を正規化してから正解ラベルと完全一致するかを数え、正解率を出す",
+      "(b) の要約は、人手で書いた参照要約と完全に一致した件数の割合を数え、要約の正解率として報告する",
+      "(c) の関数生成は、生成した候補に単体テストを実行し、k 個の候補で1つでも通る割合（pass@k）を見る",
+      "(c) の関数生成は、生成コードと模範解答の文字列の類似度を測り、高いものほど正しいコードとみなす"
+    ],
+    "answer": [1, 3],
+    "why": [
+      "答えが1つに決まる分類に判定モデルを使うと、遅く高価で非決定的になる。完全一致で客観的に数えられるものはコードで採点する。",
+      "正解。正解ラベルが決まっている分類は、正規化したうえでの完全一致が速く安く再現性のある指標になる。",
+      "要約の良い書き方は1つではないので、完全一致はほぼ常に0になり、品質を何も表さない。",
+      "正解。1つでも通れば採用できる運用なので、テストの実行結果で k 個中1つでも通る割合を見る pass@k が目的に合う。",
+      "文字列が似ていても動かないコードはあり、違う書き方でも正しいコードはある。動作の正しさはテストを実行して測る。"
+    ],
+    "explanation": "指標はタスクの性質に合わせて選びます。Anthropic のドキュメントは、正解が決まっている分類のような課題には、空白や大文字小文字を正規化した完全一致のようなコードによる採点を挙げ、できるだけ自動で採点できる形に設計するよう勧めています。要約のように正解が1つでない出力は、完全一致では測れず、ルーブリックによる LLM 採点や参照との重なりを見る指標などを使います。生成コードは実行して確かめられるので、テストの合否が最も直接的な指標で、1つでも通れば足りる運用なら pass@k が合います。",
+    "takeaway": "正解が決まる課題はコードで完全一致、実行できる出力はテスト、自由記述はルーブリックで採点する。",
+    "refs": [
+      { "t": "Define success criteria and build evaluations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests" },
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "ev005",
+    "domain": "D4",
+    "topic": "pass@k と pass^k",
+    "type": "single",
+    "scenario": "返品受付エージェントを評価している。各タスクを3回ずつ試行したところ、1回あたりの成功率は平均75%だった。担当者は「3回中1回でも成功したタスクの割合（pass@3）は98%なので、本番でも安定している」と報告した。このエージェントは顧客が直接使うもので、毎回正しく処理されることが求められる。",
+    "question": "この報告に対する指摘として最も適切なものはどれか。",
+    "choices": [
+      "pass@3 は試行を増やすほど下がる指標なので、98%は本番での安定性を控えめに見積もった値だと言える",
+      "試行を10回に増やして pass@10 を求めれば、1回あたり75%でも本番での成功率を正しく見積もれる",
+      "毎回の成功が要るので、3回すべて成功する割合（pass^3、独立なら約42%）で安定性を評価すべきだ",
+      "成功率が試行ごとに揺れるのは採点器の不具合なので、採点を決定的なコードの判定に置き換えるべきだ"
+    ],
+    "answer": [2],
+    "why": [
+      "pass@k は k を増やすほど上がる指標である。98%は控えめどころか、毎回の成功を求める用途には楽観的すぎる。",
+      "pass@10 はさらに高くなるだけで、「毎回成功するか」とは別のものを測っている。",
+      "正解。顧客対応では毎回の一貫性が要るので、k 回すべての成功を求める pass^k で見る。0.75 の3乗で約42%である。",
+      "出力が試行ごとに変わるのはモデルの非決定性によるもので、採点器を替えても毎回成功するかどうかは測れない。"
+    ],
+    "explanation": "pass@k は k 回の試行で少なくとも1回成功する確率で、1回でも成功すれば足りる用途に向き、k が増えるほど上がります。pass^k は k 回すべてが成功する確率で、顧客対応のエージェントのように毎回の一貫性が求められる用途に向き、k が増えるほど下がります。Anthropic の記事でも、1回あたり75%なら3回すべて成功する確率は約42%になる例が示されています。指標は「その機能で何が成功か」から選び、ここでは pass^k で見るべきです。",
+    "takeaway": "1回でも成功すればよいなら pass@k、毎回の成功が要るなら pass^k。",
+    "diagram": {
+      "caption": "同じ1回75%の成功率でも、pass@3 は約98%、pass^3 は約42%になる。",
+      "svg": "<svg viewBox='0 0 640 175' role='img' aria-label='1回の成功率75パーセントから pass@3 は約98パーセント、pass^3 は約42パーセントになる'><defs><marker id='m-ev005' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='65' width='160' height='44' rx='6'/><text x='100' y='92' text-anchor='middle'>1回の成功率 75%</text><line x1='180' y1='80' x2='248' y2='44' stroke='currentColor' marker-end='url(#m-ev005)'/><line x1='180' y1='94' x2='248' y2='130' stroke='currentColor' marker-end='url(#m-ev005)'/><rect class='box' x='250' y='14' width='370' height='56' rx='6'/><text x='435' y='36' text-anchor='middle'>pass@3 ≈ 98%：3回のうち1回でも成功</text><text x='435' y='58' text-anchor='middle' class='s'>k を増やすと上がる</text><rect class='hlb' x='250' y='104' width='370' height='56' rx='6'/><text x='435' y='126' text-anchor='middle' class='b'>pass^3 ≈ 42%：3回すべて成功</text><text x='435' y='148' text-anchor='middle' class='s'>k を増やすと下がる・毎回の一貫性を測る</text></svg>"
+    },
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "ev006",
+    "domain": "D4",
+    "topic": "経路ではなく結果を採点する",
+    "type": "single",
+    "scenario": "予約変更エージェントの評価で、採点器は「`get_booking` → `check_availability` → `update_booking` の順にツールを呼んだか」を判定している。不合格とされたトランスクリプトを読むと、次のようなものが多かった。",
+    "code": "trial 17   判定: FAIL（期待した呼び出し順と違う）\n  1. search_bookings(email=...)       -> 予約 B-204 を特定\n  2. check_availability(date=...)     -> 空きあり\n  3. update_booking(id=\"B-204\", ...)   -> ok\n最終状態: 予約 B-204 は希望日に変更済み",
+    "question": "この評価を直す方法として最も適切なものはどれか。",
+    "choices": [
+      "予約データベースの最終状態が期待どおりかを採点し、ツールの呼び出し順は問わない形に採点器を変える",
+      "`search_bookings` を使わないようにツール説明を書き換え、期待した順序で呼ばせて合格させる",
+      "許容する呼び出し順のパターンを採点器に列挙して足し、見つかった別ルートも合格として扱う",
+      "不合格の試行を評価セットから除き、期待した順で呼んだ試行の成功率だけを指標として報告する"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。この試行は利用者の目的を達成している。測るべきは予約が実際に変わったかという結果であり、そこに至る経路ではない。",
+      "評価に合わせてエージェントを縛ると、正しく動いていた別の手順まで潰すことになる。直すべきは採点器の側である。",
+      "今回の経路は通るようになるが、別の正しい経路が出るたびに採点器を直す必要が残る。経路を採点する脆さは解消しない。",
+      "正しく目的を果たした試行を捨てることになり、指標が実力を過小に、しかも偏って示すようになる。"
+    ],
+    "explanation": "エージェントは同じ目的に別の正しい経路でたどり着くことがよくあります。Anthropic の評価の記事は、ツール呼び出しの順序を厳密に確かめる採点は脆いと指摘し、エージェントがたどった経路ではなく作り出したもの（結果）を採点するほうがよいとしています。ここでの結果とは、エージェントが「変更した」と言ったかではなく、予約データベースの最終状態です。不合格のトランスクリプトを読んで、失敗がエージェントの誤りか採点器の誤りかを見分けることが、この見直しの出発点になります。",
+    "takeaway": "エージェントの評価は、呼び出しの順序ではなく環境の最終状態で採点する。",
+    "diagram": {
+      "caption": "期待した経路と実際の経路は違っても、最終状態は同じ。採点するのは最終状態である。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='期待した経路と実際の経路が違っても最終状態が同じなら合格として採点する'><defs><marker id='m-ev006' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='20' y='28' class='s'>期待した経路</text><rect class='ghost' x='20' y='36' width='130' height='38' rx='6'/><text x='85' y='60' text-anchor='middle'>get_booking</text><rect class='ghost' x='170' y='36' width='150' height='38' rx='6'/><text x='245' y='60' text-anchor='middle'>check_availability</text><rect class='ghost' x='340' y='36' width='130' height='38' rx='6'/><text x='405' y='60' text-anchor='middle'>update_booking</text><line x1='150' y1='55' x2='168' y2='55' stroke='currentColor' marker-end='url(#m-ev006)'/><line x1='320' y1='55' x2='338' y2='55' stroke='currentColor' marker-end='url(#m-ev006)'/><text x='20' y='110' class='s'>実際の経路</text><rect class='box' x='20' y='118' width='130' height='38' rx='6'/><text x='85' y='142' text-anchor='middle'>search_bookings</text><rect class='box' x='170' y='118' width='150' height='38' rx='6'/><text x='245' y='142' text-anchor='middle'>check_availability</text><rect class='box' x='340' y='118' width='130' height='38' rx='6'/><text x='405' y='142' text-anchor='middle'>update_booking</text><line x1='150' y1='137' x2='168' y2='137' stroke='currentColor' marker-end='url(#m-ev006)'/><line x1='320' y1='137' x2='338' y2='137' stroke='currentColor' marker-end='url(#m-ev006)'/><line x1='470' y1='55' x2='508' y2='86' stroke='currentColor' marker-end='url(#m-ev006)'/><line x1='470' y1='137' x2='508' y2='106' stroke='currentColor' marker-end='url(#m-ev006)'/><rect class='okb' x='510' y='68' width='115' height='56' rx='6'/><text x='567' y='92' text-anchor='middle' class='b'>最終状態</text><text x='567' y='113' text-anchor='middle'>変更済み</text><text x='320' y='195' text-anchor='middle' class='s'>採点するのは右の最終状態（経路は問わない）</text></svg>"
+    },
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "ev007",
+    "domain": "D4",
+    "topic": "回帰テストとゴールデンセット",
+    "type": "single",
+    "scenario": "請求書から項目を抽出する機能で、過去に「税込と税抜の取り違え」「和暦の日付の誤変換」という不具合が出て、プロンプトの修正で直した。今後プロンプトを変えるたびに、これらが再発していないことを確かめたい。現在の評価は、毎回その場で新しい請求書を20件ランダムに選び、人が目で見て確認している。",
+    "question": "目的に最も合う評価の作り方はどれか。",
+    "choices": [
+      "毎回ランダムに選ぶ件数を20件から200件に増やし、人が見る範囲を広げて再発を見つけやすくする",
+      "過去の不具合の事例と正解を固定のゴールデンセットにし、変更のたびに自動で採点して合格率を見る",
+      "直した不具合はもう起きないので、評価は新しく難しい事例に絞り、合格率の伸びを追いかけていく",
+      "本番の利用者からの報告を集め、同じ不具合の報告が来たら修正前のプロンプトへ戻す運用にする"
+    ],
+    "answer": [1],
+    "why": [
+      "ランダムな抽出では、再発しやすい事例が選ばれる保証がない。人手の確認は遅く高価で、変更のたびに回すのも難しい。",
+      "正解。再発を防ぎたい事例を正解付きで固定し、自動採点で毎回回せば、変更による後退をすぐに検出できる。",
+      "プロンプトを変えれば直したはずの不具合が戻ることがある。後退を見張る回帰テストは、能力を伸ばす評価とは別に要る。",
+      "利用者に届いてから気づく運用で、評価になっていない。出荷前に後退を止める仕組みが要る。"
+    ],
+    "explanation": "Anthropic の評価の記事は、エージェントがまだうまくできないことを測る能力評価と、以前できていたことを今もできるかを確かめる回帰評価を区別しており、回帰評価の合格率はほぼ100%であるべきだとしています。過去の不具合の事例と期待する正解を固定のゴールデンセットにしておけば、変更のたびに同じ事例で比較でき、合格率が下がればすぐに後退だと分かります。ドキュメントも、評価はできるだけ自動で採点できる形に設計し、少数の手作業の採点より多くの自動採点を優先するよう勧めています。毎回ランダムに選ぶ方式では、特定の事例の再発を確実には捕まえられません。",
+    "takeaway": "再発させたくない事例は、正解付きのゴールデンセットにして変更のたびに自動で回す。",
+    "diagram": {
+      "caption": "変更のたびに固定のゴールデンセットを自動採点し、合格率が下がれば差し戻す。",
+      "svg": "<svg viewBox='0 0 640 165' role='img' aria-label='プロンプト変更のたびにゴールデンセットを自動採点し合格率で出荷か差し戻しかを決める'><defs><marker id='m-ev007' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='62' width='120' height='44' rx='6'/><text x='80' y='89' text-anchor='middle'>プロンプト変更</text><rect class='hlb' x='170' y='62' width='140' height='44' rx='6'/><text x='240' y='89' text-anchor='middle' class='b'>ゴールデンセット</text><text x='240' y='126' text-anchor='middle' class='s'>過去の不具合＋正解</text><rect class='box' x='340' y='62' width='110' height='44' rx='6'/><text x='395' y='89' text-anchor='middle'>自動採点</text><line x1='140' y1='84' x2='168' y2='84' stroke='currentColor' marker-end='url(#m-ev007)'/><line x1='310' y1='84' x2='338' y2='84' stroke='currentColor' marker-end='url(#m-ev007)'/><line x1='450' y1='80' x2='488' y2='40' stroke='currentColor' marker-end='url(#m-ev007)'/><line x1='450' y1='88' x2='488' y2='128' stroke='currentColor' marker-end='url(#m-ev007)'/><rect class='okb' x='490' y='14' width='130' height='44' rx='6'/><text x='555' y='41' text-anchor='middle'>≈100% → 出荷</text><rect class='ngb' x='490' y='110' width='130' height='44' rx='6'/><text x='555' y='137' text-anchor='middle'>低下 → 差し戻し</text></svg>"
+    },
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" },
+      { "t": "Define success criteria and build evaluations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests" }
+    ]
+  },
+  {
+    "id": "ev008",
+    "domain": "D4",
+    "topic": "振る舞いのチェックと評価セットの偏り",
+    "type": "single",
+    "scenario": "社内アシスタントに web 検索ツールを持たせ、「最新の情報が要る質問では検索する」ことを評価セットで確かめてきた。評価セットは「今日の為替レートは？」のような検索が必要な質問300件だけで、検索した割合は99%だった。ところが本番では「この文章を敬語に直して」のような依頼でも検索してしまい、応答が遅いという苦情が出ている。",
+    "question": "評価をどう直すべきか。",
+    "choices": [
+      "検索が必要な質問をさらに300件足し、検索率が99%以上を保つことを確かめてから本番に出す",
+      "検索ツールの呼び出し回数に上限を設け、評価では上限内に収まった割合を新しい指標として測る",
+      "本番の苦情の件数を評価の指標に置き換え、評価セットは使わずに利用者の反応だけで判断する",
+      "検索すべきでない依頼も評価セットに加え、すべき時にする率としない時にしない率を両方測る"
+    ],
+    "answer": [3],
+    "why": [
+      "同じ側の事例を増やしても、検索しすぎという失敗は評価に一度も現れない。偏りが広がるだけである。",
+      "回数の上限は1回の不要な検索を防げず、検索すべきかの判断の誤りも測れない。症状を抑える指標にすぎない。",
+      "苦情は出荷後にしか集まらず、変更の良し悪しを事前に比べられない。評価セットを捨てる理由にもならない。",
+      "正解。振る舞いが起きるべき事例と起きるべきでない事例の両方を入れれば、検索しなさすぎと検索しすぎの両方を検出できる。"
+    ],
+    "explanation": "Anthropic の評価の記事は「片側だけの評価は片側だけの最適化を生む」と述べ、web 検索を例に、検索すべきでない場面も評価に入れて、ほぼ何でも検索してしまう状態を防ぐよう勧めています。この評価セットには検索すべき質問しかないため、検索しすぎる失敗が評価で一度も現れず、99%という数字が実態を隠していました。振る舞いのチェックは、起きるべき場合と起きるべきでない場合の両方の率で測ります。本番の監視や利用者の声も役に立ちますが、評価セットの代わりにはなりません。",
+    "takeaway": "振る舞いの評価には、それが起きるべき事例と起きるべきでない事例の両方を入れる。",
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "ev009",
+    "domain": "D4",
+    "topic": "判定プロンプトの設計",
+    "type": "multi",
+    "scenario": "1つの判定プロンプトで「正確さ」「丁寧さ」「ポリシー順守」の3つの観点を同時に1〜10で採点させている。人手ラベルと比べると観点ごとの一致率が低かった。さらに、判断の根拠となる資料が渡されていない事例でも、判定は自信ありげに点を付けていた。",
+    "question": "判定の信頼性を上げる変更として適切なものを2つ選べ。",
+    "choices": [
+      "観点ごとに別々の判定を用意し、それぞれに具体的な合否の基準を書いて独立に採点させる",
+      "3観点の点を合計した30点満点の1つのスコアにまとめ、観点ごとのぶれを合計で打ち消す",
+      "尺度を1〜10から1〜100に細かくし、判定が観点ごとの微妙な差まで表現できるようにする",
+      "評価対象の出力を生成したのと同じモデルを判定に使い、出力の意図を汲んで採点させる",
+      "判断材料が足りないときは「判定不能」を返してよいと明記し、無理に点を付けさせない"
+    ],
+    "answer": [0, 4],
+    "why": [
+      "正解。観点を分けて基準を具体的に書けば、1つの判定が複数の観点を混同することがなくなり、観点ごとに較正もできる。",
+      "合計しても各観点の採点の誤りは消えない。どの観点が悪いのかも見えなくなる。",
+      "尺度を細かくしても基準の曖昧さは解消しない。判定のぶれが増え、人手との一致はかえって取りにくくなる。",
+      "ドキュメントは、評価対象を生成したのとは別のモデルで採点するのが一般によいとしている。観点の混同や根拠のない採点も解決しない。",
+      "正解。逃げ道を与えると、根拠がないのに点をでっち上げる判定のハルシネーションを減らせる。"
+    ],
+    "explanation": "Anthropic の評価の記事は、複数の観点を1つの判定でまとめて採点するのではなく、観点ごとに独立した LLM-as-judge で採点することを勧めています。同じ記事は、判定に「Unknown」のような答えを返す逃げ道を与えると、判定のハルシネーションを防ぎやすいとも述べています。ドキュメントの LLM 採点のコツも、詳細で明確なルーブリックを用意し、正誤や決まった尺度のような具体的な形で出させることを挙げています。尺度を細かくしたり点を合計したりするのは、基準の曖昧さを残したまま見かけを変えるだけです。",
+    "takeaway": "判定は観点ごとに分け、具体的な基準と「判定不能」の逃げ道を与える。",
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" },
+      { "t": "Define success criteria and build evaluations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests" }
+    ]
+  },
+  {
+    "id": "ev010",
+    "domain": "D4",
+    "topic": "合格率0%は採点側を疑う",
+    "type": "single",
+    "scenario": "「CSV を集計してレポートを書く」タスク群を評価に追加した。他のタスクの合格率は60〜90%だが、タスク T-41 だけが50回の試行で合格率0%だった。採点器は、出力に `total: 1,234` という文字列が含まれるかを調べている。T-41 の試行の1つは次のとおり。",
+    "code": "task T-41  trial 03\n出力の末尾: 「以上より、対象期間の合計金額は 1234 円です。」\n採点: 'total: 1,234' を含まない -> FAIL",
+    "question": "次に取るべき行動として最も適切なものはどれか。",
+    "choices": [
+      "T-41 はモデルの能力を超えた難問とみなし、より上位のモデルに切り替えて合格率を測り直す",
+      "T-41 のプロンプトに出力形式を書き足し、`total:` の形で答えるまで試行を繰り返させる",
+      "複数の試行のトランスクリプトを読み、正しい答えが採点器に弾かれていないかを先に確かめる",
+      "試行を50回から500回に増やし、合格率0%が統計的に確かな結果かどうかを確かめておく"
+    ],
+    "answer": [2],
+    "why": [
+      "抜粋の答えは数値として正しい。原因を確かめないままモデルを替えても、同じ採点器で弾かれ続ける。",
+      "採点器の都合に合わせてタスクを書き換えると、何を測っているのかが変わる。まず失敗が本物かを確かめるのが先である。",
+      "正解。多くの試行で0%なのは、エージェントより課題や採点器の不備を示すことが多い。トランスクリプトを読めば判別できる。",
+      "回数を増やしても、正しい答えを弾く採点器なら0%のまま。確かになるのは採点器の不備だけである。"
+    ],
+    "explanation": "Anthropic の評価の記事は、多くの試行で合格率が0%になるのは、たいていエージェントの能力不足ではなく課題か採点器の不備のしるしだと述べています。また、多くの試行のトランスクリプトと採点結果を読まなければ、採点器がうまく働いているかは分からないとしています。この例では、答えは正しいのに表記の違いで採点器に弾かれています。対処は、数値を取り出して比較するなど採点器を直すか、出力形式が本当に要件なら課題の仕様に明記することで、モデルを替えたり試行を増やしたりすることではありません。",
+    "takeaway": "合格率0%のタスクは、まずトランスクリプトを読んで課題と採点器を疑う。",
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "ev011",
+    "domain": "D4",
+    "topic": "拒否（refusal）を解析エラーと取り違える",
+    "type": "single",
+    "scenario": "社内のセキュリティ相談ボット（claude-opus-5-5）で、まれに「応答の解析に失敗しました」というエラー画面が出る。該当リクエストのログは次のとおり。",
+    "code": "HTTP 200\n{\"stop_reason\": \"refusal\",\n \"stop_details\": {\"category\": \"cyber\", ...},\n \"content\": []}\n\n[app] JSONDecodeError: content が空\n[app] retry 1/3 ... 同じリクエストを同じモデルへ再送\n[app] retry 3/3 ... 失敗、エラー画面を表示",
+    "question": "原因の見立てと対処として最も適切なものはどれか。",
+    "choices": [
+      "モデルが不正な JSON を返す形式のずれなので、structured outputs を有効にして形式を保証する",
+      "分類器による拒否を解析エラーとして扱っているので、`stop_reason` で分岐し別モデルで再試行する",
+      "API 側の一時的な障害なので、再試行の回数を3回から10回に増やし、待ち時間も指数的に延ばす",
+      "空の `content` は出力の上限不足が原因なので、`max_tokens` を大きくして同じ依頼を送り直す"
+    ],
+    "answer": [1],
+    "why": [
+      "形式の問題ではなく拒否である。structured outputs を使っていても、拒否はスキーマの制約より優先される。",
+      "正解。拒否はエラーではなく HTTP 200 の通常の応答として返る。`stop_reason` を見て分岐し、代替モデルで再試行すれば答えを得られることが多い。",
+      "HTTP 200 の正常な応答で、障害ではない。同じ依頼を同じモデルに何度送っても拒否が繰り返されるだけである。",
+      "`stop_reason` は `max_tokens` ではなく `refusal` である。上限を上げても拒否は変わらない。"
+    ],
+    "explanation": "Claude Opus 5.5 などの安全分類器が依頼を断ると、エラーではなく HTTP 200 の通常の応答として `stop_reason: \"refusal\"` が返り、`stop_details.category` に方針の分野が入ります。そのため例外処理だけでは捕まえられず、`stop_reason` を確かめる必要があります。このアプリは拒否を「空の JSON」として解析し、同じモデルへ再送していたので、症状（解析エラー）と原因（拒否）を取り違えていました。ドキュメントは、拒否された依頼は別の Claude モデルに送れば多くの場合答えが得られるとし、サーバー側の `fallbacks`（beta）や SDK のミドルウェアによる代替モデルでの再試行を案内しています。`cyber` の分野は無害なセキュリティ作業でも反応することがあるので、セキュリティ相談の用途では特にこの分岐が要ります。",
+    "takeaway": "拒否は HTTP 200 で返る。`stop_reason` を見て分岐し、代替モデルで再試行する。",
+    "diagram": {
+      "caption": "拒否は200の正常応答。解析して例外にするのではなく、stop_reason で分岐して別モデルへ回す。",
+      "svg": "<svg viewBox='0 0 640 230' role='img' aria-label='拒否の応答を JSON として解析すると失敗するので stop_reason で分岐して別モデルで再試行する'><defs><marker id='m-ev011' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='320' y='14' text-anchor='middle' class='s'>HTTP 200（エラーではない）</text><rect class='hlb' x='205' y='22' width='230' height='42' rx='6'/><text x='320' y='48' text-anchor='middle' class='b'>stop_reason: refusal</text><line x1='290' y1='64' x2='167' y2='108' stroke='currentColor' marker-end='url(#m-ev011)'/><line x1='350' y1='64' x2='473' y2='108' stroke='currentColor' marker-end='url(#m-ev011)'/><text x='200' y='92' class='ng-t'>誤</text><text x='430' y='92' class='ok-t'>正</text><rect class='ngb' x='40' y='110' width='250' height='42' rx='6'/><text x='165' y='136' text-anchor='middle'>JSON として解析 → 例外</text><rect class='ngb' x='40' y='176' width='250' height='42' rx='6'/><text x='165' y='202' text-anchor='middle'>同じモデルへ再送 → 再び拒否</text><line x1='165' y1='152' x2='165' y2='174' stroke='currentColor' marker-end='url(#m-ev011)'/><rect class='okb' x='350' y='110' width='250' height='42' rx='6'/><text x='475' y='136' text-anchor='middle'>stop_reason で分岐</text><rect class='okb' x='350' y='176' width='250' height='42' rx='6'/><text x='475' y='202' text-anchor='middle'>代替モデルで再試行</text><line x1='475' y1='152' x2='475' y2='174' stroke='currentColor' marker-end='url(#m-ev011)'/></svg>"
+    },
+    "refs": [
+      { "t": "Refusals and fallback", "u": "https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback" },
+      { "t": "Handling stop reasons", "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons" }
+    ]
+  },
+  {
+    "id": "ev012",
+    "domain": "D4",
+    "topic": "reasoning_extraction の拒否",
+    "type": "single",
+    "scenario": "融資審査の補助ツールで structured outputs を使い、次のスキーマで判定結果を受け取っている。リリース後、一部のリクエストが `stop_reason: \"refusal\"`、`stop_details.category: \"reasoning_extraction\"` で返るようになった。",
+    "code": "\"output_config\": {\"format\": {\"type\": \"json_schema\", \"schema\": {\n  \"type\": \"object\",\n  \"properties\": {\n    \"decision\": {\"type\": \"string\", \"enum\": [\"approve\", \"review\", \"reject\"]},\n    \"step_by_step_reasoning\": {\"type\": \"string\",\n      \"description\": \"結論に至るまでの思考をすべて順番どおりに書き出す\"}\n  },\n  \"required\": [\"decision\", \"step_by_step_reasoning\"],\n  \"additionalProperties\": false\n}}}",
+    "question": "最も直接的な対処はどれか。",
+    "choices": [
+      "思考の書き出しを求める項目を短い根拠の説明に変え、推論を見たいときは thinking の要約を使う",
+      "`fallbacks` に `\"default\"` を指定し、拒否された依頼を推奨の代替モデルで自動的に再試行させる",
+      "拒否を一時的な誤検知とみなし、同じ依頼を少し時間をおいて最大3回まで送り直すようにする",
+      "structured outputs をやめ、プロンプトで JSON の形式を指示して出力をパースする方式に戻す"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。この分野の拒否は、内部の推論を出力に再現させる依頼から来る。短い説明や根拠を求める形に変え、推論は thinking の要約で読む。",
+      "`reasoning_extraction` には推奨の代替モデルがなく、ドキュメントは再試行ではなくプロンプトを変えるよう案内している。",
+      "原因は依頼の内容にあるので、同じ依頼を送り直しても同じ分野で拒否される見込みが高い。",
+      "拒否を招いているのは推論の書き出しを求める項目で、structured outputs ではない。形式の指示に戻しても同じ依頼が残る。"
+    ],
+    "explanation": "`stop_details.category` が `reasoning_extraction` の拒否は、モデルの思考や推論を、そのままや決まった形式で出力に書かせる依頼から起きるのが普通です。ドキュメントは、structured outputs のスキーマに思考や段階的な推論を求める項目があるとこの拒否につながりうるので、短い説明を求めるよう勧めています。この分野には推奨の代替モデルがないため、代替モデルでの再試行ではなくプロンプトを変えるのが対処です。推論の要約を見たいときは、`thinking` を `display: \"summarized\"` にして thinking ブロックを読みます。",
+    "takeaway": "`reasoning_extraction` の拒否は、推論の書き出しをやめて短い説明を求める形に直す。",
+    "refs": [
+      { "t": "Refusals and fallback", "u": "https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback" },
+      { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+    ]
+  },
+  {
+    "id": "ev013",
+    "domain": "D4",
+    "topic": "形式のずれに見える出力の打ち切り",
+    "type": "single",
+    "scenario": "長い契約書から条項を JSON で抽出する処理で、長い文書のときだけ `JSONDecodeError` が出る。担当者は「モデルが形式を守らない（format drift）」と考え、プロンプトに「必ず有効な JSON で出力せよ」と書き足したが直らない。失敗したときのログは次のとおり。",
+    "code": "request: max_tokens=2048\nresponse:\n  stop_reason: max_tokens\n  usage: {input_tokens: 48210, output_tokens: 2048}\n  content[0].text の末尾: ... {\"id\": 37, \"title\": \"損害賠",
+    "question": "原因の見立てと対処として最も適切なものはどれか。",
+    "choices": [
+      "モデルの形式のずれなので、正しい JSON の出力例を few-shot で3件示し、書き方を揃えさせる",
+      "パースの前に閉じ括弧を補う修復処理を入れ、途中で壊れた JSON でも読み込めるように吸収する",
+      "長い入力で指示を見失うコンテキストの喪失なので、形式の指示を文書の後ろへ移して効かせる",
+      "出力が上限で打ち切られているので、`stop_reason` を確かめて `max_tokens` を引き上げて再実行する"
+    ],
+    "answer": [3],
+    "why": [
+      "出力は途中まで正しい JSON で、形式は守られている。例を増やしても上限で切れることは変わらない。",
+      "括弧を補えば読めるようになるが、37番目以降の条項が黙って失われる。症状を隠すだけで原因は残る。",
+      "指示は守られており、見失ってはいない。出力トークンがちょうど上限に達して止まっている。",
+      "正解。`stop_reason` が `max_tokens` で、出力トークンが上限と同じ値である。統合層の上限設定が原因なので、上限を引き上げる。"
+    ],
+    "explanation": "解析エラーを見たら、まず `stop_reason` を確かめます。ここでは `stop_reason` が `max_tokens` で、`output_tokens` が指定した上限と同じなので、モデルの出力が上限で打ち切られたと分かります。structured outputs を使っていても、`max_tokens` で切れた出力はスキーマに合わない可能性があり、ドキュメントは上限を上げて再試行するよう案内しています。プロンプトの書き足しや few-shot は形式のずれへの対策で、原因が統合層の設定にある今回は効きません。閉じ括弧で修復する処理は、欠けたデータを正常な結果のように見せてしまう点で危険です。",
+    "takeaway": "JSON が壊れたら、まず `stop_reason` が `max_tokens` でないかを見る。",
+    "diagram": {
+      "caption": "出力が max_tokens の上限に達して途中で切れ、その結果として JSON の解析に失敗している。",
+      "svg": "<svg viewBox='0 0 640 175' role='img' aria-label='出力が max_tokens に達して切れたため JSON の解析に失敗する流れ'><defs><marker id='m-ev013' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='62' width='110' height='44' rx='6'/><text x='75' y='89' text-anchor='middle'>長い契約書</text><rect class='box' x='160' y='62' width='170' height='44' rx='6'/><text x='245' y='89' text-anchor='middle'>出力 2048 tokens</text><line x1='130' y1='84' x2='158' y2='84' stroke='currentColor' marker-end='url(#m-ev013)'/><line x1='350' y1='42' x2='350' y2='126' class='hl' stroke='currentColor' stroke-width='3'/><text x='350' y='34' text-anchor='middle' class='hl-t'>max_tokens=2048</text><line x1='330' y1='84' x2='368' y2='84' stroke='currentColor' marker-end='url(#m-ev013)'/><rect class='ngb' x='370' y='62' width='130' height='44' rx='6'/><text x='435' y='89' text-anchor='middle'>JSON が途中で切断</text><line x1='500' y1='84' x2='518' y2='84' stroke='currentColor' marker-end='url(#m-ev013)'/><rect class='ngb' x='520' y='62' width='100' height='44' rx='6'/><text x='570' y='89' text-anchor='middle'>解析失敗</text><text x='320' y='158' text-anchor='middle' class='s'>原因は統合層の上限設定であり、形式のずれではない</text></svg>"
+    },
+    "refs": [
+      { "t": "Handling stop reasons", "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons" },
+      { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+    ]
+  },
+  {
+    "id": "ev014",
+    "domain": "D4",
+    "topic": "検索結果があるのに起きるハルシネーション",
+    "type": "multi",
+    "scenario": "社内規程の Q&A（RAG）で「育児休業は最長でいつまで取れるか」と聞くと、誤った答えが返った。トレースは次のとおり。",
+    "code": "[検索結果] 就業規則 第24条:\n  育児休業は子が1歳に達するまで取得できる。保育所に入れない等の\n  事情がある場合は、子が2歳に達するまで延長できる。\n[回答] 育児休業は最長で子が3歳になるまで取得できます。\n[同じ質問を5回] 3歳 / 2歳 / 3歳 / 1歳半 / 3歳",
+    "question": "この故障の原因に効く対処を2つ選べ。",
+    "choices": [
+      "検索で返す文書を5件から20件に増やし、関連しそうな規程をより多く文脈に入れてから答えさせる",
+      "同じ質問で回答を3回生成して最も多い答えを採用し、表示される答えのばらつきを抑えるようにする",
+      "答える前に根拠となる条文をそのまま引用させ、引用した部分だけを基に回答を組み立てさせる",
+      "検索の索引を作り直してキャッシュを消し、最新版の規程が確実に検索結果に返るようにする",
+      "回答の各主張に裏付けの引用を付けさせ、引用が見つからない主張は回答から取り下げさせる"
+    ],
+    "answer": [2, 4],
+    "why": [
+      "必要な条文はすでに正しく検索されている。無関係な文書を足すと、かえって根拠から外れた答えを誘いやすい。",
+      "この例では誤った「3歳」が多数派で、多数決ではハルシネーションが正解として固定される。ばらつきは原因の手がかりで、隠すものではない。",
+      "正解。まず原文を引用させ、それだけを根拠に答えさせれば、文書にない内容で補う余地が減る。",
+      "検索は正しい条文を返しており、統合層の検索には問題がない。索引を作り直しても回答は変わらない。",
+      "正解。主張ごとに裏付けの引用を探させ、見つからなければ取り下げさせると、根拠のない主張が出力に残らない。"
+    ],
+    "explanation": "トレースを読むと、検索（統合層）は正しい条文を返しており、それでも回答が文書と食い違っているので、原因はモデルの出力側のハルシネーションです。同じ質問で答えが割れることも、ハルシネーションを疑う手がかりになります。ドキュメントは、回答の前に原文をそのまま引用させて根拠にすること、各主張に裏付けの引用を付けさせ、見つからなければ取り下げさせることを、ハルシネーションを減らす方法として挙げています。検索や索引に手を入れるのは、統合層に原因がある場合の対策です。多数決は、誤りが多数派になると誤りをかえって固めてしまいます。",
+    "takeaway": "根拠は渡っているのに外れるなら、引用に基づかせ、裏付けのない主張は取り下げさせる。",
+    "refs": [
+      { "t": "Reduce hallucinations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations" }
+    ]
+  },
+  {
+    "id": "ev015",
+    "domain": "D4",
+    "topic": "コンテキストの喪失の切り分け",
+    "type": "single",
+    "scenario": "旅行相談チャットで、利用者は最初の発言で「車椅子を使うので段差のない宿だけを探して」と伝えた。ところが10往復ほど後の提案で、段差のある宿を勧めてしまった。アプリがリクエストを組み立てる処理は次のとおり。",
+    "code": "def build_request(history, user_msg):\n    recent = history[-6:]   # トークン節約のため直近6件だけ送る\n    return {\n        \"model\": \"claude-sonnet-5-5\",\n        \"max_tokens\": 2048,\n        \"system\": SYSTEM_PROMPT,\n        \"messages\": recent + [{\"role\": \"user\", \"content\": user_msg}],\n    }",
+    "question": "最も適切な診断と対処はどれか。",
+    "choices": [
+      "アプリが古い発言を捨てているので、履歴を切らずに送り、長くなったら compaction で要約させる",
+      "長い会話でモデルが注意を失ったので、システムプロンプトに「最初の条件を忘れるな」と書き加える",
+      "モデルのハルシネーションなので、宿の情報を検索ツールで取得させ、根拠のある提案だけをさせる",
+      "モデルの能力不足なので claude-opus-5-5 に切り替え、長い会話でも条件を保てるようにする"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。API はステートレスで、モデルは送られた内容しか見られない。条件を含む最初の発言が送られていないので、統合層を直す。",
+      "条件はそもそもリクエストに入っていない。「忘れるな」と書いても、見えない条件は守れない。",
+      "宿の情報の正しさの問題ではなく、条件が渡っていないことが原因である。検索を足しても条件は戻らない。",
+      "どのモデルでも、送られていない発言は参照できない。モデルを替えても同じことが起きる。"
+    ],
+    "explanation": "Messages API は既定ではステートレスで、リクエストのたびに会話の履歴全体を送る必要があります。この実装は直近6件しか送っていないため、条件を述べた最初の発言は10往復後のリクエストに含まれておらず、モデルからは見えません。症状は「モデルが忘れた」ように見えますが、原因は統合層にあります。まず実際に送ったリクエストを確かめるのが切り分けの基本です。履歴が長くなる問題には、発言を黙って捨てるのではなく、サーバー側の compaction のように古い部分を要約して残す方法を使います。",
+    "takeaway": "「モデルが忘れた」ときは、まず実際に送ったリクエストに情報が入っているかを確かめる。",
+    "diagram": {
+      "caption": "直近6件だけを送るので、条件を述べた最初の発言はモデルに届いていない。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='直近6件だけを送るため条件を述べた最初の発言がモデルに届かない'><defs><marker id='m-ev015' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='435' y='44' text-anchor='middle' class='hl-t'>送信される直近6件</text><rect class='frame' x='252' y='52' width='366' height='56' rx='8'/><rect class='ngb' x='20' y='60' width='50' height='40' rx='6'/><text x='45' y='85' text-anchor='middle'>条件</text><rect class='ghost' x='80' y='60' width='50' height='40' rx='6'/><text x='105' y='85' text-anchor='middle' class='s'>2</text><rect class='ghost' x='140' y='60' width='50' height='40' rx='6'/><text x='165' y='85' text-anchor='middle' class='s'>3</text><rect class='ghost' x='200' y='60' width='50' height='40' rx='6'/><text x='225' y='85' text-anchor='middle' class='s'>4</text><rect class='box' x='260' y='60' width='50' height='40' rx='6'/><text x='285' y='85' text-anchor='middle'>5</text><rect class='box' x='320' y='60' width='50' height='40' rx='6'/><text x='345' y='85' text-anchor='middle'>6</text><rect class='box' x='380' y='60' width='50' height='40' rx='6'/><text x='405' y='85' text-anchor='middle'>7</text><rect class='box' x='440' y='60' width='50' height='40' rx='6'/><text x='465' y='85' text-anchor='middle'>8</text><rect class='box' x='500' y='60' width='50' height='40' rx='6'/><text x='525' y='85' text-anchor='middle'>9</text><rect class='box' x='560' y='60' width='50' height='40' rx='6'/><text x='585' y='85' text-anchor='middle'>10</text><text x='135' y='130' text-anchor='middle' class='ng-t'>捨てられる</text><line x1='435' y1='108' x2='435' y2='148' stroke='currentColor' marker-end='url(#m-ev015)'/><rect class='box' x='375' y='150' width='120' height='36' rx='6'/><text x='435' y='173' text-anchor='middle'>Claude</text></svg>"
+    },
+    "refs": [
+      { "t": "Using the Messages API", "u": "https://platform.claude.com/docs/en/build-with-claude/working-with-messages" },
+      { "t": "Context windows", "u": "https://platform.claude.com/docs/en/build-with-claude/context-windows" }
+    ]
+  },
+  {
+    "id": "ev016",
+    "domain": "D4",
+    "topic": "行動不足の原因が統合層にある",
+    "type": "single",
+    "scenario": "コード修正エージェント（claude-opus-5-5）が、テストを直したあと「次に run_tests でテストを実行して確認します。」と書いて止まり、テストを実行しない。指示には「修正後は必ずテストを実行して確認すること」とある。トレースは次のとおり。",
+    "code": "req#1 tools=[read_file, edit_file, run_tests]\n      -> stop_reason: tool_use (edit_file)\nreq#2 tools=[read_file, edit_file]      # run_tests が無い\n      messages=[..., tool_result(edit_file)]\n      -> stop_reason: end_turn\n         text: \"次に run_tests でテストを実行して確認します。\"\n\n# agent.py\n# 2回目以降は、前回までに使ったツールだけに絞って送る\ntools = [t for t in ALL_TOOLS if t[\"name\"] in used_names]",
+    "question": "最も直接的な修正はどれか。",
+    "choices": [
+      "システムプロンプトに「確認まで必ず自分で実行せよ」と強く書き加え、モデルの行動不足を直す",
+      "`tool_choice` を `any` に固定し、どのターンでも必ずツールを呼ばせて途中で止まらないようにする",
+      "2回目以降のリクエストにも同じ `tools` の一覧を渡し、モデルが `run_tests` を呼べる状態に戻す",
+      "`end_turn` で止まったら「続けて」と user メッセージを自動で送り、作業を最後まで進めさせる"
+    ],
+    "answer": [2],
+    "why": [
+      "モデルは実行するつもりでいる。req#2 に `run_tests` が定義されていないので、どれだけ強く指示しても呼べない。",
+      "Opus 5.5 では `tool_choice` の `any` は 400 になる。仮に使えても、定義されていない `run_tests` は呼べない。",
+      "正解。モデルが呼べるのはそのリクエストの `tools` にあるツールだけである。ツールを絞る統合層の処理が原因なので、そこを直す。",
+      "`run_tests` が無いままでは、続けさせても同じ宣言を繰り返すだけで、テストは実行されない。"
+    ],
+    "explanation": "行動不足（under-acting）は「モデルがやるべきことをしない」故障ですが、原因がモデルにあるとは限りません。このトレースでは、モデルの出力は次に `run_tests` を使う意図をはっきり示しており、req#2 の `tools` からそのツールが消えています。モデルはリクエストで定義されたツールしか呼べないので、原因はツールを絞り込むアプリの処理（統合層）です。プロンプトを強める、続きを促す、といった対処は症状に向けたもので、ツールが無い状態は変わりません。トレースでは、モデルの出力と一緒に、実際に送ったリクエストの中身を必ず見比べます。",
+    "takeaway": "行動不足に見えたら、そのリクエストでツールが本当に呼べる状態だったかを確かめる。",
+    "diagram": {
+      "caption": "req#2 では run_tests が tools から消えており、モデルは呼びたくても呼べない。",
+      "svg": "<svg viewBox='0 0 640 205' role='img' aria-label='2回目のリクエストで run_tests が tools から消えたためモデルはテストを実行できずに止まる'><defs><marker id='m-ev016' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='20' y='20' width='110' height='40' rx='6'/><text x='75' y='45' text-anchor='middle' class='b'>req#1</text><rect class='box' x='150' y='20' width='100' height='40' rx='6'/><text x='200' y='45' text-anchor='middle'>read_file</text><rect class='box' x='260' y='20' width='100' height='40' rx='6'/><text x='310' y='45' text-anchor='middle'>edit_file</text><rect class='okb' x='370' y='20' width='110' height='40' rx='6'/><text x='425' y='45' text-anchor='middle'>run_tests</text><line x1='480' y1='40' x2='508' y2='40' stroke='currentColor' marker-end='url(#m-ev016)'/><rect class='box' x='510' y='20' width='110' height='40' rx='6'/><text x='565' y='45' text-anchor='middle'>tool_use</text><rect class='hlb' x='20' y='110' width='110' height='40' rx='6'/><text x='75' y='135' text-anchor='middle' class='b'>req#2</text><rect class='box' x='150' y='110' width='100' height='40' rx='6'/><text x='200' y='135' text-anchor='middle'>read_file</text><rect class='box' x='260' y='110' width='100' height='40' rx='6'/><text x='310' y='135' text-anchor='middle'>edit_file</text><rect class='ngb' x='370' y='110' width='110' height='40' rx='6'/><text x='425' y='135' text-anchor='middle'>run_tests 欠落</text><line x1='480' y1='130' x2='508' y2='130' stroke='currentColor' marker-end='url(#m-ev016)'/><rect class='ngb' x='510' y='110' width='110' height='40' rx='6'/><text x='565' y='135' text-anchor='middle'>end_turn</text><text x='320' y='190' text-anchor='middle' class='s'>呼べるのは、そのリクエストの tools にあるツールだけ</text></svg>"
+    },
+    "refs": [
+      { "t": "Tool use with Claude", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview" },
+      { "t": "Handling stop reasons", "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons" }
+    ]
+  },
+  {
+    "id": "ev017",
+    "domain": "D4",
+    "topic": "ツール結果の後の空の応答",
+    "type": "single",
+    "scenario": "在庫照会ボットで、ツールの結果を返した直後の応答が空になることがある。そのときの応答は `stop_reason: \"end_turn\"`、`content` は空、`output_tokens` は3である。アプリは空の応答を検知すると同じメッセージ列をそのまま再送しているが、また空になる。結果を返す処理は次のとおり。",
+    "code": "messages.append({\"role\": \"user\", \"content\": [\n    {\"type\": \"tool_result\", \"tool_use_id\": tu.id,\n     \"content\": json.dumps(stock)},\n    {\"type\": \"text\", \"text\": \"以上がツールの結果です。\"}\n]})",
+    "question": "最も直接的な修正はどれか。",
+    "choices": [
+      "空の応答を検知したら同じ列を再送する回数を増やし、中身のある応答が返るまで繰り返し待つ",
+      "`tool_result` の直後に付けている text ブロックを外し、ツールの結果だけを返すように直す",
+      "`max_tokens` を大きくし、モデルが回答を最後まで書き切れるだけの出力の余地を確保する",
+      "空の応答は拒否の一種なので、`stop_details` を読んで別のモデルへ同じ依頼を送り直す"
+    ],
+    "answer": [1],
+    "why": [
+      "ドキュメントは、空の応答を変更なしで再送しても役に立たないとしている。原因のメッセージ列が同じままである。",
+      "正解。ツールの結果の直後に text ブロックを足すと、空の応答を招きやすい。結果だけを返す形にすれば原因が消える。",
+      "`stop_reason` は `end_turn` で、出力は3トークンしかない。上限に達して切れたわけではない。",
+      "拒否なら `stop_reason` は `refusal` になる。`end_turn` の空応答は拒否ではない。"
+    ],
+    "explanation": "ドキュメントによると、Claude はツールの結果の後などに、中身のない2〜3トークンの応答を `stop_reason: \"end_turn\"` で返すことがあります。よくある原因は、ツールの結果の直後に text ブロックを足すことで、ドキュメントは「ツールの結果の直後に text ブロックを足さない」よう求めています。また、空の応答をそのまま再送しても助けにならないと明記しています。原因はアプリがメッセージを組み立てる処理（統合層）にあるので、そこを直すのが最も直接的です。新しい user メッセージで続きを促す方法は、最後の手段とされています。",
+    "takeaway": "ツール結果の直後に text を足さない。空の応答は変更なしで再送しない。",
+    "refs": [
+      { "t": "Handling stop reasons", "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons" }
+    ]
+  },
+  {
+    "id": "ev018",
+    "domain": "D4",
+    "topic": "出力の不一致はパース側で吸収する",
+    "type": "single",
+    "scenario": "問い合わせ分類で structured outputs を使い、`category` を enum `[\"Account access\", \"Billing\", \"Bug report\"]` に制約している。ダッシュボードで「分類不能」が週に数十件出ており、ログは次のようなものだった。",
+    "code": "stop_reason: end_turn\noutput: {\"category\": \"Account Access\", \"priority\": \"high\"}\n[app] category が ENUM に無い -> 分類不能として集計",
+    "question": "原因と対処として最も適切なものはどれか。",
+    "choices": [
+      "structured outputs が効いていないので、スキーマを `strict: true` のツール定義へ移して保証させる",
+      "モデルの出力が揺れているので、同じ問い合わせを3回分類させ、多数決で決まったラベルを採用する",
+      "enum の説明が足りないので、プロンプトに各ラベルの綴りを大文字小文字まで正確に書き写して示す",
+      "enum 値の大文字小文字は保証されないので、アプリ側の照合を大文字小文字を区別しない比較に変える"
+    ],
+    "answer": [3],
+    "why": [
+      "大文字小文字が保証されない点は、JSON 出力と strict tool use の両方に当てはまる。移しても同じことが起きる。",
+      "毎回同じ「Account Access」を返すこともある。多数決は表記の揺れを解消せず、費用だけが3倍になる。",
+      "プロンプトで綴りを示しても、表記の揺れが起きないとは保証されない。照合する側を直すのが確実である。",
+      "正解。ドキュメントは enum を大文字小文字を区別せずに比較し、大文字小文字だけが違う値を避けるよう勧めている。"
+    ],
+    "explanation": "structured outputs はほとんどの場合スキーマへの適合を保証しますが、ドキュメントは文字列の `enum` や `const` の大文字小文字は保証されないと明記しています。特にスペースの後の単語の頭文字が変わることがあり、そのときもエラーや特別な `stop_reason` は出ず、応答は普通に完了します。このため、ずれは「モデルの出力が壊れた」のではなく、厳密な文字列比較をするアプリのパース（統合層）で失敗として表に出ています。対処は大文字小文字を区別しない比較で、あわせて大文字小文字だけが違う enum 値を作らないようにします。",
+    "takeaway": "structured outputs の enum は大文字小文字を区別せずに照合する。",
+    "refs": [
+      { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+    ]
+  },
+  {
+    "id": "ev019",
+    "domain": "D4",
+    "topic": "統合層かモデルかを切り分ける手順",
+    "type": "multi",
+    "scenario": "「回答が途中から英語に切り替わる」という報告が来た。アプリはテンプレートでプロンプトを組み立て、Claude（claude-sonnet-5-5）の応答を後処理（Markdown の除去、長さ制限での切り詰め、用語辞書による置換）してから画面に表示している。原因がモデルの出力にあるのか、アプリ側の処理にあるのかを切り分けたい。",
+    "question": "切り分けに有効な手順を2つ選べ。",
+    "choices": [
+      "ログに残した実際のリクエストを API に直接送り直し、後処理前の生の応答にも英語が出るか確かめる",
+      "プロンプトに「必ず日本語だけで答えよ」と強く書き加え、報告が止まるかどうかで原因を判断する",
+      "モデルを別の階層のものに切り替え、英語が出なくなればモデル側の問題だったと結論づける",
+      "該当の応答について API が返した生の `content` と画面の文字列を並べ、どの段階で変わったか比べる",
+      "`temperature` を0にして出力を決定的にし、英語が出る頻度が下がるかどうかで原因の層を特定する"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。実際に送った内容をそのまま再現し、後処理を通さない応答を見れば、モデルの出力の段階で問題があるかが分かる。",
+      "これは診断ではなく対策の試行である。原因が後処理にあれば効かず、効いたとしても原因は特定できない。",
+      "モデルを替えると出力全体が変わり、後処理との相互作用も変わる。結果が変わっても原因の層は分からない。",
+      "正解。生の応答と表示を比べれば、モデルの出力が英語だったのか、後処理の置換や切り詰めで変わったのかを直接確かめられる。",
+      "Claude 4.7 以降のモデルでは `temperature` を既定以外にすると 400 になる。頻度が変わっても層の切り分けにはならない。"
+    ],
+    "explanation": "故障の原因が統合層とモデルの出力のどちらにあるかは、各段階の入出力を直接見比べて切り分けます。まず、実際に送ったリクエスト（組み立て後のプロンプト）と、API が返した生の応答を記録・再現し、そこに問題が出るかを確かめます。生の応答が正しく、表示で崩れていれば原因は後処理です。プロンプトの書き換えやモデルの切り替えは、複数の要因を同時に動かすので切り分けになりません。なお、Claude 4.7 以降のモデルでは `temperature` などのサンプリングのパラメータを既定以外にすると 400 エラーになります。",
+    "takeaway": "切り分けは、送ったリクエスト・生の応答・表示を段階ごとに見比べて行う。",
+    "refs": [
+      { "t": "Using the Messages API", "u": "https://platform.claude.com/docs/en/build-with-claude/working-with-messages" },
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "ev020",
+    "domain": "D4",
+    "topic": "pause_turn を完了と取り違える",
+    "type": "single",
+    "scenario": "web 検索ツール（サーバーツール）を使う調査アシスタントで、複雑な質問のときだけ、回答が「調べた範囲では…」と途中で終わり、調べるべき項目が残る。一見すると行動不足に見える。ログでは、そうした応答はすべて次のように終わっていた。",
+    "code": "stop_reason: pause_turn\ncontent: [server_tool_use, web_search_tool_result, ...,\n          text(\"調べた範囲では…\")]\n\n# app.py\nif resp.stop_reason == \"tool_use\":\n    run_client_tools(resp)\nelse:\n    return render(resp)      # それ以外はすべて完了として表示",
+    "question": "最も直接的な修正はどれか。",
+    "choices": [
+      "プロンプトに「すべての項目を調べ終えるまで回答を書くな」と加え、モデルの行動不足を直す",
+      "`max_tokens` を大きくし、検索を何度重ねても1回の応答の中で最後まで書き切れるようにする",
+      "`pause_turn` なら応答を assistant メッセージとして足し、同じ `tools` で送り直して続けさせる",
+      "`pause_turn` を `refusal` と同じに扱い、別のモデルへ同じ依頼を送り直して回答を得るようにする"
+    ],
+    "answer": [2],
+    "why": [
+      "モデルは作業の途中で止められているだけである。アプリが続きを依頼しない限り、指示を強めても結果は変わらない。",
+      "`pause_turn` は出力の上限ではなく、サーバー側のループが反復の上限に達したことを表す。`max_tokens` は関係しない。",
+      "正解。`pause_turn` はサーバーツールのループが上限で一時停止した印で、応答を assistant として足して送り直せば続きから再開できる。",
+      "`pause_turn` は拒否ではない。別のモデルに最初から送り直すと、途中までの検索がむだになる。"
+    ],
+    "explanation": "`pause_turn` は、web 検索などのサーバーツールを実行するサーバー側のループが反復の上限（既定で10回）に達したときに返ります。続けるには、応答の content を assistant メッセージとして追加し、その後ろに user メッセージを足さずに、同じ `tools` で送り直します。このアプリは `tool_use` 以外をすべて完了とみなしていたため、一時停止した途中の応答をそのまま表示していました。症状はモデルの行動不足に見えますが、原因は `stop_reason` の扱いを誤った統合層にあります。",
+    "takeaway": "`pause_turn` は完了ではない。応答を足して同じ `tools` で送り直す。",
+    "diagram": {
+      "caption": "サーバー側の検索ループが上限で止まると pause_turn が返る。応答を足して送り直せば続きから再開する。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='サーバー側の検索ループが上限で止まると pause_turn が返り応答を足して送り直すと再開する'><defs><marker id='m-ev020' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='frame' x='20' y='20' width='330' height='110' rx='8'/><text x='185' y='40' text-anchor='middle' class='s'>API のサーバー側ループ</text><rect class='box' x='40' y='52' width='120' height='40' rx='6'/><text x='100' y='77' text-anchor='middle'>web_search</text><line x1='160' y1='72' x2='208' y2='72' stroke='currentColor' marker-end='url(#m-ev020)'/><rect class='box' x='210' y='52' width='120' height='40' rx='6'/><text x='270' y='77' text-anchor='middle'>web_search</text><text x='185' y='118' text-anchor='middle' class='s'>反復の上限で一時停止</text><line x1='350' y1='75' x2='398' y2='75' stroke='currentColor' marker-end='url(#m-ev020)'/><rect class='hlb' x='400' y='53' width='220' height='44' rx='6'/><text x='510' y='80' text-anchor='middle' class='b'>stop_reason: pause_turn</text><line x1='510' y1='97' x2='510' y2='148' stroke='currentColor' marker-end='url(#m-ev020)'/><rect class='okb' x='380' y='150' width='240' height='44' rx='6'/><text x='500' y='177' text-anchor='middle'>assistant に足して再送</text><path d='M380,172 L185,172 L185,132' fill='none' stroke='currentColor' marker-end='url(#m-ev020)'/><text x='280' y='192' text-anchor='middle' class='s'>続きから再開</text></svg>"
+    },
+    "refs": [
+      { "t": "Handling stop reasons", "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons" }
+    ]
+  }
+]

@@ -1,1 +1,713 @@
-[]
+[
+{
+  "id": "ms001",
+  "domain": "D5",
+  "topic": "max_tokens と adaptive thinking",
+  "type": "single",
+  "scenario": "社内のチケット分類サービスを Claude Opus 4.8（`thinking` 指定なし）から `claude-opus-5-5` に切り替えた。リクエストの `max_tokens: 256` は変えていない。切り替え後、一部の応答が次のようになった。",
+  "code": "{\n  \"stop_reason\": \"max_tokens\",\n  \"content\": [\n    {\"type\": \"thinking\", \"thinking\": \"\", \"signature\": \"Eq0B...\"}\n  ],\n  \"usage\": {\"input_tokens\": 1840, \"output_tokens\": 256}\n}",
+  "question": "分類ラベルが返らない原因に最も直接的に対処する変更はどれか。",
+  "choices": [
+    "`thinking: {\"type\": \"disabled\"}` を送って思考を止め、256 トークンをすべて本文に回す",
+    "effort を `high` に上げ、短い枠の中でも先に結論を出せるよう推論の質を高める",
+    "`max_tokens` を思考と本文の両方が収まる値に広げ、思考を減らしたい分は effort を下げる",
+    "`thinking.display` を `\"summarized\"` にして、空の thinking 欄に分類結果を受け取る"
+  ],
+  "answer": [2],
+  "why": [
+    "Opus 5.5 は adaptive thinking が常に有効で、`\"disabled\"` を送ると 400 エラーになる。思考は止められない。",
+    "effort を上げると思考はむしろ増える。256 トークンの枠を思考がさらに早く使い切り、症状は悪化する。",
+    "正解。思考トークンも `max_tokens` に含まれるので、枠を広げれば本文まで届く。思考量そのものは effort で調整する。",
+    "display は思考の要約を返すかどうかの設定で、使うトークン量は変わらない。要約は分類結果の代わりにもならない。"
+  ],
+  "explanation": "Opus 4.8 以前は `thinking` を指定しなければ思考なしで動きましたが、Opus 5.5 では adaptive thinking が常に有効です。`max_tokens` は思考と本文を合わせた出力全体の厳格な上限なので、思考なし前提の小さな値のままだと、思考だけで枠を使い切って `stop_reason: \"max_tokens\"` で止まります。対処は `max_tokens` に思考ぶんの余裕を持たせることで、思考を減らしたいなら effort を下げます。Opus 5.5 では `thinking` を無効にする指定は 400 になるため、思考なしで動かす選択肢はありません。",
+  "takeaway": "現行モデルでは `max_tokens` は「思考＋本文」の上限。思考なし時代の小さな値は見直す。",
+  "diagram": {
+    "caption": "max_tokens が小さいと思考だけで枠が埋まり、本文が出ないまま止まる。",
+    "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='max_tokens の枠を思考が使い切ると本文が出ない'><text x='320' y='22' text-anchor='middle' class='b'>max_tokens は思考と本文の合計の上限</text><text x='50' y='63' text-anchor='middle' class='s'>256</text><rect x='90' y='40' width='460' height='36' class='ngb'/><text x='320' y='63' text-anchor='middle'>thinking が上限まで消費</text><text x='320' y='98' text-anchor='middle' class='ng-t'>text は 0 トークン → stop_reason: max_tokens</text><text x='50' y='139' text-anchor='middle' class='s'>拡大</text><rect x='90' y='116' width='280' height='36' class='box'/><text x='230' y='139' text-anchor='middle'>thinking</text><rect x='370' y='116' width='180' height='36' class='okb'/><text x='460' y='139' text-anchor='middle'>text（ラベル）</text><text x='320' y='180' text-anchor='middle' class='ok-t'>余裕があれば本文まで届き end_turn で終わる</text></svg>"
+  },
+  "refs": [
+    { "t": "Claude Opus 5.5 migration guide", "u": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide" },
+    { "t": "Thinking", "u": "https://platform.claude.com/docs/en/build-with-claude/thinking" }
+  ]
+},
+{
+  "id": "ms002",
+  "domain": "D5",
+  "topic": "サンプリングと非決定性",
+  "type": "single",
+  "scenario": "保険請求の審査補助で、監査のため「同じ入力には同じ判定文を返す」ことが求められた。開発者が `claude-opus-5-5` へのリクエストに `temperature: 0` を追加したところ、400 エラーになった。",
+  "question": "この要件に対して最も適切な対応はどれか。",
+  "choices": [
+    "`temperature` を外して `top_p: 0.01` を指定し、候補の幅を絞って毎回同じ出力に近づける",
+    "サンプリング指定を外し、形式を structured outputs で固定し、判定は入力と対で保存して返す",
+    "`temperature: 0` を受け付ける旧モデルに戻し、同じ入力に対して同一の出力を保証させる",
+    "effort を `max` に上げて推論を尽くさせ、毎回同じ結論と同じ文面に収束させる"
+  ],
+  "answer": [1],
+  "why": [
+    "Opus 5.5 では `temperature`・`top_p`・`top_k` のいずれも外すよう求められており、`top_p` に変えても受け付けられない。",
+    "正解。生成は本来ゆらぐので、形式を structured outputs で固定し、監査で同じ文面が要るなら保存した結果を返す。",
+    "旧モデルでも `temperature = 0` は同一出力を保証していなかった。モデルを戻しても要件は満たせない。",
+    "effort は使うトークン量の目安で、出力を決定的にする機能ではない。コストと時間が増えるだけである。"
+  ],
+  "explanation": "Opus 5.5 ではサンプリングパラメータ（`temperature`・`top_p`・`top_k`）を送らない前提で、挙動はプロンプトで導きます。移行ガイドは、決定性のために `temperature = 0` を使っていた場合でも、以前のモデルで同一出力が保証されていたわけではないと明記しています。そのため「同じ入力に同じ文面」を本当に保証したいなら、モデルの設定ではなくアプリ側で、判定結果を入力と対で保存して再利用する設計にします。出力の形のゆらぎは structured outputs で抑えられます。",
+  "takeaway": "`temperature = 0` でも出力は同一にならない。同じ文面が要るならアプリ側で結果を保存する。",
+  "refs": [
+    { "t": "Claude Opus 5.5 migration guide", "u": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide" }
+  ]
+},
+{
+  "id": "ms003",
+  "domain": "D5",
+  "topic": "トークナイザーの違いと見積もり",
+  "type": "multi",
+  "scenario": "Claude Sonnet 4.6 で動いていた要約バッチを `claude-sonnet-5-5` に移した。同じ文書セットなのに、請求上の入力トークンが約3割増え、文字数から見積もっていた月次予算を超えた。プロンプトもキャッシュ設定も変えていない。",
+  "question": "この状況で取るべき対応を2つ選べ。",
+  "choices": [
+    "`count_tokens` に移行先のモデル ID を渡して実際のプロンプトを数え直し、見積もりの基準を置き換える",
+    "`count_tokens` に `cache_control` を付けて数え、キャッシュ割引後の請求量を事前に把握する",
+    "増えた分は Anthropic がシステム最適化のために加えたトークンなので、請求からの除外を申請する",
+    "文字数とトークン数の固定比率に頼った `max_tokens` や予算の計算を見直し、新しい比率で設定し直す",
+    "キャッシュの読み込みが書き込みに変わったと判断し、ブレークポイントの位置を調べ直す"
+  ],
+  "answer": [0, 3],
+  "why": [
+    "正解。トークン数はモデルのトークナイザーで決まるので、移行先のモデル ID で数え直すのが確実である。",
+    "トークン数の計測はキャッシュの処理を行わない。`cache_control` を付けても割引後の量は分からない。",
+    "システムが加えるトークンはもともと請求されない。増加の原因は新しいトークナイザーで、除外の対象ではない。",
+    "正解。Claude 4.7 以降のトークナイザーは同じ文章で約3割多く数えるため、固定比率の計算はずれる。",
+    "設定を変えていない以上、キャッシュの挙動は原因ではない。同じ文章のトークン数そのものが増えている。"
+  ],
+  "explanation": "Claude 4.7 以降のモデルは新しいトークナイザーを使い、同じ文章でもおよそ30%多くのトークンになります（内容によって幅があります）。Sonnet 4.6 までは以前のトークナイザーなので、移行すると請求・`max_tokens`・コンテキストの見積もりがすべて変わります。対処は、移行先のモデル ID で `count_tokens` を使って数え直し、文字数からの固定比率に頼っていた計算を新しい値に合わせることです。トークン計測はキャッシュを処理せず、システムが加えるトークンは請求されない点も押さえておきましょう。",
+  "takeaway": "モデルを替えたらトークン数は移行先のモデル ID で数え直す。旧モデルの数値を流用しない。",
+  "refs": [
+    { "t": "Token counting", "u": "https://platform.claude.com/docs/en/build-with-claude/token-counting" },
+    { "t": "Pricing", "u": "https://platform.claude.com/docs/en/about-claude/pricing" }
+  ]
+},
+{
+  "id": "ms004",
+  "domain": "D5",
+  "topic": "コンテキストウィンドウの上限を超えたとき",
+  "type": "single",
+  "scenario": "法務文書の比較ツールで、`claude-opus-5-5` に約 900,000 トークンの入力を送り、`max_tokens: 128000` を指定した。入力と `max_tokens` の合計は、コンテキストウィンドウの 1M トークンを超えている。",
+  "question": "このリクエストの挙動として正しいものはどれか。",
+  "choices": [
+    "受け付けられ、生成が上限に達した時点で `model_context_window_exceeded` で止まる",
+    "合計が上限を超えるので送信時に検証エラーになり、`max_tokens` を減らすまで何も生成されない",
+    "API が古いメッセージから自動で切り捨てて入力を縮め、指定どおり 128,000 トークンまで生成する",
+    "API が `max_tokens` を残りの容量まで黙って下げ、そこに達すると `max_tokens` の理由で止まる"
+  ],
+  "answer": [0],
+  "why": [
+    "正解。Claude 4.5 以降は合計が上限を超えても受け付け、生成が上限に届いた時点でこの停止理由になる。",
+    "検証エラーになるのは Claude 4.5 より前のモデルの挙動である。入力だけで上限を超えた場合は別の 400 になる。",
+    "API は会話を自動で切り捨てない。先頭から捨てるような管理は claude.ai などのチャット画面の挙動である。",
+    "`max_tokens` が書き換えられることはない。上限に達したときの停止理由は `max_tokens` とは別のものになる。"
+  ],
+  "explanation": "入力だけでウィンドウを超えるとどのモデルでも 400（prompt is too long）になりますが、入力＋`max_tokens` が超えるだけなら、Claude 4.5 以降のモデルはリクエストを受け付けます。生成が実際にウィンドウの上限に達したら、`stop_reason: \"model_context_window_exceeded\"` で止まります。それより前のモデルでは同じリクエストが検証エラーになっていました。事前に収まるか確かめたいときは、トークン計測 API で入力の大きさを見積もります。",
+  "takeaway": "入力＋max_tokens の超過は受け付けられ、上限で `model_context_window_exceeded` として止まる。",
+  "diagram": {
+    "caption": "max_tokens の枠がウィンドウからはみ出してもリクエストは通り、生成は上限で止まる。",
+    "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='入力と max_tokens の合計がウィンドウを超えても受け付けられ上限で止まる'><text x='320' y='22' text-anchor='middle' class='b'>コンテキストウィンドウ 1M トークン</text><rect x='40' y='40' width='500' height='40' class='frame'/><rect x='40' y='40' width='450' height='40' class='box'/><text x='265' y='65' text-anchor='middle'>入力 約 900k</text><rect x='490' y='40' width='50' height='40' class='hlb'/><text x='515' y='65' text-anchor='middle'>出力</text><rect x='490' y='90' width='64' height='30' class='ghost'/><text x='522' y='110' text-anchor='middle' class='s'>128k</text><line x1='540' y1='32' x2='540' y2='128' stroke='currentColor' class='hl'/><text x='320' y='150' text-anchor='middle' class='s'>max_tokens の枠は上限を越えるが、リクエストは受け付けられる</text><text x='320' y='176' text-anchor='middle' class='hl-t'>上限に達したら stop_reason: model_context_window_exceeded</text></svg>"
+  },
+  "refs": [
+    { "t": "Context windows", "u": "https://platform.claude.com/docs/en/build-with-claude/context-windows" }
+  ]
+},
+{
+  "id": "ms005",
+  "domain": "D5",
+  "topic": "既定の effort の違い",
+  "type": "single",
+  "scenario": "契約レビューのエージェントを Claude Opus 5 から `claude-opus-5-5` に移行した。変更はモデル ID だけで、`effort` は指定していない。移行後、応答は速くなったが、複雑な条項の矛盾を見落とすケースが回帰評価で増えた。`max_tokens` で止まった応答はない。",
+  "question": "原因に最も直接的に対処する変更はどれか。",
+  "choices": [
+    "`thinking` に `budget_tokens` を指定し、Opus 5 のときと同じ量の思考を明示的に確保する",
+    "`max_tokens` を大きくし、複雑な条項でも思考が途中で打ち切られないよう余裕を持たせる",
+    "`temperature` を下げて出力のばらつきを抑え、見落としが起きる確率そのものを小さくする",
+    "`output_config.effort` を明示し、`high` などの水準を回帰評価で比べてから設定を決め直す"
+  ],
+  "answer": [3],
+  "why": [
+    "Opus 5.5 は手動の思考予算（`type: \"enabled\"` と `budget_tokens`）を 400 で拒否する。思考の深さは effort で制御する。",
+    "`max_tokens` で止まった応答はないので、枠の不足は原因ではない。広げても思考の深さは変わらない。",
+    "Opus 5.5 はサンプリングパラメータを受け付けない。仮に送れても、思考の深さが下がった問題は直らない。",
+    "正解。Opus 5 の既定は `high`、Opus 5.5 の既定は `medium` で、省略すると一段低い水準で動いている。"
+  ],
+  "explanation": "effort を省略すると、そのモデルの既定値が使われます。Opus 5 までの Opus は `high` が既定でしたが、Opus 5.5 は `medium` が既定なので、モデル ID だけを替えると思考が浅くなり、速くなる代わりに難しい問題で精度が落ちることがあります。移行ガイドは effort を明示し、以前の設定を持ち込まずに自分の評価で effort を振って比べることを勧めています。Opus 5.5 では思考の深さを決めるリクエストパラメータは effort だけです。",
+  "takeaway": "モデルを替えると既定の effort も変わりうる。effort は明示し、評価で決め直す。",
+  "refs": [
+    { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" },
+    { "t": "Claude Opus 5.5 migration guide", "u": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide" }
+  ]
+},
+{
+  "id": "ms006",
+  "domain": "D5",
+  "topic": "Haiku 5.5 の思考とコスト",
+  "type": "multi",
+  "scenario": "問い合わせの意図分類を `claude-haiku-5-5` で1日数百万件処理している。`effort` も `thinking` も送っていない。評価では、思考を減らしても精度が要件を満たすことが分かっている。",
+  "question": "コストとレイテンシの両方を下げる変更を2つ選べ。",
+  "choices": [
+    "`thinking` に `budget_tokens: 128` を指定し、思考量を小さな予算で固定して抑える",
+    "`output_config.effort` を `low` にし、思考を含む出力全体のトークン量を抑える",
+    "`thinking.display` を `\"omitted\"` にして、思考トークンの課金と生成時間をまとめて省く",
+    "`temperature: 0` を指定し、迷いのない短い分類ラベルだけを毎回そろえて出力させる",
+    "effort を `high` 以下に保ったまま `thinking: {\"type\": \"disabled\"}` を送り、思考を止める"
+  ],
+  "answer": [1, 4],
+  "why": [
+    "Haiku 5.5 は手動の思考予算を受け付けず、エラーになる。思考量は effort で調整する。",
+    "正解。effort は思考・本文・ツール呼び出しを含む全出力のトークン量に効き、`low` が最も速く安い。",
+    "display は思考を返すかどうかの設定で、課金は全量のまま変わらない。Haiku 5.5 では既定がすでに `\"omitted\"` でもある。",
+    "Haiku 5.5 ではサンプリングパラメータがエラーになりうる。省くよう求められており、短くする手段でもない。",
+    "正解。Haiku 5.5 は `high` 以下の effort なら思考を無効にでき、思考トークンの分だけコストと時間が減る。"
+  ],
+  "explanation": "Haiku 5.5 は adaptive thinking が既定で有効で、既定の effort は `medium` です。コストと時間を減らす主な手段は effort を下げることで、`low` は単純で大量のリクエストに向いた最も速く安い水準です。Haiku 5.5 では `high` 以下の effort で `thinking: {\"type\": \"disabled\"}` も使えます（`xhigh` と `max` では 400）。display を `\"omitted\"` にしても課金される思考トークンは変わらず、手動の `budget_tokens` やサンプリングパラメータはこのモデルでは使えません。",
+  "takeaway": "Haiku 5.5 で安く速くするなら effort を下げる。`high` 以下なら思考を止める指定も使える。",
+  "refs": [
+    { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" },
+    { "t": "What's new in Claude Haiku 5.5", "u": "https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5" },
+    { "t": "Thinking", "u": "https://platform.claude.com/docs/en/build-with-claude/thinking" }
+  ]
+},
+{
+  "id": "ms007",
+  "domain": "D5",
+  "topic": "thinking.display とコスト",
+  "type": "single",
+  "scenario": "社内チャットボット（`claude-opus-5-5`）で、思考の要約をユーザーに見せる必要がなくなったため、`thinking.display` を `\"summarized\"` から既定の `\"omitted\"` に戻した。コスト削減を期待していたが、集計は次のとおりだった。",
+  "code": "display      平均 output_tokens   最初の本文までの p50\nsummarized   1,920                4.8 秒\nomitted      1,910                2.1 秒",
+  "question": "この結果の説明として正しいものはどれか。",
+  "choices": [
+    "omitted でも要約の生成は裏で続くため、要約の分のトークンが出力として課金され続けている",
+    "思考は表示方法に関係なく全量が出力として課金され、omitted は本文が届くまでの時間だけを縮める",
+    "omitted にすると思考が入力側に回されるため、出力は減らず入力の課金が代わりに増えている",
+    "集計は1日遅れで反映されるため、omitted の効果は翌日以降の output_tokens に現れてくる"
+  ],
+  "answer": [1],
+  "why": [
+    "課金されるのは要約ではなく元の思考の全量である。要約の有無は課金されるトークン数を左右しない。",
+    "正解。omitted は思考テキストの送信を省いて最初の本文を早く届けるが、課金される思考トークンは同じである。",
+    "思考は生成されたときに出力トークンとして課金される。omitted で入力に回るといった仕組みはない。",
+    "集計の遅れではない。表示方法を変えても課金される思考の量は変わらないので、翌日以降も減らない。"
+  ],
+  "explanation": "`thinking.display` は思考の要約を応答に含めるかどうかの設定です。`\"summarized\"` でも `\"omitted\"` でも、課金されるのは元の思考の全量で、要約のトークン数ではありません。`\"omitted\"` の利点は、ストリーミングで思考テキストを送らないぶん本文の最初のトークンが早く届くことで、表の p50 の短縮がそれに当たります。コストを下げたいなら、effort を下げて思考の量そのものを減らします。",
+  "takeaway": "display を変えても思考の課金は同じ。omitted で縮むのは待ち時間で、コストは effort で下げる。",
+  "diagram": {
+    "caption": "どちらの表示でも課金される思考は同じで、omitted は本文が届くまでの時間だけを短くする。",
+    "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='display は思考の課金量を変えず本文が届くまでの時間だけを変える'><text x='70' y='55' text-anchor='middle' class='b'>summarized</text><rect x='130' y='34' width='220' height='32' class='hlb'/><text x='240' y='55' text-anchor='middle'>思考（全量を課金）</text><rect x='350' y='34' width='140' height='32' class='box'/><text x='420' y='55' text-anchor='middle'>要約を送信</text><rect x='490' y='34' width='110' height='32' class='okb'/><text x='545' y='55' text-anchor='middle'>本文</text><text x='70' y='111' text-anchor='middle' class='b'>omitted</text><rect x='130' y='90' width='220' height='32' class='hlb'/><text x='240' y='111' text-anchor='middle'>思考（全量を課金）</text><rect x='350' y='90' width='60' height='32' class='ghost'/><text x='380' y='111' text-anchor='middle' class='s'>署名</text><rect x='410' y='90' width='110' height='32' class='okb'/><text x='465' y='111' text-anchor='middle'>本文</text><text x='320' y='154' text-anchor='middle' class='s'>課金される思考は同じ。違うのは本文が届くまでの待ち時間</text></svg>"
+  },
+  "refs": [
+    { "t": "Thinking", "u": "https://platform.claude.com/docs/en/build-with-claude/thinking" }
+  ]
+},
+{
+  "id": "ms008",
+  "domain": "D5",
+  "topic": "effort の切り替えとキャッシュ",
+  "type": "single",
+  "scenario": "`claude-opus-5-5` を使う長い調査チャットで、短い質問のターンだけトップレベルの `output_config.effort` を `low` に、それ以外は `high` にして送っている。effort を切り替えた直後のリクエストで、次の usage が繰り返し見られる。",
+  "code": "// effort: high → low に切り替えた直後\n\"usage\": {\n  \"input_tokens\": 35,\n  \"cache_creation_input_tokens\": 84210,\n  \"cache_read_input_tokens\": 0,\n  \"output_tokens\": 412\n}",
+  "question": "キャッシュを保ったまま effort を変えるための最も適切な修正はどれか。",
+  "choices": [
+    "キャッシュの TTL を 1 時間に延ばし、effort を切り替えても以前の書き込みが消えずに残るようにする",
+    "ブレークポイントを system プロンプトの末尾へ移し、effort の変更が届かない位置で読ませる",
+    "トップレベルの effort は会話中は固定し、途中の切り替えは per-message の effort で行う",
+    "`low` のターンだけ別のワークスペースのキーで送り、キャッシュを水準ごとに分けて保持させる"
+  ],
+  "answer": [2],
+  "why": [
+    "原因は時間切れではなく、effort の変更で接頭辞が変わったことである。TTL を延ばしても読み込みは起きない。",
+    "effort の変更は messages のキャッシュを必ず無効にし、モデルによっては system も無効にする。会話の履歴は守れない。",
+    "正解。トップレベルの effort はプロンプトの描画に影響するが、per-message の変更はキャッシュを保てる。",
+    "ワークスペースでキャッシュが分かれるだけで、切り替えのたびに書き直す状態は同じ。会話の文脈も分断される。"
+  ],
+  "explanation": "トップレベルの `output_config.effort` はプロンプトの描画に反映されるため、リクエスト間で変えると以前のターンのキャッシュ済み接頭辞の全部または一部が無効になります。usage で `cache_read_input_tokens` が 0 になり、履歴全体が書き込みに回っているのはその症状です。Opus 5.5 は per-message の effort 変更に対応しており、これならキャッシュを保ったまま途中の水準を変えられます。per-message に対応していないモデルでは、会話の最初に effort を決めて固定するのが推奨です。",
+  "takeaway": "キャッシュに頼る会話ではトップレベルの effort を変えない。途中で変えるなら per-message で。",
+  "diagram": {
+    "caption": "トップレベルの effort を変えると履歴が書き直しになり、per-message の変更なら読み込みが続く。",
+    "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='トップレベルの effort を変えるとキャッシュが読めず per-message の変更なら読める'><defs><marker id='m-ms008' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='20' y='28' class='b'>トップレベルの effort を切り替え</text><rect x='20' y='40' width='180' height='40' class='box'/><text x='110' y='65' text-anchor='middle'>high：書き込み</text><line x1='200' y1='60' x2='228' y2='60' stroke='currentColor' marker-end='url(#m-ms008)'/><rect x='230' y='40' width='180' height='40' class='okb'/><text x='320' y='65' text-anchor='middle'>high：読み込み</text><line x1='410' y1='60' x2='438' y2='60' stroke='currentColor' marker-end='url(#m-ms008)'/><rect x='440' y='40' width='180' height='40' class='ngb'/><text x='530' y='65' text-anchor='middle'>low：全体を書き直し</text><text x='20' y='122' class='b'>per-message の effort で切り替え</text><rect x='20' y='134' width='180' height='40' class='box'/><text x='110' y='159' text-anchor='middle'>high：書き込み</text><line x1='200' y1='154' x2='228' y2='154' stroke='currentColor' marker-end='url(#m-ms008)'/><rect x='230' y='134' width='180' height='40' class='okb'/><text x='320' y='159' text-anchor='middle'>high：読み込み</text><line x1='410' y1='154' x2='438' y2='154' stroke='currentColor' marker-end='url(#m-ms008)'/><rect x='440' y='134' width='180' height='40' class='okb'/><text x='530' y='159' text-anchor='middle'>low：読み込み</text></svg>"
+  },
+  "refs": [
+    { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" },
+    { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+  ]
+},
+{
+  "id": "ms009",
+  "domain": "D5",
+  "topic": "大量・低遅延タスクのモデル選択",
+  "type": "single",
+  "scenario": "EC サイトの問い合わせを5つの窓口へ振り分ける分類器を作る。件数は1日約200万件で、利用者を待たせないため応答は p95 で1秒以内が必須。出力はラベル1つだけで、判断に深い推論は要らない。",
+  "question": "モデルの選び方として最も適切なものはどれか。",
+  "choices": [
+    "Haiku 5.5 を低い effort で使い、評価セットで精度の要件を満たすことを確かめてから本番に出す",
+    "迷ったときの推奨である Opus 5.5 を既定の effort で使い、分類の取りこぼしを最小限に抑える",
+    "Sonnet 5.5 を Message Batches で動かし、50% の割引で大量のリクエストを安く処理する",
+    "Fable 5.2 を fast mode で使い、最も高性能なモデルの出力速度を上げて1秒以内に収める"
+  ],
+  "answer": [0],
+  "why": [
+    "正解。Haiku 5.5 は分類や振り分けなど大量で遅延に厳しい用途向けで、最も速く安い。評価で精度を確かめて採用する。",
+    "Opus 5.5 は単価が Haiku 5.5 の数十倍で、遅延も「中程度」とされる。単純なラベル付けに対して過剰である。",
+    "Batches は非同期処理で、多くは1時間以内に終わる程度の速さである。1秒以内に返す要件を満たせない。",
+    "fast mode は割増料金で、最上位モデルの単価はさらに高い。単純な分類に最高性能を使う理由がない。"
+  ],
+  "explanation": "モデル選択では、能力・速度・コストを要件と照らし合わせます。公式のモデル一覧で Haiku 5.5 は「分類・抽出・振り分けなど大量で遅延に厳しい処理向け」とされ、遅延は最も速く、価格も最も低い位置づけです。こうした用途では効率優先で小さなモデルから始め、評価で要件を満たすか確かめ、足りない能力があるときだけ上位に替えるのが推奨の進め方です。Batches の割引はリアルタイムの応答が要らない処理にだけ使えます。",
+  "takeaway": "大量・低遅延・単純な判断は Haiku から始め、評価で足りないときだけ上位へ替える。",
+  "refs": [
+    { "t": "Choosing the right model", "u": "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model" },
+    { "t": "Models overview", "u": "https://platform.claude.com/docs/en/models/overview" },
+    { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" }
+  ]
+},
+{
+  "id": "ms010",
+  "domain": "D5",
+  "topic": "上位モデルへの切り替えの判断",
+  "type": "single",
+  "scenario": "数時間かけて大規模なリファクタリングを自律的に進めるコーディングエージェントを `claude-opus-5-5` で運用している。effort を `xhigh`、`max` と上げて評価したが、長い作業の後半で方針が崩れ、成功率が基準に届かない。`max_tokens` で止まった実行はなく、コストより成功率が優先される。",
+  "question": "次に取るべき選択として最も適切なものはどれか。",
+  "choices": [
+    "Opus 5.5 で fast mode を有効にし、出力速度を上げて長い作業を時間内に終えられるようにする",
+    "Sonnet 5.5 に切り替えて `max` で動かし、速いモデルで試行回数を増やして成功率を補う",
+    "`max_tokens` を上限まで広げ、Opus 5.5 の `max` でも足りなかった思考の量をさらに確保する",
+    "Claude Fable 5.2 に切り替え、同じ評価セットで成功率とコストを比べてから移行を判断する"
+  ],
+  "answer": [3],
+  "why": [
+    "fast mode は出力の速さを上げる機能で、能力は変わらない。後半で方針が崩れる問題は直らない。",
+    "下位のモデルに替えても長時間の作業の質は上がらない。試行回数で補う前提も評価で裏付けられていない。",
+    "`max_tokens` で止まった実行はないので、枠の不足は原因ではない。広げても能力の上限は変わらない。",
+    "正解。Opus 5.5 を高い effort で評価しても足りない、難しい推論や長時間のエージェント作業は Fable 5.2 が推奨先である。"
+  ],
+  "explanation": "公式の選び方では、多くの用途は Opus 5.5 から始め、`xhigh` や `max` の effort で評価してもなお難しい推論や長時間のエージェント作業で足りないときに Fable 5.2 へ移る、という順序が示されています。Fable 5.2 は一般に提供されているうちで最も能力が高いモデルで、単価は Opus 5.5 の2倍です。そのため切り替えは、同じ評価セットで成功率とコストを比べてから決めます。fast mode は速さ、`max_tokens` は出力の上限の設定で、能力の不足は補えません。",
+  "takeaway": "effort を上げ切っても届かない難しい長時間の作業で、初めて Fable 5.2 へ上げる。",
+  "refs": [
+    { "t": "Choosing the right model", "u": "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model" },
+    { "t": "Models overview", "u": "https://platform.claude.com/docs/en/models/overview" }
+  ]
+},
+{
+  "id": "ms011",
+  "domain": "D5",
+  "topic": "日付のないモデル ID の意味",
+  "type": "single",
+  "scenario": "設計レビューで「`claude-sonnet-5-5` のような日付のない ID は最新版を指す別名なので、ある日突然挙動が変わるおそれがある。本番では日付付きの ID を探して固定すべきだ」という意見が出た。",
+  "question": "この意見に対する説明として正しいものはどれか。",
+  "choices": [
+    "指摘は正しく、日付のない ID は最新の日付付き版を指すので、日付付きの ID に置き換えるべきである",
+    "4.6 世代以降の日付のない ID はそれ自体が固定のスナップショットで、更新版は新しい別の ID で出る",
+    "日付のない ID は重みが定期的に更新されるので、回帰評価を毎週走らせて変化を追う必要がある",
+    "日付のない ID は品質の高い版へ自動で振り分けられるので、固定したい場合はクラウド側の ID を使う"
+  ],
+  "answer": [1],
+  "why": [
+    "最新の日付付き版を指す別名は 4.6 世代より前のモデルの仕組みである。現行の ID には日付付きの版がない。",
+    "正解。4.6 世代以降は日付のない ID が正式な ID で、1つの固定スナップショットに対応する。",
+    "既存の ID の重みや設定は更新されない。更新版は新しい ID で出るので、移行は ID を替えたときに評価する。",
+    "日付のない ID が別の版へ振り分けられることはない。クラウドの ID に替えても固定の度合いは変わらない。"
+  ],
+  "explanation": "4.6 世代以降のモデル ID は `claude-sonnet-5-5` のように日付を含みませんが、これは別名ではなく、1つの固定スナップショットそのものです。Anthropic は既存の ID の重みや設定を更新せず、更新版は新しい ID で出します。日付付きの ID と最新版を指す別名が並んでいたのは 4.6 世代より前のモデルです。したがって新しい版への移行は、ID を書き換えるときに回帰評価で挙動の変化を確かめて計画します。",
+  "takeaway": "現行の日付なし ID は固定スナップショット。新しい版は新しい ID で来るので、移行時に評価する。",
+  "diagram": {
+    "caption": "日付のない ID はそれぞれ1つの固定スナップショットを指し、更新版は別の ID として出る。",
+    "svg": "<svg viewBox='0 0 640 205' role='img' aria-label='日付のない ID はそれぞれ固定のスナップショットで新しい版は別の ID で出る'><defs><marker id='m-ms011' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='320' y='24' text-anchor='middle' class='s'>ID は版ごとに1つ。中身は差し替わらない</text><rect x='30' y='40' width='220' height='44' class='box'/><text x='140' y='67' text-anchor='middle'>claude-sonnet-5</text><line x1='250' y1='62' x2='388' y2='62' stroke='currentColor' marker-end='url(#m-ms011)'/><rect x='390' y='40' width='220' height='44' class='okb'/><text x='500' y='67' text-anchor='middle'>固定のスナップショット A</text><rect x='30' y='120' width='220' height='44' class='box'/><text x='140' y='147' text-anchor='middle'>claude-sonnet-5-5</text><line x1='250' y1='142' x2='388' y2='142' stroke='currentColor' marker-end='url(#m-ms011)'/><rect x='390' y='120' width='220' height='44' class='okb'/><text x='500' y='147' text-anchor='middle'>固定のスナップショット B</text><text x='320' y='192' text-anchor='middle' class='hl-t'>新しい版へは ID を書き換えて移り、回帰評価で確かめる</text></svg>"
+  },
+  "refs": [
+    { "t": "Model IDs and versioning", "u": "https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions" }
+  ]
+},
+{
+  "id": "ms012",
+  "domain": "D5",
+  "topic": "同じモデル ID での挙動の差",
+  "type": "single",
+  "scenario": "`claude-opus-5-5` を指定して半年運用している要約機能で、プロンプトもパラメータも変えていないのに、出力の言い回しがわずかに変わったという報告が入った。回帰評価のスコアの低下はごく小さい。",
+  "question": "公式の説明に照らして、最も可能性の高い原因はどれか。",
+  "choices": [
+    "Anthropic が同じモデル ID の重みを改良版に差し替えたため、出力の傾向が少し変わった",
+    "プロンプトキャッシュが以前の応答を返すことがあり、新旧の出力が混ざって違って見えている",
+    "ルーターやサンプリング処理などの提供基盤が更新され、観察できる差がわずかに生じた",
+    "トークナイザーが更新されて同じ文章の分け方が変わったため、生成される文面がずれた"
+  ],
+  "answer": [2],
+  "why": [
+    "モデル ID ごとに重みは固定で、差し替えは行われない。更新版は新しい ID で提供される。",
+    "キャッシュは入力の接頭辞の処理を再利用するだけで、応答はキャッシュなしの場合と同じになる。",
+    "正解。重みは固定でも、ルーター・安全分類器・サンプリング処理などの基盤は更新されることがある。",
+    "トークナイザーはモデルの一部で、同じ ID のまま変わることはない。変わるのはモデルを替えたときである。"
+  ],
+  "explanation": "モデル ID に対応する重みは固定されていますが、その周りの提供基盤（リクエストのルーター、安全分類器、サンプリング処理など）は時間とともに変わることがあります。公式ドキュメントは、安定していた ID で予期しない挙動の差が見えた場合、最も可能性が高い原因は基盤の更新だと説明しています。プロンプトキャッシュは出力を変えません。こうした小さな変化に気づけるよう、固定の評価セットによる回帰評価を定期的に回しておくのが実務上の備えです。",
+  "takeaway": "ID の重みは固定でも提供基盤は変わりうる。小さな差は回帰評価で継続的に見張る。",
+  "refs": [
+    { "t": "Model IDs and versioning", "u": "https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions" },
+    { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+  ]
+},
+{
+  "id": "ms013",
+  "domain": "D5",
+  "topic": "新モデルへの移行計画",
+  "type": "multi",
+  "scenario": "Claude Opus 5 で動く文書作成エージェントを `claude-opus-5-5` に移す計画を立てている。現在のリクエストは `effort` を省略しており、一部の処理で `tool_choice: {\"type\": \"any\"}` を使っている。",
+  "question": "移行計画に含めるべき手順を2つ選べ。",
+  "choices": [
+    "本番に近い評価セットで新旧モデルを比べ、effort を何段階か振って品質・コスト・遅延を測り直す",
+    "Opus 5 で効いていた思考量を `budget_tokens` に換算して指定し、移行前後の挙動をそろえる",
+    "`effort` を明示して指定し、既定値が `high` から `medium` に変わることの影響を受けないようにする",
+    "`tool_choice` の `any` はそのまま残し、ツールを確実に呼ばせる挙動を移行後も維持する",
+    "モデル ID は固定スナップショットなので、回帰評価は省いて初日から全トラフィックを移す"
+  ],
+  "answer": [0, 2],
+  "why": [
+    "正解。移行ガイドは以前の設定を持ち込まず、自分の評価で effort を振り、コストと遅延を測り直すよう求めている。",
+    "Opus 5.5 は `budget_tokens` による手動の思考予算を 400 で拒否する。思考の深さは effort で制御する。",
+    "正解。Opus 5 の既定は `high`、Opus 5.5 は `medium` なので、省略したままだと一段低い水準で動く。",
+    "Opus 5.5 は `any` と `tool` による強制を 400 で拒否する。`auto` と strict tool use などに置き換える。",
+    "ID が固定なのは各版の中身であり、版が替われば挙動は変わる。移行時こそ回帰評価が要る。"
+  ],
+  "explanation": "モデルの版をまたぐと、既定値・受け付けるパラメータ・挙動が変わります。Opus 5 から Opus 5.5 への移行では、既定の effort が `high` から `medium` に下がるため effort を明示し、評価セットで effort を何段階か振ってコストと遅延を測り直すことが移行ガイドのチェックリストに含まれています。一方、`budget_tokens` による思考予算や `tool_choice` の `any`・`tool` は Opus 5.5 で 400 になるため、そのまま持ち込めません。固定スナップショットであることは、移行時の評価を省く理由になりません。",
+  "takeaway": "移行は「既定値の変化を明示で打ち消す」「評価で effort を振り直す」「拒否される設定を外す」。",
+  "refs": [
+    { "t": "Claude Opus 5.5 migration guide", "u": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide" },
+    { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" }
+  ]
+},
+{
+  "id": "ms014",
+  "domain": "D5",
+  "topic": "評価結果からの構成の選択",
+  "type": "single",
+  "scenario": "請求書から項目を抜き出す API の構成を選ぶ。要件は「抽出の正答率 95% 以上」「p95 レイテンシ 2.0 秒以内」で、両方を満たすものの中でコストを最小にしたい。社内の評価セットでの結果は次のとおり。",
+  "code": "構成                          正答率   p95      1,000件あたり\nA: claude-sonnet-5-5 / low    96.2%   1.6 秒   $4.10\nB: claude-opus-5-5 / medium   98.1%   3.4 秒   $9.80\nC: claude-sonnet-5-5 / high   97.4%   2.6 秒   $6.90\nD: claude-haiku-5-5 / medium  93.0%   0.8 秒   $0.60",
+  "question": "採用すべき構成とその根拠として最も適切なものはどれか。",
+  "choices": [
+    "A を採用する。2つの要件を両方満たす構成の中で、1,000件あたりのコストが最も低いため",
+    "D を採用する。最も安く速いので、正答率の不足はプロンプトの調整で後から補えばよいため",
+    "B を採用する。正答率が最も高く、抽出の誤りによる後工程の手戻りを最小にできるため",
+    "C を採用する。正答率と遅延の釣り合いが最もよく、Sonnet 5.5 の既定の effort でもあるため"
+  ],
+  "answer": [0],
+  "why": [
+    "正解。A は正答率 96.2%・p95 1.6 秒で両方の要件を満たし、満たす構成の中で最も安い。",
+    "D は正答率が 93.0% で要件を満たさない。改善の見込みだけで採用すると、要件を破った状態で本番に出ることになる。",
+    "B は p95 が 3.4 秒で遅延の要件を満たさない。要件を満たさない構成は、精度が高くても候補から外れる。",
+    "C は p95 が 2.6 秒で遅延の要件を満たさない。既定の effort かどうかは選定の根拠にならない。"
+  ],
+  "explanation": "モデルの階層選びは、まず満たさなければならない制約（ここでは正答率と p95 レイテンシ）で候補を絞り、残った中で最適化する目標（ここではコスト）を比べる、という順序で行います。この表では A だけが両方の制約を満たすので、コストを比べるまでもなく A になります。精度が最も高い B や最も安い D は、どちらかの制約を破っているため候補に残りません。同じモデルでも effort によって正答率・遅延・コストが変わるので、モデルと effort の組で評価するのが実務的です。",
+  "takeaway": "まず必須の制約で候補を絞り、残りの中で目標（コストなど）を最適化する。",
+  "refs": [
+    { "t": "Choosing the right model", "u": "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model" },
+    { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" }
+  ]
+},
+{
+  "id": "ms015",
+  "domain": "D5",
+  "topic": "複数モデルの組み合わせ",
+  "type": "single",
+  "scenario": "市場調査レポートの生成パイプラインを `claude-opus-5-5` だけで動かしている。工程別に集計すると、取得した数百件の記事を1件ずつ要約する工程がトークンの約9割を占め、最後の統合と考察の工程は約1割だった。評価では、要約工程は小さいモデルでも品質を保てる見込みが高い。",
+  "question": "品質を保ちながらコストを最も大きく下げる構成はどれか。",
+  "choices": [
+    "全工程を Haiku 5.5 に替え、考察の質が落ちる分は統合の工程のプロンプトの工夫で補う",
+    "全工程を Opus 5.5 のまま effort を `low` にし、要約と考察の両方でトークン量を減らす",
+    "考察の工程を Fable 5.2 に替えて品質を上げ、増えたコストは要約の件数を減らして相殺する",
+    "要約は Haiku 5.5 などの安いモデルに任せ、統合と考察だけを Opus 5.5 に残して評価で確かめる"
+  ],
+  "answer": [3],
+  "why": [
+    "品質が求められる考察まで下位のモデルに替えると、レポートの価値そのものが下がるおそれがある。",
+    "考察の工程まで `low` にすると、最も品質が要る部分の推論が浅くなる。工程ごとの差を生かせていない。",
+    "コストの9割を占める要約の単価は変わらない。件数を減らすとレポートの網羅性も落ちる。",
+    "正解。コストの大半を占める工程を安い単価に移し、高い能力が要る1割だけを上位モデルに残せる。"
+  ],
+  "explanation": "コストを下げるには、まず支配的な要因を特定します。この例ではトークンの約9割が記事の要約で、そこに Opus 5.5 の単価がかかっていることが要因です。公式の選び方のページは、安いモデルと上位モデルを組み合わせてトークンの大半を安い単価で処理する構成（上位モデルが全体をまとめ、大量の作業を安いワーカーに任せる形など）を紹介しています。要約を Haiku 5.5 に移せば支配的なコストが大きく下がり、考察の品質は Opus 5.5 で保てます。切り替え後は工程ごとの評価で要約の品質を確かめます。",
+  "takeaway": "コストの大半を占める単純な工程を安いモデルへ。難しい工程だけ上位モデルに残す。",
+  "diagram": {
+    "caption": "大量の要約は安いモデルのワーカーに任せ、統合と考察だけを上位モデルが担う。",
+    "svg": "<svg viewBox='0 0 640 230' role='img' aria-label='要約は安いモデルに任せ統合と考察だけを上位モデルに残す'><defs><marker id='m-ms015' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='140' y='26' text-anchor='middle' class='s'>トークンの約9割（安い単価）</text><rect x='30' y='40' width='220' height='40' class='box'/><text x='140' y='65' text-anchor='middle'>Haiku 5.5：記事の要約</text><rect x='30' y='95' width='220' height='40' class='box'/><text x='140' y='120' text-anchor='middle'>Haiku 5.5：記事の要約</text><rect x='30' y='150' width='220' height='40' class='box'/><text x='140' y='175' text-anchor='middle'>Haiku 5.5：記事の要約</text><line x1='250' y1='60' x2='388' y2='106' stroke='currentColor' marker-end='url(#m-ms015)'/><line x1='250' y1='115' x2='388' y2='115' stroke='currentColor' marker-end='url(#m-ms015)'/><line x1='250' y1='170' x2='388' y2='124' stroke='currentColor' marker-end='url(#m-ms015)'/><text x='500' y='83' text-anchor='middle' class='s'>約1割（高い品質が必要）</text><rect x='390' y='95' width='220' height='40' class='hlb'/><text x='500' y='120' text-anchor='middle'>Opus 5.5：統合と考察</text><text x='320' y='216' text-anchor='middle' class='s'>品質が保てるかは工程ごとの評価で確かめる</text></svg>"
+  },
+  "refs": [
+    { "t": "Choosing the right model", "u": "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model" },
+    { "t": "Pricing", "u": "https://platform.claude.com/docs/en/about-claude/pricing" }
+  ]
+},
+{
+  "id": "ms016",
+  "domain": "D5",
+  "topic": "版をまたぐ応答の形の変化",
+  "type": "single",
+  "scenario": "Claude Haiku 4.5 で動いていた抽出処理のモデルを `claude-haiku-5-5` に替えた。応答を処理するコードは次のとおり。切り替え後、エラーは出ないが、空文字の抽出結果がログに多数記録されるようになった。",
+  "code": "resp = client.messages.create(\n    model=\"claude-haiku-5-5\", max_tokens=4096, messages=msgs)\nfirst = resp.content[0]\nresult = first.text if first.type == \"text\" else \"\"\nsave(result)",
+  "question": "最も直接的な修正はどれか。",
+  "choices": [
+    "`max_tokens` をさらに増やし、思考の後に本文が途中で切れずに届くだけの余裕を持たせる",
+    "content を先頭の位置で読まず、`type` が `\"text\"` のブロックを選んで本文を取り出す",
+    "`thinking.display` を `\"summarized\"` にし、先頭に来る thinking ブロックから結果を読む",
+    "assistant の書き出しを `{` で prefill し、本文のブロックが必ず先頭に来るようにする"
+  ],
+  "answer": [1],
+  "why": [
+    "空になる原因は本文が切れたことではなく、先頭が thinking ブロックであることである。枠を広げても先頭は変わらない。",
+    "正解。Haiku 5.5 は adaptive thinking が既定で有効で、応答が thinking ブロックから始まりうる。種類で選べばよい。",
+    "thinking ブロックの中身は推論の要約で、抽出結果ではない。summarized にしても結果の位置は変わらない。",
+    "Haiku 5.5 では assistant の prefill がエラーになる。最後のメッセージは user のターンにする必要がある。"
+  ],
+  "explanation": "Haiku 4.5 では思考を指定しなければ応答は本文から始まりましたが、Haiku 5.5 は adaptive thinking が既定で有効なため、リクエストで思考に触れていなくても応答が thinking ブロックから始まることがあります。`content[0]` を本文と決めつけるコードは、エラーを出さずに空の結果を保存してしまいます。公式の移行情報は、content ブロックを位置ではなく `type` で選ぶよう求めています。こうした版をまたぐ応答の形の変化は、移行前の回帰テストで実際の応答を通して確かめておくべきものです。",
+  "takeaway": "応答のブロックは位置ではなく `type` で選ぶ。新しい版では thinking が先頭に来る。",
+  "refs": [
+    { "t": "What's new in Claude Haiku 5.5", "u": "https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5" }
+  ]
+},
+{
+  "id": "ms017",
+  "domain": "D5",
+  "topic": "usage の読み方と料金の計算",
+  "type": "single",
+  "scenario": "FAQ ボット（`claude-sonnet-5-5`）の1リクエストの usage と、このモデルの料金は次のとおりである。",
+  "code": "\"usage\": {\n  \"input_tokens\": 40,\n  \"cache_creation_input_tokens\": 0,\n  \"cache_read_input_tokens\": 20000,\n  \"output_tokens\": 800\n}\n\n// claude-sonnet-5-5 の料金（/ MTok）\n// 基本入力 $2   キャッシュ読み込み $0.10   出力 $10",
+  "question": "このリクエストの総入力トークン数と料金の組み合わせとして正しいものはどれか。",
+  "choices": [
+    "総入力は 40 トークンで、料金は入力 40 と出力 800 の分だけを合わせた約 $0.0081 になる",
+    "総入力は 20,040 トークンで、読み込みも基本入力の単価で数えるので料金は約 $0.048 になる",
+    "総入力は 20,040 トークンで、読み込みを $0.10 / MTok で数えると料金は約 $0.0101 になる",
+    "総入力は 20,040 トークンで、読み込みを基本入力の 0.1 倍で数えると料金は約 $0.0121 になる"
+  ],
+  "answer": [2],
+  "why": [
+    "`input_tokens` は最後のブレークポイントより後ろの分だけで、総入力ではない。読み込んだ 20,000 も入力に含まれる。",
+    "読み込みは基本単価より大幅に安い。基本単価で数えると 20,000 × $2 / MTok = $0.04 となり、過大になる。",
+    "正解。$0.00008（入力）＋ $0.002（読み込み）＋ $0.008（出力）で約 $0.0101 になる。",
+    "0.1 倍は多くのモデルの倍率だが、Sonnet 5.5 の読み込みは 0.05 倍（$0.10 / MTok）で、ここでは過大になる。"
+  ],
+  "explanation": "総入力トークン数は `cache_read_input_tokens + cache_creation_input_tokens + input_tokens` で求めます。`input_tokens` は最後のブレークポイントより後ろの、キャッシュの対象外の部分だけを表すので、キャッシュが効いていると総入力よりずっと小さくなります。料金は区分ごとの単価で計算し、Sonnet 5.5 と Opus 5.5 の読み込みは基本入力の 0.05 倍（多くのモデルは 0.1 倍）です。この例では入力 40 × $2、読み込み 20,000 × $0.10、出力 800 × $10（いずれも / MTok）の合計で約 $0.0101 になり、出力が費用の大半を占めています。",
+  "takeaway": "総入力 = 読み込み＋書き込み＋input_tokens。読み込みの倍率はモデルごとに確かめる。",
+  "diagram": {
+    "caption": "総入力は3つの欄の合計で、input_tokens は最後のブレークポイントより後ろの分だけを表す。",
+    "svg": "<svg viewBox='0 0 640 175' role='img' aria-label='総入力は読み込み・書き込み・input_tokens の合計'><text x='320' y='24' text-anchor='middle' class='b'>総入力 = cache_read + cache_creation + input_tokens</text><rect x='40' y='44' width='500' height='40' class='okb'/><text x='290' y='69' text-anchor='middle'>cache_read 20,000（0.05 倍）</text><rect x='540' y='44' width='60' height='40' class='box'/><text x='570' y='69' text-anchor='middle'>40</text><text x='570' y='104' text-anchor='middle' class='s'>input</text><text x='320' y='136' text-anchor='middle' class='s'>input_tokens は最後のブレークポイントより後ろの分だけ</text><text x='320' y='162' text-anchor='middle' class='hl-t'>合計 20,040 トークン</text></svg>"
+  },
+  "refs": [
+    { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" },
+    { "t": "Pricing", "u": "https://platform.claude.com/docs/en/about-claude/pricing" }
+  ]
+},
+{
+  "id": "ms018",
+  "domain": "D5",
+  "topic": "ツール定義の順序とキャッシュの無効化",
+  "type": "single",
+  "scenario": "社内アシスタント（`claude-opus-5-5`）では、約40個のツール定義を利用者の権限設定から毎回組み立てている。組み立てには Python の set を使っており、並び順はリクエストごとに変わりうる。system プロンプトの末尾にブレークポイントを置いているが、同じ利用者の連続したリクエストで usage は次のようになる。",
+  "code": "req 1: cache_creation_input_tokens=21480  cache_read_input_tokens=0\nreq 2: cache_creation_input_tokens=21480  cache_read_input_tokens=0\nreq 3: cache_creation_input_tokens=0      cache_read_input_tokens=21480\nreq 4: cache_creation_input_tokens=21480  cache_read_input_tokens=0",
+  "question": "キャッシュがほとんど読まれない原因に最も直接的に対処する変更はどれか。",
+  "choices": [
+    "ツール定義を名前など決まった基準で並べ替えてから送り、毎回同一の接頭辞になるようにする",
+    "ブレークポイントを最後の user メッセージに移し、より長い接頭辞をまとめてキャッシュさせる",
+    "TTL を 1 時間に延ばし、ツールの並びが違っても以前の書き込みを長く再利用できるようにする",
+    "ツール定義を system プロンプトの後ろへ置き直し、変わりやすい部分をキャッシュの外に出す"
+  ],
+  "answer": [0],
+  "why": [
+    "正解。キャッシュは完全一致の接頭辞でしか読まれない。順序を固定すれば同じ権限の利用者で毎回一致する。",
+    "接頭辞の先頭にあるツール定義が毎回変わる限り、どこにブレークポイントを置いても一致しない。",
+    "TTL は時間切れへの対策である。並びが違えば別の接頭辞なので、長く残しても読まれない。",
+    "接頭辞は tools → system → messages の順に作られ、ツールを system の後ろに置くことはできない。"
+  ],
+  "explanation": "キャッシュの接頭辞は tools、system、messages の順に組み立てられ、読み込みには完全に同一の接頭辞が必要です。ツール定義が変わると tools・system・messages のすべてのキャッシュが無効になるので、並び順が揺れるだけで毎回書き込みになります。req 3 だけ読まれているのは、たまたま並びが前回と一致したためです。ツールを決まった順序に並べて送ることで、ブレークポイントの位置を変えずに読み込みが続くようになります。",
+  "takeaway": "ツール定義は接頭辞の先頭。並び順の揺れだけでキャッシュは全部外れる。",
+  "diagram": {
+    "caption": "接頭辞の先頭にあるツール定義が変わると、その後ろの system と messages も一致しなくなる。",
+    "svg": "<svg viewBox='0 0 640 175' role='img' aria-label='ツール定義の順序が変わると後ろの接頭辞もすべて一致しなくなる'><defs><marker id='m-ms018' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='320' y='28' text-anchor='middle' class='s'>キャッシュの接頭辞は tools → system → messages の順</text><rect x='20' y='48' width='180' height='44' class='ngb'/><text x='110' y='75' text-anchor='middle'>tools（順序が変動）</text><line x1='200' y1='70' x2='228' y2='70' stroke='currentColor' marker-end='url(#m-ms018)'/><rect x='230' y='48' width='180' height='44' class='ghost'/><text x='320' y='75' text-anchor='middle'>system</text><line x1='410' y1='70' x2='438' y2='70' stroke='currentColor' marker-end='url(#m-ms018)'/><rect x='440' y='48' width='180' height='44' class='ghost'/><text x='530' y='75' text-anchor='middle'>messages</text><text x='320' y='128' text-anchor='middle' class='ng-t'>先頭が変わると後ろの部分もすべて一致しなくなる</text><text x='320' y='156' text-anchor='middle' class='ok-t'>決まった順に並べれば毎回同じ接頭辞になる</text></svg>"
+  },
+  "refs": [
+    { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+  ]
+},
+{
+  "id": "ms019",
+  "domain": "D5",
+  "topic": "照合の範囲（20 位置）とローリングのブレークポイント",
+  "type": "single",
+  "scenario": "契約書レビューのチャットでは、毎ターン user メッセージに 24 ページ分のテキストブロックと質問を入れて送る（1ターンで 25 ブロック）。ブレークポイントは system の末尾に1つと、最後のブロックに1つ置いている。2ターン目以降も usage は次のようになる。",
+  "code": "// 3ターン目\n\"cache_creation_input_tokens\": 58230,\n\"cache_read_input_tokens\": 3120,   // system の分だけ\n\"input_tokens\": 18",
+  "question": "会話の履歴をキャッシュから読ませるための最も適切な変更はどれか。",
+  "choices": [
+    "TTL を 1 時間に延ばし、ターンの間隔が空いても前回の書き込みが失効しないようにする",
+    "25 個のブロックすべてに `cache_control` を付け、どの位置からでも前回と照合できるようにする",
+    "system のブレークポイントを外し、空いた枠の分だけ遡って照合する範囲を後ろへ広げる",
+    "前回のリクエストの最後のブロックにもブレークポイントを置き、前回の書き込みと照合させる"
+  ],
+  "answer": [3],
+  "why": [
+    "読まれない原因は時間切れではなく、前回の書き込みが照合の範囲より手前にあることである。",
+    "ブレークポイントは1リクエストに最大4つまでで、25 個のブロックすべてに付けることはできない。",
+    "遡って照合する範囲は 20 位置で固定され、ブレークポイントを減らしても広がらない。",
+    "正解。そのブロックで終わる接頭辞は前回書き込んだものと同じなので読み込みになり、最後のブレークポイントが新しい分を書く。"
+  ],
+  "explanation": "ブレークポイントごとに、API はそのブロック自身を含めて最大 20 位置まで遡り、以前に書き込まれた接頭辞を探します。このチャットでは1ターンで 25 ブロックと assistant の応答が増えるため、最後のブロックから 20 位置遡っても前回の書き込み位置に届かず、system 以外は毎回書き込みになっています。公式の説明どおり、届かない場合は前回の書き込み位置に近いところへもう1つブレークポイントを置きます。1ターンに増えるブロックが 20 未満なら、最後のブロック1つでも履歴は順に読み込まれていきます。",
+  "takeaway": "1ターンで 20 ブロック以上増えるなら、前回の終わりにもブレークポイントを置く。",
+  "diagram": {
+    "caption": "最後のブロックから遡る 20 位置の範囲に前回の書き込みが入らないと、履歴は読まれない。",
+    "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='遡って照合する 20 位置に前回の書き込みが入らないと読み込みにならない'><text x='320' y='24' text-anchor='middle' class='b'>最後のブレークポイントから遡るのは 20 位置まで</text><rect x='40' y='48' width='120' height='36' class='box'/><text x='100' y='71' text-anchor='middle'>前回まで</text><rect x='160' y='48' width='440' height='36' class='box'/><text x='380' y='71' text-anchor='middle'>今回増えた 26 位置</text><line x1='160' y1='40' x2='160' y2='134' stroke='currentColor' class='hl'/><text x='160' y='152' text-anchor='middle' class='hl-t'>前回の書き込み</text><rect x='262' y='96' width='338' height='26' class='frame'/><text x='431' y='114' text-anchor='middle' class='s'>遡って照合する 20 位置</text><text x='211' y='114' text-anchor='middle' class='ng-t'>届かない</text><text x='320' y='186' text-anchor='middle' class='ok-t'>前回の最後のブロックにも置けば、そこで一致する</text></svg>"
+  },
+  "refs": [
+    { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+  ]
+},
+{
+  "id": "ms020",
+  "domain": "D5",
+  "topic": "5分と1時間の TTL の使い分け",
+  "type": "multi",
+  "scenario": "あるチームが、プロンプトキャッシュの TTL を既定の5分のままにするか、1時間にするかを用途ごとに見直している。1時間の書き込みは基本入力の2倍、5分の書き込みは1.25倍の単価である。",
+  "question": "5分ではなく1時間の TTL を選ぶべき状況を2つ選べ。",
+  "choices": [
+    "同じ system プロンプトを数秒おきに送り続ける API で、書き込みの回数をさらに減らしたい",
+    "キャッシュから読み込むときの待ち時間を、5分の TTL のときよりもさらに短くしたい",
+    "サポートチャットで、利用者の返信が多くは 10〜30 分後に届く会話の履歴を保ちたい",
+    "同じ接頭辞のリクエストが3時間おきに1回だけ届く定期ジョブで、毎回の書き込みを避けたい",
+    "長い応答を生成するエージェントで、次のリクエストの開始が前回の開始から5分を過ぎやすい"
+  ],
+  "answer": [2, 4],
+  "why": [
+    "5分以内に使われ続ける接頭辞は、5分のキャッシュが追加料金なしで更新され続ける。2倍の書き込みは無駄になる。",
+    "5分と1時間のキャッシュは、レイテンシの面では同じ挙動である。読み込みが速くなることはない。",
+    "正解。5分を超えて1時間以内に再利用される接頭辞は、1時間のキャッシュが向く典型的な場面である。",
+    "3時間おきでは1時間のキャッシュも失効する。毎回書き込みになり、2倍の単価のぶん損をする。",
+    "正解。寿命は書き込みや読み込みのリクエストの開始から数えるので、生成時間が長いと5分では間に合わない。"
+  ],
+  "explanation": "既定の5分のキャッシュは、使われるたびに追加料金なしで寿命が更新されるので、5分より短い間隔で使われる接頭辞にはこちらが適しています。1時間のキャッシュは、5分より長く1時間より短い間隔で再利用される場面（返信の遅い会話、5分を超える処理の後の続きなど）に向きます。寿命は応答の終わりではなくリクエストの開始から数えるため、長い生成の後のリクエストは5分を過ぎやすくなります。1時間の書き込みは基本単価の2倍なので、読み込みが2回あれば元が取れる計算で、1時間を超える間隔では効果がありません。",
+  "takeaway": "1時間の TTL は「5分超〜1時間以内」の再利用向け。5分以内に使い続けるなら5分で足りる。",
+  "refs": [
+    { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" },
+    { "t": "Pricing", "u": "https://platform.claude.com/docs/en/about-claude/pricing" }
+  ]
+},
+{
+  "id": "ms021",
+  "domain": "D5",
+  "topic": "夜間の大量処理のコスト削減",
+  "type": "multi",
+  "scenario": "毎晩、約5万件の商品レビューを `claude-sonnet-5-5` で分類している。全リクエストが同じ約8,000トークンの指示と例を先頭に持ち、結果は翌朝までにそろえばよい。現在は同期 API を並列に呼んでおり、キャッシュは使っていない。",
+  "question": "コストを下げる変更として適切なものを2つ選べ。",
+  "choices": [
+    "fast mode を有効にして処理を早く終わらせ、夜間に占有する時間の分だけ料金を抑える",
+    "Message Batches API に移し、入力と出力の両方の単価に 50% の割引を適用させる",
+    "バッチの中に `max_tokens: 0` の事前書き込みを入れ、共通の接頭辞を先にキャッシュへ載せる",
+    "共通の接頭辞に1時間のキャッシュを付けた1件を先に処理させ、完了後に残りを投入する",
+    "effort を `max` に上げて1件あたりの判断を確実にし、再実行にかかる費用を減らす"
+  ],
+  "answer": [1, 3],
+  "why": [
+    "fast mode は割増料金で、料金は時間ではなくトークンで決まる。Batches とも併用できない。",
+    "正解。翌朝までに結果がそろえばよい処理は非同期で問題なく、入力も出力も半額になる。",
+    "`max_tokens: 0` の事前書き込みはバッチの中では使えない。各リクエストの `max_tokens` は1以上が必要である。",
+    "正解。バッチは順不同に並行処理されるので、先に1時間のキャッシュへ書き込んでから残りを送ると読み込みが増える。",
+    "effort を上げると思考が増え、出力トークンの費用が膨らむ。単純な分類では逆効果である。"
+  ],
+  "explanation": "応答をすぐに返す必要がない大量処理は、Message Batches API に移すだけで入力・出力とも 50% 安くなります。共通の接頭辞があるならキャッシュも併用でき、割引は重ねて適用されます。ただしバッチ内のリクエストは並行かつ順不同で処理されるため、キャッシュの読み込みは保証されません。公式は、共通の接頭辞に1時間のキャッシュを付けた1件だけのバッチを先に処理し、完了を確認してから残りを投入する方法を勧めています。バッチの処理には5分から1時間かかることが多いため、5分の TTL より1時間が向きます。",
+  "takeaway": "急がない大量処理は Batches で半額。共通の接頭辞は1時間キャッシュに先に書いてから残りを送る。",
+  "diagram": {
+    "caption": "先に1件で接頭辞を1時間キャッシュへ書き込み、完了を確かめてから残りのバッチを投入する。",
+    "svg": "<svg viewBox='0 0 640 165' role='img' aria-label='先に1件で1時間キャッシュに書き込み完了後に残りのバッチを投入する'><defs><marker id='m-ms021' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='30' width='180' height='56' class='hlb'/><text x='110' y='54' text-anchor='middle'>先行の1件</text><text x='110' y='75' text-anchor='middle' class='s'>1時間キャッシュに書く</text><line x1='200' y1='58' x2='228' y2='58' stroke='currentColor' marker-end='url(#m-ms021)'/><rect x='230' y='30' width='180' height='56' class='box'/><text x='320' y='54' text-anchor='middle'>完了を監視</text><text x='320' y='75' text-anchor='middle' class='s'>書き込みを確定</text><line x1='410' y1='58' x2='438' y2='58' stroke='currentColor' marker-end='url(#m-ms021)'/><rect x='440' y='30' width='180' height='56' class='okb'/><text x='530' y='54' text-anchor='middle'>残りを投入</text><text x='530' y='75' text-anchor='middle' class='s'>接頭辞は読み込み</text><text x='320' y='120' text-anchor='middle' class='s'>バッチは順不同で並行処理されるので、書き込みを先に済ませる</text><text x='320' y='146' text-anchor='middle' class='hl-t'>Batches の 50% 割引とキャッシュの倍率は重ねて効く</text></svg>"
+  },
+  "refs": [
+    { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" },
+    { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" },
+    { "t": "Pricing", "u": "https://platform.claude.com/docs/en/about-claude/pricing" }
+  ]
+},
+{
+  "id": "ms022",
+  "domain": "D5",
+  "topic": "キャッシュの効果の見積もり",
+  "type": "single",
+  "scenario": "`claude-opus-5-5` で、10万トークンの共通の接頭辞を持つリクエストを、5分以内の間隔で続けて100回送る。1回目で5分のキャッシュに書き込み、残りの99回はすべて読み込みになるとする。料金は基本入力 $4、5分の書き込み $5、1時間の書き込み $8、読み込み $0.20（いずれも / MTok）。接頭辞の部分だけを比べる。",
+  "question": "キャッシュを使った場合の接頭辞の料金として正しいものはどれか。",
+  "choices": [
+    "約 $4.46。書き込み1回の $0.50 と、99回の読み込みを1回あたり $0.04 で数えた合計",
+    "約 $2.48。書き込み1回の $0.50 と、99回の読み込みを1回あたり $0.02 で数えた合計",
+    "約 $2.78。書き込み1回の $0.80 と、99回の読み込みを1回あたり $0.02 で数えた合計",
+    "約 $50.00。毎回 $0.50 の書き込みが起きるので、キャッシュなしの $40 より高くつく"
+  ],
+  "answer": [1],
+  "why": [
+    "読み込みを基本入力の 0.1 倍（$0.40 / MTok）で数えている。Opus 5.5 の読み込みは 0.05 倍の $0.20 / MTok である。",
+    "正解。10万 × $5 / MTok = $0.50、10万 × $0.20 / MTok = $0.02 を99回で $1.98、合計 $2.48 になる。",
+    "書き込みを1時間の単価 $8 / MTok で数えている。この例は5分のキャッシュなので $5 / MTok を使う。",
+    "書き込みは1回目だけで、5分以内の再利用は読み込みになり寿命も更新される。毎回書き込む前提が誤りである。"
+  ],
+  "explanation": "キャッシュの効果は、書き込み1回の割増と、読み込みの大幅な割引の合計で見積もります。Opus 5.5 の5分の書き込みは基本入力の 1.25 倍（$5 / MTok）、読み込みは 0.05 倍（$0.20 / MTok）です。10万トークンの接頭辞なら書き込みが $0.50、読み込みが1回 $0.02 で、100回の合計は $2.48 になり、キャッシュなし（100 × 10万 × $4 / MTok = $40）より約94%安くなります。読み込みの倍率はモデルで異なる（多くは 0.1 倍）ので、計算の前に料金表で確かめます。",
+  "takeaway": "効果の見積もり = 書き込み1回（1.25 倍）＋ 読み込み回数 ×（モデルごとの読み込み単価）。",
+  "diagram": {
+    "caption": "同じ100回でも、キャッシュを使うと接頭辞の料金は $40 から約 $2.48 に下がる。",
+    "svg": "<svg viewBox='0 0 640 150' role='img' aria-label='キャッシュなし40ドルに対しキャッシュありは約2.48ドル'><text x='320' y='22' text-anchor='middle' class='b'>10万トークンの接頭辞 × 100 回（Opus 5.5）</text><text x='20' y='63' class='s'>キャッシュなし</text><rect x='120' y='42' width='480' height='32' class='ngb'/><text x='360' y='63' text-anchor='middle'>$40.00</text><text x='20' y='113' class='s'>キャッシュあり</text><rect x='120' y='92' width='30' height='32' class='okb'/><text x='160' y='113' class='ok-t'>$2.48（書き込み $0.50 ＋ 読み込み $1.98）</text></svg>"
+  },
+  "refs": [
+    { "t": "Pricing", "u": "https://platform.claude.com/docs/en/about-claude/pricing" },
+    { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+  ]
+},
+{
+  "id": "ms023",
+  "domain": "D5",
+  "topic": "支配的なコスト要因の特定",
+  "type": "single",
+  "scenario": "社内の調査アシスタント（`claude-opus-5-5`、effort `xhigh`、利用者と対話しながら使う）の月次コストの内訳は次のとおり。応答の本文は平均 600 トークン程度だが、`output_tokens` の平均は約 9,000 である。",
+  "code": "項目                      月額\n入力（キャッシュ対象外）   $310\nキャッシュ書き込み          $45\nキャッシュ読み込み          $28\n出力                      $4,920",
+  "question": "支配的なコスト要因に最も効く対策はどれか。",
+  "choices": [
+    "system プロンプトと会話履歴のキャッシュを強化し、入力側の単価をさらに引き下げる",
+    "`thinking.display` を `\"omitted\"` にして、表示しない思考テキストの課金を止める",
+    "評価で品質を確かめながら effort を `high` や `medium` に下げ、思考の量を減らす",
+    "`max_tokens` を 1,000 に下げ、出力トークンがそれ以上は増えないよう上限で抑える"
+  ],
+  "answer": [2],
+  "why": [
+    "入力側は合計でも約 $380 で、全体の1割に満たない。キャッシュを強化しても支配的な出力には効かない。",
+    "思考は表示しなくても全量が出力として課金される。omitted で縮むのは本文が届くまでの時間である。",
+    "正解。出力の大半は本文ではなく思考で、思考の量は effort で決まる。品質を評価で確かめながら下げる。",
+    "`max_tokens` は厳格な上限で、思考の途中や本文の途中で応答が打ち切られる。思考量を調整する仕組みではない。"
+  ],
+  "explanation": "コストの最適化は、まず内訳から支配的な要因を特定することから始めます。この例では出力が約93%を占め、本文が平均 600 トークンなのに `output_tokens` が約 9,000 あることから、出力の大半は思考トークンだと分かります。思考の量を調整する主な手段は effort で、`xhigh` から `high` や `medium` に下げれば出力の費用が直接減ります。品質への影響は評価で確かめます。対話型なので Batches も使えず、入力側のキャッシュ強化は支配的でない部分の最適化にとどまります。",
+  "takeaway": "まず内訳で最大の費目を特定する。出力が思考で膨らんでいるなら effort を下げる。",
+  "diagram": {
+    "caption": "月次コストの大半は出力で、入力側の費用はごく一部にすぎない。",
+    "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='月次コストの大半は出力が占める'><text x='20' y='45' class='b'>出力</text><rect x='130' y='26' width='460' height='28' class='hlb'/><text x='360' y='45' text-anchor='middle'>$4,920</text><text x='20' y='87' class='s'>入力</text><rect x='130' y='68' width='29' height='28' class='box'/><text x='170' y='87'>$310</text><text x='20' y='129' class='s'>書き込み</text><rect x='130' y='110' width='5' height='28' class='box'/><text x='146' y='129'>$45</text><text x='20' y='171' class='s'>読み込み</text><rect x='130' y='152' width='4' height='28' class='box'/><text x='146' y='171'>$28</text></svg>"
+  },
+  "refs": [
+    { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" },
+    { "t": "Thinking", "u": "https://platform.claude.com/docs/en/build-with-claude/thinking" }
+  ]
+},
+{
+  "id": "ms024",
+  "domain": "D5",
+  "topic": "Haiku 5.5 の長いプロンプトの価格帯",
+  "type": "single",
+  "scenario": "RAG の回答生成を `claude-haiku-5-5` で行っている。検索件数を増やしたところ、プロンプトの長さが平均 9万トークンから 10万5千トークン前後になり、1リクエストあたりの費用が約6倍に跳ね上がった。取得した文書の多くはキャッシュから読まれている。",
+  "question": "費用の跳ね上がりに最も直接的に対処する変更はどれか。",
+  "choices": [
+    "検索結果を絞ってプロンプトを 10万トークン以下に保ち、低いほうの価格帯で課金されるようにする",
+    "取得した文書をすべてキャッシュから読ませ、プロンプト長の判定から読み込みの分を外させる",
+    "高い単価は 10万を超えた分のトークンにだけかかるので、超過の数千トークンを削れば十分とする",
+    "Sonnet 5.5 に切り替え、長いプロンプトでも価格帯が変わらないモデルで元の費用に戻す"
+  ],
+  "answer": [0],
+  "why": [
+    "正解。Haiku 5.5 は 10万トークンを超えるプロンプトの全体に高い単価（入力・出力とも5倍）がかかる。",
+    "プロンプト長には読み込みと書き込みも含まれる。キャッシュから読んでも高い価格帯の判定は変わらない。",
+    "高い単価は超過分ではなくリクエスト全体にかかる。原因の理解が誤っており、見積もりもずれる。",
+    "Sonnet 5.5 は価格帯こそ一定だが、単価は入力 $2 / MTok で Haiku 5.5 の高い価格帯よりさらに高い。"
+  ],
+  "explanation": "Haiku 5.5 はプロンプトの長さで価格が変わり、10万トークン以下なら入力 $0.10・出力 $0.50 / MTok、10万トークンを超えると入力 $0.50・出力 $2.50 / MTok になります。プロンプトの長さはキャッシュの読み込みと書き込みを含むすべての入力トークンで数え、超えたリクエストは全体が高い価格帯で課金されます。9万から10万5千トークンへの増加で費用が約6倍になったのはこのためです。検索結果を絞って 10万トークン以下に戻すのが最も直接的な対処です。",
+  "takeaway": "Haiku 5.5 は 10万トークン超でリクエスト全体が高い価格帯。キャッシュ分も長さに含まれる。",
+  "refs": [
+    { "t": "Pricing", "u": "https://platform.claude.com/docs/en/about-claude/pricing" },
+    { "t": "Context windows", "u": "https://platform.claude.com/docs/en/build-with-claude/context-windows" }
+  ]
+}
+]

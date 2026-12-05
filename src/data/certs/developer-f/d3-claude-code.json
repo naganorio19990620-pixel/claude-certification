@@ -1,1 +1,475 @@
-[]
+[
+  {
+    "id": "cc001",
+    "domain": "D3",
+    "topic": "CLAUDE.md の読み込みタイミング",
+    "type": "single",
+    "scenario": "モノレポのルートで `claude` を起動した。ルートの `CLAUDE.md` には共通のルール、`packages/billing/CLAUDE.md` には「金額は最小通貨単位の整数で扱う」と書いてある。起動直後に「金額の扱いの方針は？」と聞くと Claude はこのルールに触れなかったが、`packages/billing/src/invoice.ts` を読ませて編集させた後は守るようになった。",
+    "question": "この挙動の説明として最も正確なものはどれか。",
+    "choices": [
+      "下位の CLAUDE.md はルートの CLAUDE.md に上書きされるため、ルートと矛盾しない部分だけが後から効いた",
+      "`.claude/CLAUDE.md` に置いた指示だけが起動時に読まれ、フォルダ直下の CLAUDE.md は無視されていた",
+      "起動ディレクトリより下の CLAUDE.md は、そのフォルダのファイルを読む・編集した時点で読み込まれる",
+      "下位の CLAUDE.md はルートから `@` でインポートしない限り読まれず、編集時に偶然参照されただけである"
+    ],
+    "answer": [2],
+    "why": [
+      "見つかった CLAUDE.md は上書きし合わず、連結されて文脈に入る。上書きでは「後から効いた」ことも説明できない。",
+      "プロジェクトの指示は `./CLAUDE.md` と `./.claude/CLAUDE.md` のどちらに置いてもよく、フォルダ直下のものも読まれる。",
+      "正解。起動ディレクトリとその上位の CLAUDE.md は起動時に読まれ、下位フォルダのものはそこのファイルを Claude が読む・書く・編集した時に読み込まれる。",
+      "インポートしなくても、下位フォルダの CLAUDE.md は必要になった時点で自動的に読み込まれる。偶然ではなく決まった動作である。"
+    ],
+    "explanation": "Claude Code は、起動したディレクトリとその上位にある `CLAUDE.md`（と `CLAUDE.local.md`）を起動時に読み込み、ルートに近いものから順に連結します。起動ディレクトリより下のフォルダにある `CLAUDE.md` は、Claude がそのフォルダ内のファイルを読む・書く・編集した時点で初めて読み込まれます。そのため、billing のファイルに触れる前の質問にはルールが反映されませんでした。CLAUDE.md 同士は上書きではなく連結なので、矛盾する指示を置くと Claude はどちらにも従いうる点に注意します。モノレポで関係のない他チームの CLAUDE.md を外したい時は `claudeMdExcludes` を使います。",
+    "takeaway": "上位の CLAUDE.md は起動時、下位フォルダの CLAUDE.md はそこのファイルを扱った時に読まれ、どれも連結される。",
+    "diagram": {
+      "caption": "起動ディレクトリと上位の CLAUDE.md は起動時に連結され、下位フォルダの CLAUDE.md はそのフォルダのファイルを扱った時に読み込まれる。",
+      "svg": "<svg viewBox='0 0 640 230' role='img' aria-label='上位の CLAUDE.md は起動時に、下位フォルダの CLAUDE.md はそのフォルダのファイルを扱った時に読み込まれる'><defs><marker id='m-cc001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='150' y='24' text-anchor='middle' class='b'>起動時に読む</text><text x='490' y='24' text-anchor='middle' class='b'>必要になった時に読む</text><rect class='box' x='20' y='40' width='260' height='36' rx='6'/><text x='150' y='63' text-anchor='middle'>~/.claude/CLAUDE.md（ユーザー）</text><rect class='box' x='20' y='96' width='260' height='36' rx='6'/><text x='150' y='119' text-anchor='middle'>CLAUDE.md（リポジトリのルート）</text><rect class='hlb' x='20' y='168' width='260' height='40' rx='6'/><text x='150' y='193' text-anchor='middle'>上から順に連結して文脈へ</text><line x1='150' y1='76' x2='150' y2='94' stroke='currentColor' marker-end='url(#m-cc001)'/><line x1='150' y1='132' x2='150' y2='166' stroke='currentColor' marker-end='url(#m-cc001)'/><text x='490' y='63' text-anchor='middle' class='s'>起動時はまだ読まない</text><rect class='ghost' x='360' y='96' width='260' height='36' rx='6'/><text x='490' y='119' text-anchor='middle'>packages/billing/CLAUDE.md</text><rect class='okb' x='360' y='168' width='260' height='40' rx='6'/><text x='490' y='193' text-anchor='middle'>billing のファイルを読む・編集</text><line x1='490' y1='168' x2='490' y2='134' stroke='currentColor' class='hl' marker-end='url(#m-cc001)'/></svg>"
+    },
+    "refs": [
+      { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" }
+    ]
+  },
+  {
+    "id": "cc002",
+    "domain": "D3",
+    "topic": "settings.json の優先順位",
+    "type": "single",
+    "scenario": "チームの `.claude/settings.json` で既定のモデルが指定されている。あなたはこのプロジェクトでだけ、自分のセッションを Opus にしたい。チームメンバーの設定は変えたくない。シェルの環境変数や managed settings ではモデルを指定していない。",
+    "code": "// .claude/settings.json（コミット済み・チーム共通）\n{\n  \"model\": \"claude-haiku-5-5\"\n}",
+    "question": "最も適切な方法はどれか。",
+    "choices": [
+      "`.claude/settings.local.json` に `model` を書く。ローカルは共有設定より上の層にある",
+      "`~/.claude/settings.json` に `model` を書く。個人用のユーザー設定はプロジェクト設定より優先される",
+      "`.claude/settings.json` の `model` を書き換えてコミットし、他のメンバーには手元で戻してもらう",
+      "`CLAUDE.md` に「このプロジェクトでは Opus を使う」と書き、起動時に読ませてモデルを切り替える"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。優先順位は managed、コマンドライン、ローカル、共有プロジェクト、ユーザーの順で、ローカル設定は自分のこのプロジェクトだけに効く。",
+      "ユーザー設定は最も下の層なので、共有プロジェクトの `model` に負けて Haiku のままになる。",
+      "共有ファイルを変えるとチーム全員のセッションが変わる。各自に戻してもらう運用は「チームに影響させない」条件を満たさない。",
+      "CLAUDE.md は Claude への指示で、設定の値ではない。どのモデルで起動するかは変わらない。"
+    ],
+    "explanation": "同じキーが複数の設定ファイルにあると、Claude Code は上の層の値を使います。順位は managed settings、`--settings`（コマンドライン）、`.claude/settings.local.json`、`.claude/settings.json`、`~/.claude/settings.json` の順です。ローカル設定は共有プロジェクト設定より上にあり、自分のこのプロジェクトにだけ効くので、チームのファイルを変えずに上書きできます。Claude Code が書くローカル設定ファイルは git から外されますが、手で作った時は自分で `.gitignore` に入れます。読み込まれた設定の層は `/status` の `Setting sources` で確認できます。",
+    "takeaway": "自分だけ・このプロジェクトだけの上書きは `.claude/settings.local.json`。",
+    "diagram": {
+      "caption": "設定は上の層ほど優先される。ローカル設定は共有プロジェクト設定より上なので、自分のセッションだけ Opus にできる。",
+      "svg": "<svg viewBox='0 0 640 260' role='img' aria-label='設定の優先順位は managed、コマンドライン、ローカル、共有プロジェクト、ユーザーの順'><defs><marker id='m-cc002' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><line x1='130' y1='240' x2='130' y2='34' stroke='currentColor' marker-end='url(#m-cc002)'/><text x='70' y='140' text-anchor='middle' class='b'>上ほど優先</text><rect class='box' x='160' y='30' width='300' height='36' rx='6'/><text x='310' y='53' text-anchor='middle'>managed settings（組織）</text><rect class='box' x='160' y='74' width='300' height='36' rx='6'/><text x='310' y='97' text-anchor='middle'>--settings（コマンドライン）</text><rect class='hlb' x='160' y='118' width='300' height='36' rx='6'/><text x='310' y='141' text-anchor='middle'>.claude/settings.local.json</text><rect class='box' x='160' y='162' width='300' height='36' rx='6'/><text x='310' y='185' text-anchor='middle'>.claude/settings.json（チーム）</text><rect class='box' x='160' y='206' width='300' height='36' rx='6'/><text x='310' y='229' text-anchor='middle'>~/.claude/settings.json（ユーザー）</text><text x='480' y='141' class='hl-t'>opus（自分だけ）</text><text x='480' y='185' class='s'>haiku（全員）</text></svg>"
+    },
+    "refs": [
+      { "t": "Settings files and precedence", "u": "https://code.claude.com/docs/en/settings" }
+    ]
+  },
+  {
+    "id": "cc003",
+    "domain": "D3",
+    "topic": "allow / ask / deny の評価順",
+    "type": "single",
+    "scenario": "確認ダイアログで「Yes, and don't ask again」を選んだのに、`npm run deploy staging` を実行させるたびに確認が出る。設定ファイルは次のとおり。",
+    "code": "// .claude/settings.json（チーム共通）\n{\n  \"permissions\": {\n    \"ask\": [\"Bash(npm run deploy *)\"]\n  }\n}\n\n// .claude/settings.local.json（自分用）\n{\n  \"permissions\": {\n    \"allow\": [\"Bash(npm run deploy *)\"]\n  }\n}",
+    "question": "確認が出続ける理由として正しいものはどれか。",
+    "choices": [
+      "`settings.local.json` は git から除外されているため読み込まれず、allow ルールが効いていない",
+      "ルールは deny、ask、allow の順に評価され、一致する ask はどのファイルの allow でも覆せない",
+      "allow が ask と同じ広さなので、`Bash(npm run deploy staging)` のように絞れば allow が優先される",
+      "allow は共有プロジェクト設定に書いた時だけ有効で、ローカル設定の allow は確認の省略に使えない"
+    ],
+    "answer": [1],
+    "why": [
+      "git から外れていてもローカル設定は読み込まれる。そもそも「Yes, and don't ask again」の保存先がこのファイルである。",
+      "正解。評価は deny→ask→allow の順で最初に一致したものが決め、設定の層やルールの具体性は順番を変えない。",
+      "ルールの具体性は評価順に影響しない。より狭い allow を書いても、一致する ask が先に確認を出す。",
+      "ローカル設定の allow も有効である。追跡されていない間は、ワークスペースの信頼を待たずに適用される。"
+    ],
+    "explanation": "権限ルールは deny、ask、allow の順に評価され、最初に一致したルールが結果を決めます。この順番は、ルールがどの設定ファイルにあるかや、どれだけ具体的に書かれているかでは変わりません。そのため、チームの共有設定に ask があると、自分のローカル設定に allow を足しても確認は出続けます。確認をなくしたいなら、チームで ask ルール自体を見直す必要があります。同じ理由で、広い deny を狭い allow で例外的に許すこともできません。",
+    "takeaway": "deny→ask→allow の順で最初に一致したルールが勝つ。allow で ask や deny は覆せない。",
+    "diagram": {
+      "caption": "呼び出しは deny、ask、allow の順に照合される。チームの ask に一致した時点で確認が決まり、自分の allow までは届かない。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='権限ルールは deny、ask、allow の順に評価され、ask に一致した時点で確認が決まる'><defs><marker id='m-cc003' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='70' width='150' height='50' rx='6'/><text x='95' y='100' text-anchor='middle'>ツール呼び出し</text><text x='265' y='55' text-anchor='middle' class='s'>一致なし</text><rect class='box' x='210' y='70' width='110' height='50' rx='6'/><text x='265' y='100' text-anchor='middle' class='b'>deny</text><text x='415' y='55' text-anchor='middle' class='s'>チーム: ask</text><rect class='hlb' x='360' y='70' width='110' height='50' rx='6'/><text x='415' y='100' text-anchor='middle' class='b'>ask</text><text x='565' y='55' text-anchor='middle' class='s'>自分: allow</text><rect class='ghost' x='510' y='70' width='110' height='50' rx='6'/><text x='565' y='100' text-anchor='middle' class='b'>allow</text><line x1='170' y1='95' x2='208' y2='95' stroke='currentColor' marker-end='url(#m-cc003)'/><line x1='320' y1='95' x2='358' y2='95' stroke='currentColor' marker-end='url(#m-cc003)'/><line x1='470' y1='95' x2='508' y2='95' stroke='currentColor' class='life'/><line x1='415' y1='120' x2='415' y2='146' stroke='currentColor' class='hl' marker-end='url(#m-cc003)'/><text x='415' y='170' text-anchor='middle' class='hl-t'>一致→確認を表示</text><text x='565' y='170' text-anchor='middle' class='s'>ここまで届かない</text></svg>"
+    },
+    "refs": [
+      { "t": "Configure permissions", "u": "https://code.claude.com/docs/en/permissions" },
+      { "t": "Settings files and precedence", "u": "https://code.claude.com/docs/en/settings" }
+    ]
+  },
+  {
+    "id": "cc004",
+    "domain": "D3",
+    "topic": "権限モードの使い分け",
+    "type": "multi",
+    "scenario": "チームで Claude Code の権限モード（permission mode）の使い分けを決めている。候補として次の案が出た。",
+    "question": "モードの選び方として正しいものを2つ選べ。",
+    "choices": [
+      "大規模なリファクタの前に、編集はさせずにコードを調べて計画を出させたいので `plan` モードで始める",
+      "テストや任意のシェルコマンドも確認なしで走らせたいので、`acceptEdits` モードを既定にする",
+      "全員を確認なしにしたいので、`.claude/settings.json` の `defaultMode` に `bypassPermissions` を書く",
+      "無人の CI で承認待ちの呼び出しは止まらず拒否させたいので、`--permission-mode dontAsk` を付ける",
+      "`default`（Manual）モードでは allow ルールがあっても、Bash コマンドは毎回必ず確認が出る"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。`plan` モードではファイルを読み、読み取り専用のコマンドで調べて計画を書くが、ソースは編集しない。",
+      "`acceptEdits` が自動で通すのはファイル編集と `mkdir`・`mv` などの一般的なファイル操作だけで、他のシェルコマンドは確認が要る。",
+      "`defaultMode` の `bypassPermissions` と `auto` は、プロジェクトやローカルの設定ファイルからは効かない。ユーザーか managed の設定に書く。",
+      "正解。`dontAsk` は確認が必要になる呼び出しをすべて自動で拒否し、allow ルールで許可済みのものや承認不要の操作だけを実行する。",
+      "`default` でも、`permissions.allow` に一致する Bash コマンドや組み込みの読み取り専用コマンドは確認なしで実行される。"
+    ],
+    "explanation": "権限モードは、確認をどこで求めるかの基準を切り替えます。`plan` は調べて計画を出すだけでソースを編集しないので、大きな変更の前の調査に向きます。`dontAsk` は確認が必要な呼び出しを自動で拒否し、allow ルールで許可した操作だけを進めるので、人が答えられない CI に向きます。`acceptEdits` はファイル編集と一般的なファイル操作だけを自動で許可するモードで、任意のシェルコマンドまでは通しません。`bypassPermissions` はコンテナなどの隔離環境だけで使うべきモードで、プロジェクトの設定ファイルの `defaultMode` からは有効にできません。",
+    "takeaway": "調べて計画だけなら `plan`、無人で確認を拒否に変えるなら `dontAsk`。",
+    "refs": [
+      { "t": "Configure permissions", "u": "https://code.claude.com/docs/en/permissions" },
+      { "t": "Permission modes", "u": "https://code.claude.com/docs/en/permission-modes" },
+      { "t": "Run Claude Code programmatically", "u": "https://code.claude.com/docs/en/headless" }
+    ]
+  },
+  {
+    "id": "cc005",
+    "domain": "D3",
+    "topic": "ヘッドレスモードの構造化出力",
+    "type": "single",
+    "scenario": "CI のスクリプトで Claude Code に関数名の一覧を返させている。ときどき `result` に説明文が混ざり、2段目の `jq` が失敗する。",
+    "code": "out=$(claude -p \"auth.py の公開関数名を JSON 配列で返して\" \\\n  --output-format json)\nnames=$(echo \"$out\" | jq -r '.result' | jq '.[]')\n# ときどき: jq: error: Cannot iterate over string",
+    "question": "最も信頼できる修正はどれか。",
+    "choices": [
+      "`--append-system-prompt` で「JSON 以外は出力しない」と指示し、説明文が混ざる確率を下げる",
+      "`--output-format stream-json` に変え、最後に届いた行の `result` を JSON として読み取る",
+      "`--verbose` を付けて詳しい出力を受け取り、その中から配列の部分を正規表現で抜き出す",
+      "`--json-schema` でスキーマを渡して `structured_output` を読み、無ければ失敗として扱う"
+    ],
+    "answer": [3],
+    "why": [
+      "指示を足しても出力の形は保証されない。混ざる確率が下がるだけで、症状を抑える対策にとどまる。",
+      "`stream-json` は出力を逐次受け取る形式で、`result` の中身が自由なテキストである点は変わらない。",
+      "`--verbose` は出力を詳しくするだけで形を決めない。正規表現での抜き出しも壊れやすい。",
+      "正解。`--output-format json` に `--json-schema` を組み合わせると、スキーマに沿った値が `structured_output` に入る。拒否などで欠けることがあるので存在を確かめる。"
+    ],
+    "explanation": "`claude -p` の `--output-format json` は、結果のテキストを `result` に、セッション ID や使用量などのメタデータを他のフィールドに入れて返します。`result` は自由なテキストなので、JSON だけを返すよう頼んでも説明文が混ざることがあります。決まった形の値が必要なら `--json-schema` で JSON Schema を渡し、`structured_output` フィールドを読みます。Claude が依頼を断った場合などは `structured_output` が無いので、使う前に存在を確かめて、無ければジョブを失敗させます。",
+    "takeaway": "形の決まった出力は `--json-schema` を渡して `structured_output` から読む。",
+    "refs": [
+      { "t": "Run Claude Code programmatically", "u": "https://code.claude.com/docs/en/headless" }
+    ]
+  },
+  {
+    "id": "cc006",
+    "domain": "D3",
+    "topic": "セッションの再開（continue と resume）",
+    "type": "single",
+    "scenario": "CI で2つのレビュージョブが同じ作業ディレクトリで並行して動く。ときどきジョブ A の要約にジョブ B の調査内容が混ざる。",
+    "code": "# ジョブA\nclaude -p \"api/ の性能の問題を調べて\"\nclaude -p \"見つかった問題を要約して\" --continue\n\n# ジョブB（同じディレクトリで同時に実行）\nclaude -p \"web/ の性能の問題を調べて\"\nclaude -p \"見つかった問題を要約して\" --continue",
+    "question": "最も直接的に直す変更はどれか。",
+    "choices": [
+      "2回目の呼び出しに `--fork-session` を付け、元の会話を壊さずに新しいセッションとして続ける",
+      "各ジョブの1回目を `--bare` で起動し、ほかのジョブの CLAUDE.md や設定を読み込まないようにする",
+      "1回目の JSON 出力から `session_id` を取り、2回目は `--resume` でその ID を指定する",
+      "2回目の呼び出しの前に `/clear` を送り、ほかのジョブの会話が混ざらないよう文脈を空にしておく"
+    ],
+    "answer": [2],
+    "why": [
+      "`--fork-session` は再開する時に新しい ID を発行するだけで、どの会話を再開するかは `--continue` が選ぶまま変わらない。",
+      "`--bare` は hook や CLAUDE.md などの自動読み込みを省く。どの会話を続けるかの取り違えとは関係がない。",
+      "正解。`--continue` はそのディレクトリの最新の会話を開くので、並行すると相手の会話を拾う。ID を指定して `--resume` すれば取り違えない。",
+      "`/clear` は空の会話を新しく始める。調査の内容まで消えるので、要約という目的を果たせない。"
+    ],
+    "explanation": "`--continue` は、現在のディレクトリで最も新しい会話を読み込みます。同じディレクトリで2つのジョブが並行すると、ジョブ A の2回目の呼び出しが、後から始まったジョブ B の会話を「最新」として開いてしまいます。複数の会話を扱うスクリプトでは、1回目を `--output-format json` で実行して `session_id` を取り出し、2回目に `--resume \"$session_id\"` で渡します。ID は別のディレクトリから実行しても見つかるので、ジョブの構成にも左右されません。",
+    "takeaway": "並行する会話は `--continue` ではなく、`session_id` を取って `--resume` で再開する。",
+    "diagram": {
+      "caption": "`--continue` はディレクトリの最新の会話（ジョブ B のもの）を開いてしまう。`session_id` を指定する `--resume` なら自分の会話に戻れる。",
+      "svg": "<svg viewBox='0 0 640 220' role='img' aria-label='--continue は最新の会話を開くため並行ジョブで取り違える。--resume で ID を指定すれば正しい会話に戻る'><defs><marker id='m-cc006' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='30' width='180' height='36' rx='6'/><text x='110' y='53' text-anchor='middle'>A: 1回目</text><rect class='box' x='20' y='90' width='180' height='36' rx='6'/><text x='110' y='113' text-anchor='middle'>B: 1回目</text><rect class='box' x='250' y='30' width='180' height='36' rx='6'/><text x='340' y='53' text-anchor='middle'>セッション a</text><rect class='box' x='250' y='90' width='180' height='36' rx='6'/><text x='340' y='113' text-anchor='middle'>セッション b（最新）</text><line x1='200' y1='48' x2='248' y2='48' stroke='currentColor' marker-end='url(#m-cc006)'/><line x1='200' y1='108' x2='248' y2='108' stroke='currentColor' marker-end='url(#m-cc006)'/><rect class='ngb' x='20' y='160' width='200' height='36' rx='6'/><text x='120' y='183' text-anchor='middle'>A: --continue</text><line x1='220' y1='170' x2='300' y2='128' stroke='currentColor' marker-end='url(#m-cc006)'/><text x='330' y='170' class='ng-t'>B の会話を開く</text><rect class='okb' x='470' y='30' width='150' height='36' rx='6'/><text x='545' y='53' text-anchor='middle'>A: --resume a</text><line x1='470' y1='48' x2='432' y2='48' stroke='currentColor' class='hl' marker-end='url(#m-cc006)'/></svg>"
+    },
+    "refs": [
+      { "t": "Run Claude Code programmatically", "u": "https://code.claude.com/docs/en/headless" },
+      { "t": "CLI reference", "u": "https://code.claude.com/docs/en/cli-reference" }
+    ]
+  },
+  {
+    "id": "cc007",
+    "domain": "D3",
+    "topic": "サーフェス間でのセッションの移動",
+    "type": "multi",
+    "scenario": "開発者が次の2つをしたい。(1) 会社の PC のターミナルで動かしている Claude Code のセッションを、外出先のスマートフォンから続けて操作する。(2) 通勤中に Claude モバイルアプリで始めたクラウドのセッションを、席に戻ってから手元のターミナルに取り込む。",
+    "question": "それぞれの目的に合う方法を2つ選べ。",
+    "choices": [
+      "(1) は、スマートフォンで `claude --continue` を実行すれば、PC で最新のセッションが開く",
+      "(1) は、PC のセッションで Remote Control を有効にし、Claude アプリから操作する",
+      "(2) は、`/desktop` を実行すれば、クラウドのセッションがデスクトップアプリ経由で手元に届く",
+      "(2) は、手元のターミナルで `claude --teleport` を実行し、クラウドのセッションを選んで取り込む",
+      "(2) は、`.claude/settings.local.json` をコミットすれば、クラウドと手元で同じ会話を共有できる"
+    ],
+    "answer": [1, 3],
+    "why": [
+      "`--continue` は、実行したマシンの現在のディレクトリで最新の会話を開く。別の端末の PC のセッションにはつながらない。",
+      "正解。Remote Control を使うと、手元のマシンで動いているセッションをスマートフォンや別の端末のブラウザから続けられる。",
+      "`/desktop` は、今のターミナルのセッションをデスクトップアプリで続けるためのコマンドで、クラウドのセッションを取り込むものではない。",
+      "正解。Web やモバイルアプリで始めたクラウドのセッションは、`claude --teleport` でターミナルに取り込める（claude.ai のサブスクリプションが必要）。",
+      "ローカル設定はクラウドのセッションでは読まれない。設定ファイルで会話の履歴を共有することもできない。"
+    ],
+    "explanation": "Claude Code のセッションはひとつのサーフェスに縛られず、目的に応じて移せます。手元のマシンで動いているセッションを外出先から操作するなら Remote Control を使い、claude.ai や Claude アプリから続けます。逆に Web やモバイルアプリで始めたクラウドのセッションは、`claude --teleport`（セッション内では `/teleport`）で手元のターミナルに取り込みます。`/desktop` はターミナルのセッションをデスクトップアプリへ移すコマンドで、向きも対象も違います。",
+    "takeaway": "手元のセッションを外から操作するなら Remote Control、クラウドのセッションを手元に取り込むなら `--teleport`。",
+    "refs": [
+      { "t": "Claude Code overview", "u": "https://code.claude.com/docs/en/overview" },
+      { "t": "Commands", "u": "https://code.claude.com/docs/en/commands" },
+      { "t": "Settings files and precedence", "u": "https://code.claude.com/docs/en/settings" }
+    ]
+  },
+  {
+    "id": "cc008",
+    "domain": "D3",
+    "topic": "組み込みコマンドでの文脈の管理",
+    "type": "single",
+    "scenario": "長いリファクタの途中で `/context` を見ると、コンテキストの大半が過去のツール出力で埋まっていた。この作業はまだ続けたい。ここまでに決めた方針と変更済みのファイルの一覧は残したい。",
+    "question": "最も適切な操作はどれか。",
+    "choices": [
+      "`/compact` に「方針と変更済みのファイルを残す」と指示を付けて実行し、会話を要約して空きを作る",
+      "`/clear` を実行して空のコンテキストで始め直し、方針は必要になった時に Claude に改めて説明し直す",
+      "`/rewind` で作業の始めの時点まで戻し、そこから同じ手順をもう一度、短い出力でやり直す",
+      "`/btw` で残したい方針を書き込み、本体の会話には足さずにコンテキストの空きを確保する"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。`/compact` は同じ会話を続けたまま、それまでの内容を要約して空きを作る。引数で要約に残す内容を指定できる。",
+      "`/clear` は空の文脈で新しい会話を始める。決めた方針も変更の経緯も消え、「続けたい」という目的に合わない。",
+      "`/rewind` は会話やコードを以前の時点に戻す機能で、文脈を空けるためのものではない。ここまでの作業も失う。",
+      "`/btw` は会話に足さずに横道の質問をするコマンドで、すでに埋まった文脈の空きは作れない。"
+    ],
+    "explanation": "`/compact [instructions]` は、会話を続けたままそれまでの内容を要約し、コンテキストの空きを作ります。引数に要約で重視する内容を書けるので、方針や変更済みのファイルの一覧を要約に残しやすくなります。`/clear` は空の文脈で新しい会話を始めるコマンドで、前の会話は `/resume` で戻れるものの、そのまま作業を続ける用途には合いません。`/rewind` は会話やコードを以前の時点に戻すチェックポイントの機能、`/btw` は会話に足さない横道の質問です。今どれだけ埋まっているかは `/context` で確かめます。",
+    "takeaway": "同じ作業を続けながら文脈を空けるなら、残す内容を指定して `/compact`。",
+    "refs": [
+      { "t": "Commands", "u": "https://code.claude.com/docs/en/commands" }
+    ]
+  },
+  {
+    "id": "cc009",
+    "domain": "D3",
+    "topic": "毎回必ず行う処理の拡張方法",
+    "type": "single",
+    "scenario": "チームの CLAUDE.md に「ファイルを編集したら必ず Prettier を実行する」と書いているが、Claude が実行を忘れ、整形されていない差分がときどきレビューに出てくる。編集のたびに毎回確実に整形したい。",
+    "question": "最も合う仕組みはどれか。",
+    "choices": [
+      "整形の手順を書いた Skill を作り、description に「編集後に使う」と書いて Claude に呼ばせる",
+      "整形を担当するサブエージェントを定義し、編集が終わるたびに Claude に委任させるよう指示する",
+      "CLAUDE.md の該当行を「IMPORTANT」付きの強い表現に書き換え、ファイルの先頭に移して目立たせる",
+      "`Edit|Write` を matcher とする `PostToolUse` の hook を共有の設定に書き、整形させる"
+    ],
+    "answer": [3],
+    "why": [
+      "Skill を使うかどうかは Claude が description を見て判断する。呼ばれない時があるので「毎回確実に」は満たせない。",
+      "委任するかどうかも Claude の判断に任される。整形のためだけに別の文脈を立ち上げる手間も増える。",
+      "書き方を強めても、従うかどうかはモデル次第のままである。忘れる確率が下がるだけで保証にはならない。",
+      "正解。hook は Claude Code が決まったタイミングで必ず実行するシェルコマンドで、編集のたびに Prettier を走らせられる。共有設定に書けばチーム全員に効く。"
+    ],
+    "explanation": "hook は、Claude Code のライフサイクルの決まった時点で実行されるユーザー定義のシェルコマンドです。モデルが実行を選ぶかどうかに頼らず、決定的に毎回動く点が CLAUDE.md や Skill との違いです。`PostToolUse` に `Edit|Write` の matcher を付ければ、ファイルを編集・作成するツールが成功した直後に整形コマンドが走ります。コミットする `.claude/settings.json` に書けばチーム全員に適用されます。判断が必要な指示は CLAUDE.md や Skill、必ず起きてほしい処理は hook、と使い分けます。",
+    "takeaway": "「毎回必ず」起きてほしい処理は、モデルへの指示ではなく hook にする。",
+    "refs": [
+      { "t": "Automate actions with hooks", "u": "https://code.claude.com/docs/en/hooks-guide" }
+    ]
+  },
+  {
+    "id": "cc010",
+    "domain": "D3",
+    "topic": "長い手順書の置き場所（Skill と CLAUDE.md）",
+    "type": "single",
+    "scenario": "月に1回のリリース作業の手順（約300行）を CLAUDE.md に追記したところ、リリースと関係のない普段のセッションでもコンテキストを圧迫するようになった。手順は、リリースの時にメインの会話で人と確認しながら進めたい。",
+    "question": "手順の置き場所として最も適切なものはどれか。",
+    "choices": [
+      "`.claude/rules/release.md` に移し、CLAUDE.md から切り離した単独のファイルとして管理する",
+      "`.claude/skills/release/SKILL.md` に移し、普段は説明だけ、使う時に本文を読み込ませる",
+      "手順を `docs/release.md` に移し、CLAUDE.md からは `@docs/release.md` でインポートする",
+      "`.claude/agents/release.md` のサブエージェントにし、メインの会話で対話しながら手順を進める"
+    ],
+    "answer": [1],
+    "why": [
+      "`paths` を持たない rules ファイルは、`.claude/CLAUDE.md` と同じく起動時に毎回読み込まれる。圧迫は解消しない。",
+      "正解。Skill は普段 description だけが文脈に入り、本文は呼び出された時に読み込まれる。本文はメインの会話で実行される。",
+      "インポートしたファイルは、それを参照する CLAUDE.md と一緒に起動時に展開される。ファイルを分けても読み込む量は同じである。",
+      "サブエージェントは別の文脈で動き、要約を返す。メインの会話で人と確認しながら進める使い方には合わない。"
+    ],
+    "explanation": "CLAUDE.md、そこからインポートしたファイル、`paths` を持たない `.claude/rules/` のファイルは、どれもセッションの開始時に毎回読み込まれます。特定の作業でしか使わない長い手順は Skill にすると、普段は名前と description だけが文脈に入り、本文は人が `/release` と打った時や Claude が関係すると判断した時に読み込まれます。Skill の本文はメインの会話の中で実行されるので、人と確認しながら進められます。別の文脈で処理して要約だけ返してほしい作業なら、サブエージェントが向きます。",
+    "takeaway": "ときどきしか使わない長い手順は Skill に。普段は description だけが文脈に載る。",
+    "diagram": {
+      "caption": "CLAUDE.md に書いた手順は毎回読み込まれる。Skill なら普段は description だけで、本文は使う時に読み込まれる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='CLAUDE.md の手順は毎回読み込まれるが、Skill は普段 description だけで本文は使う時に読み込まれる'><text x='20' y='53' class='b'>CLAUDE.md に追記</text><rect class='box' x='200' y='30' width='120' height='36' rx='6'/><text x='260' y='53' text-anchor='middle'>CLAUDE.md</text><rect class='ngb' x='330' y='30' width='290' height='36' rx='6'/><text x='475' y='53' text-anchor='middle'>手順300行（毎回読む）</text><text x='20' y='113' class='b'>Skill（普段）</text><rect class='box' x='200' y='90' width='120' height='36' rx='6'/><text x='260' y='113' text-anchor='middle'>CLAUDE.md</text><rect class='okb' x='330' y='90' width='140' height='36' rx='6'/><text x='400' y='113' text-anchor='middle'>description</text><text x='20' y='173' class='b'>Skill（使う時）</text><rect class='box' x='200' y='150' width='120' height='36' rx='6'/><text x='260' y='173' text-anchor='middle'>CLAUDE.md</text><rect class='okb' x='330' y='150' width='140' height='36' rx='6'/><text x='400' y='173' text-anchor='middle'>description</text><rect class='hlb' x='480' y='150' width='140' height='36' rx='6'/><text x='550' y='173' text-anchor='middle'>SKILL.md 本文</text></svg>"
+    },
+    "refs": [
+      { "t": "Extend Claude with skills", "u": "https://code.claude.com/docs/en/skills" },
+      { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" },
+      { "t": "Create custom subagents", "u": "https://code.claude.com/docs/en/sub-agents" }
+    ]
+  },
+  {
+    "id": "cc011",
+    "domain": "D3",
+    "topic": "パス指定の Rules ファイル",
+    "type": "single",
+    "scenario": "API の規約を `.claude/rules/api.md` に書いた。ところが、フロントエンドだけを触るセッションでも、この規約が毎回コンテキストに読み込まれている。ファイルの中身は次のとおり。",
+    "code": "---\nglobs: \"src/api/**/*.ts\"\n---\n\n# API の規約\n- すべてのエンドポイントで入力を検証する\n- エラーは共通の形式で返す",
+    "question": "API のファイルを扱う時だけ読み込ませるための修正はどれか。",
+    "choices": [
+      "フロントマターのキー `globs` を `paths` に変える。他のキーは読まれずに無視される",
+      "パターンを `\"**/api/*.ts\"` に書き換え、プロジェクトのどこにある API のファイルにも一致させる",
+      "規約を `~/.claude/rules/api.md` に移し、プロジェクトではなくユーザーの規則として読み込ませる",
+      "規約を CLAUDE.md の「API」の見出しの下に移し、API の作業の時だけ参照するよう書き添える"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。Rules ファイルのフロントマターで Claude Code が読むのは `paths` だけで、他のキーはエラーなく無視される。`paths` が無いと起動時に毎回読み込まれる。",
+      "キーが `globs` のままでは無視されるので、パターンをどう書いても条件付きにならない。",
+      "ユーザーの rules に移しても `paths` が無ければ毎回読み込まれる。チームとも共有されなくなる。",
+      "CLAUDE.md は毎回読み込まれる。「API の時だけ参照」と書いても、読み込む量は減らない。"
+    ],
+    "explanation": "`.claude/rules/` の Markdown ファイルは、フロントマターに `paths` を書くと、Claude がそのパターンに一致するファイルを読む・書く・編集する時だけ読み込まれます。Claude Code が Rules ファイルのフロントマターで読むのは `paths` だけで、`globs` のような他のキーはエラーを出さずに無視されます。その結果、このファイルは `paths` の無い規則として扱われ、`.claude/CLAUDE.md` と同じく起動時に毎回読み込まれていました。読み込みのタイミングを確かめたい時は、CLAUDE.md や Rules ファイルが読み込まれるたびに発火する `InstructionsLoaded` の hook が手がかりになります。",
+    "takeaway": "Rules ファイルを条件付きにするキーは `paths` だけ。他のキーは黙って無視される。",
+    "refs": [
+      { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" },
+      { "t": "Automate actions with hooks", "u": "https://code.claude.com/docs/en/hooks-guide" }
+    ]
+  },
+  {
+    "id": "cc012",
+    "domain": "D3",
+    "topic": "サブエージェントで文脈を分ける",
+    "type": "single",
+    "scenario": "CI の失敗を調べるたびに数千行のログを読ませており、メインの会話のコンテキストがすぐに埋まる。調査は読み取りだけで済み、メインの会話には結論の要約だけが戻れば十分である。チームで同じやり方を共有したい。",
+    "question": "最も合う拡張はどれか。",
+    "choices": [
+      "ログの読み方を書いた Skill を作り、`allowed-tools: Read Grep` を付けてメインの会話の中で読ませる",
+      "`PostToolUse` の hook でツールの出力を切り詰め、ログの先頭部分だけをコンテキストに入れる",
+      "読み取り系の `tools` だけを持つサブエージェントを `.claude/agents/` に定義し、調査を任せる",
+      "CLAUDE.md に「ログは要約しながら読むこと」と書き、メインの会話で読み込む量を減らさせる"
+    ],
+    "answer": [2],
+    "why": [
+      "メインの会話の中で読む限り、ログはそのまま主の文脈に入る。`allowed-tools` は確認を省くだけで、文脈は分けない。",
+      "出力を切り詰めると、原因が書かれたログの後半を失うおそれがある。症状を抑えるだけの対策である。",
+      "正解。サブエージェントは自分の文脈で動き、要約だけを返す。`tools` で読み取り系に絞れ、`.claude/agents/` をコミットすればチームで共有できる。",
+      "Claude がログを読めば、その内容はメインの文脈に入る。指示を書いても読み込む量は大きく変わらない。"
+    ],
+    "explanation": "サブエージェントは、独自のシステムプロンプトと使えるツールを持ち、メインとは別の文脈で動きます。大量の検索結果やログのように、後で参照しない出力が出る作業を任せると、メインの会話には要約だけが戻ります。フロントマターの `tools` で使えるツールを読み取り系に絞れるので、調査だけの作業に安全に任せられます。プロジェクトの `.claude/agents/` に置いてコミットすればチームで共有でき、Claude は description を見て委任するかどうかを決めます。メインの会話で人とやり取りしながら進めたい手順なら、Skill の方が合います。",
+    "takeaway": "大量の出力を伴う独立した調査はサブエージェントに任せ、要約だけを受け取る。",
+    "diagram": {
+      "caption": "サブエージェントは別の文脈でログを読み、メインの会話には要約だけを返す。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='サブエージェントが別の文脈で大量のログを読み、メインの会話には要約だけを返す'><defs><marker id='m-cc012' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='145' y='22' text-anchor='middle' class='b'>メインの会話</text><text x='495' y='22' text-anchor='middle' class='b'>サブエージェント（別の文脈）</text><rect class='frame' x='20' y='30' width='250' height='150' rx='8'/><rect class='frame' x='370' y='30' width='250' height='150' rx='8'/><rect class='box' x='40' y='55' width='210' height='36' rx='6'/><text x='145' y='78' text-anchor='middle'>CI の失敗を調べて</text><rect class='okb' x='40' y='125' width='210' height='36' rx='6'/><text x='145' y='148' text-anchor='middle'>要約（数十行）</text><rect class='ngb' x='390' y='55' width='210' height='36' rx='6'/><text x='495' y='78' text-anchor='middle'>ログ数千行を読む</text><rect class='box' x='390' y='125' width='210' height='36' rx='6'/><text x='495' y='148' text-anchor='middle'>原因をまとめる</text><line x1='250' y1='73' x2='388' y2='73' stroke='currentColor' marker-end='url(#m-cc012)'/><text x='320' y='64' text-anchor='middle' class='s'>委任</text><line x1='390' y1='143' x2='252' y2='143' stroke='currentColor' class='hl' marker-end='url(#m-cc012)'/><text x='320' y='134' text-anchor='middle' class='hl-t'>要約だけ</text></svg>"
+    },
+    "refs": [
+      { "t": "Create custom subagents", "u": "https://code.claude.com/docs/en/sub-agents" }
+    ]
+  },
+  {
+    "id": "cc013",
+    "domain": "D3",
+    "topic": "Skill を呼べる主体の制御",
+    "type": "single",
+    "scenario": "チームで `/deploy-staging` という Skill を使っている。ある開発者が「ステージングの様子を見て」と頼んだところ、Claude が自分の判断でこの Skill を呼び、デプロイを始めてしまった。デプロイは、人が `/deploy-staging` と打った時だけ実行したい。",
+    "code": "---\nname: deploy-staging\ndescription: ステージング環境へデプロイする\n---\n\n1. `npm run build` を実行する\n2. `./scripts/deploy.sh staging` を実行する",
+    "question": "SKILL.md への変更として最も適切なものはどれか。",
+    "choices": [
+      "`user-invocable: false` を加え、Claude だけが呼べる Skill にして人の操作と分ける",
+      "`context: fork` を加え、Skill をサブエージェントで実行させてメインの会話から切り離す",
+      "description を曖昧な表現に変え、Claude が依頼と結びつけにくくして誤って呼ぶ回数を減らす",
+      "`disable-model-invocation: true` を加え、Claude が自分の判断で読み込めないようにする"
+    ],
+    "answer": [3],
+    "why": [
+      "`user-invocable: false` は逆で、`/` メニューから隠して Claude だけが呼べるようにする設定である。",
+      "`context: fork` は実行する文脈を変えるだけで、Claude が自分の判断で呼ぶことは止められない。",
+      "description は Claude が Skill を使うかどうかを決める材料である。曖昧にしても呼ばれる可能性は残り、症状を抑えるだけになる。",
+      "正解。`disable-model-invocation: true` にすると、人は `/deploy-staging` で呼べるが、Claude は自分の判断では読み込まない。"
+    ],
+    "explanation": "Skill は既定では、人が `/名前` で呼ぶこともでき、Claude が description を見て関係すると判断した時に自分で読み込むこともできます。デプロイやコミットのように副作用があり、実行のタイミングを人が決めたい Skill には `disable-model-invocation: true` を付けます。こうすると description も Claude の文脈に入らなくなり、人が呼んだ時だけ本文が読み込まれます。反対に `user-invocable: false` は、人の `/` メニューから隠して Claude だけが使う背景知識のような Skill に使う設定です。",
+    "takeaway": "人が明示的に呼んだ時だけ動かしたい Skill には `disable-model-invocation: true`。",
+    "refs": [
+      { "t": "Extend Claude with skills", "u": "https://code.claude.com/docs/en/skills" }
+    ]
+  },
+  {
+    "id": "cc014",
+    "domain": "D3",
+    "topic": "プラグインのディレクトリ構成",
+    "type": "single",
+    "scenario": "`claude --plugin-dir ./team-tools` で自作のプラグインを試している。hook は動くが、`/team-tools:review` を打っても Skill が見つからない。ディレクトリは次のとおり。",
+    "code": "team-tools/\n├── .claude-plugin/\n│   ├── plugin.json        # {\"name\": \"team-tools\"}\n│   └── skills/\n│       └── review/\n│           └── SKILL.md\n└── hooks/\n    └── hooks.json",
+    "question": "最も直接的に直す変更はどれか。",
+    "choices": [
+      "`plugin.json` に `skills` を追加し、`SKILL.md` のファイルを直接指すパスを書いて読ませる",
+      "`skills/` を `.claude-plugin/` の外、プラグインのルート直下に移して `/reload-plugins` する",
+      "呼び出しを `/review` に変える。プラグインの Skill の名前にはプラグイン名が付かないため",
+      "`plugin.json` に `version` を加えて上げ、キャッシュされた古い構成ではなく最新の構成を読ませる"
+    ],
+    "answer": [1],
+    "why": [
+      "manifest の `skills` は `SKILL.md` を含むディレクトリを指す必要があり、ファイルを指すと Skill は読み込まれない。",
+      "正解。`.claude-plugin/` に置くのは `plugin.json` だけで、そこに置いた部品は読み込まれない。`skills/` はプラグインのルートに置く。",
+      "プラグインの Skill は `/プラグイン名:Skill名` で呼ぶ。`/review` に変えても見つからない。",
+      "`--plugin-dir` はディレクトリの内容をそのまま読み込むので、`version` は関係しない。置き場所の誤りも直らない。"
+    ],
+    "explanation": "プラグインは、`.claude-plugin/plugin.json`（manifest）と、プラグインのルートに置いた部品のディレクトリでできています。`skills/`、`agents/`、`hooks/hooks.json`、`.mcp.json` などはルート直下に置き、`.claude-plugin/` の中には `plugin.json` だけを置きます。この例では `hooks/` はルートにあるので動き、`skills/` は `.claude-plugin/` の中にあるので読み込まれませんでした。移した後は `/reload-plugins` で反映でき、配る前には `claude plugin validate` で manifest と各部品を確かめられます。",
+    "takeaway": "`.claude-plugin/` には `plugin.json` だけ。`skills/` などの部品はプラグインのルート直下に置く。",
+    "diagram": {
+      "caption": "左は `skills/` が `.claude-plugin/` の中にあって読み込まれない構成、右は部品をルート直下に置いた正しい構成。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='skills は .claude-plugin の中ではなくプラグインのルート直下に置く'><text x='20' y='24' class='ng-t'>誤り: skills が中にある</text><text x='340' y='24' class='ok-t'>正しい: ルート直下</text><rect class='frame' x='20' y='36' width='280' height='150' rx='8'/><rect class='frame' x='340' y='36' width='280' height='150' rx='8'/><text x='36' y='62'>team-tools/</text><text x='56' y='88'>.claude-plugin/</text><text x='76' y='114'>plugin.json</text><text x='76' y='140' class='ng-t'>skills/ ← 読まれない</text><text x='56' y='166'>hooks/hooks.json</text><text x='356' y='62'>team-tools/</text><text x='376' y='88'>.claude-plugin/</text><text x='396' y='114'>plugin.json</text><text x='376' y='140' class='ok-t'>skills/review/SKILL.md</text><text x='376' y='166'>hooks/hooks.json</text></svg>"
+    },
+    "refs": [
+      { "t": "Create a Claude Code plugin", "u": "https://code.claude.com/docs/en/plugins/create" },
+      { "t": "Plugins overview", "u": "https://code.claude.com/docs/en/plugins" }
+    ]
+  },
+  {
+    "id": "cc015",
+    "domain": "D3",
+    "topic": "マーケットプレイスでのプラグイン配布",
+    "type": "multi",
+    "scenario": "プラットフォームチームが、社内用のマーケットプレイスを private の GitHub リポジトリ `acme/claude-plugins` で公開し、レビュー用のプラグイン `acme-review`（`plugin.json` の `version` は `1.0.0`）を載せた。製品リポジトリの開発者全員に配りたい。また「修正を push したのに手元に届かない」という報告が来ている。",
+    "question": "正しい対応を2つ選べ。",
+    "choices": [
+      "`marketplace.json` に GitHub のトークンを書くフィールドを加え、private リポジトリを取得させる",
+      "`version` を `plugin.json` とマーケットプレイスのエントリの両方に書き、値の食い違いを防ぐ",
+      "製品リポジトリで `--scope project` を付けてマーケットプレイスを追加し、設定ファイルをコミットする",
+      "`marketplace.json` を `.claude-plugin/` ではなくリポジトリのルートに置き、見つけやすくする",
+      "修正を出すたびに `plugin.json` の `version` を上げる。同じ値のままでは利用者はキャッシュを使い続ける"
+    ],
+    "answer": [2, 4],
+    "why": [
+      "`marketplace.json` にトークンのフィールドは無い。private リポジトリには利用者のマシンにある git の認証情報で接続する。",
+      "両方に書くと Claude Code は警告なしに `plugin.json` の値を使う。ドキュメントは両方に書かないよう求めている。",
+      "正解。`claude plugin marketplace add acme/claude-plugins --scope project` が書く `.claude/settings.json` をコミットすると、フォルダを信頼したメンバーに登録される。",
+      "マーケットプレイスは `.claude-plugin/marketplace.json` を持つリポジトリである。ルートに置くとマーケットプレイスとして認識されない。",
+      "正解。利用者が新しいコピーを受け取るのは version が変わった時だけである。`1.0.0` のまま push しても届かない（version を省けばコミットを追う）。"
+    ],
+    "explanation": "マーケットプレイスは `.claude-plugin/marketplace.json` にプラグインの一覧と取得元を書いたリポジトリで、利用者は一度追加すれば `プラグイン名@マーケットプレイス名` でインストールできます。リポジトリの全員に配るには、そのリポジトリで `--scope project` を付けて追加し、書き込まれた `.claude/settings.json` をコミットします。更新は、プラグインの version が変わった時にだけ利用者に届くので、リリースごとに `plugin.json` の `version` を上げるか、version を省いてコミットを追わせます。private リポジトリへのアクセスは、各利用者のマシンの git の認証情報で行われます。",
+    "takeaway": "チームへの配布は project スコープの設定をコミット、更新の配信は `version` を上げる。",
+    "diagram": {
+      "caption": "マーケットプレイスを project スコープで追加した設定をコミットすると、信頼したメンバーに登録される。更新は version を上げた時だけ届く。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='project スコープの設定をコミットして配布し、version を上げると更新が届く'><defs><marker id='m-cc015' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='20' y='26' class='b'>配布</text><rect class='box' x='20' y='40' width='180' height='40' rx='6'/><text x='110' y='65' text-anchor='middle'>acme/claude-plugins</text><rect class='hlb' x='240' y='40' width='180' height='40' rx='6'/><text x='330' y='65' text-anchor='middle'>.claude/settings.json</text><rect class='box' x='460' y='40' width='160' height='40' rx='6'/><text x='540' y='65' text-anchor='middle'>フォルダを信頼した人</text><line x1='200' y1='60' x2='238' y2='60' stroke='currentColor' marker-end='url(#m-cc015)'/><line x1='420' y1='60' x2='458' y2='60' stroke='currentColor' marker-end='url(#m-cc015)'/><text x='20' y='116' class='b'>更新</text><rect class='ngb' x='20' y='130' width='280' height='40' rx='6'/><text x='160' y='155' text-anchor='middle'>version 据え置き → キャッシュのまま</text><rect class='okb' x='340' y='130' width='280' height='40' rx='6'/><text x='480' y='155' text-anchor='middle'>version を上げる → 更新が届く</text></svg>"
+    },
+    "refs": [
+      { "t": "Create a marketplace", "u": "https://code.claude.com/docs/en/plugin-marketplaces" },
+      { "t": "Host and maintain a marketplace", "u": "https://code.claude.com/docs/en/plugins/host-marketplace" }
+    ]
+  },
+  {
+    "id": "cc016",
+    "domain": "D3",
+    "topic": "既存の .claude/ 構成をプラグインへ移す",
+    "type": "single",
+    "scenario": "`.claude/` にあった Skill・サブエージェント・hook をプラグイン `my-plugin` にまとめ、hook の定義は `hooks/hooks.json` にコピーした。動作確認中、ファイルを1回編集するたびに lint の hook が2回走るようになった。`.claude/` の元のファイルと、`hooks` を書いた `.claude/settings.json` はまだ残している。",
+    "question": "hook が2回走る問題を最も直接的に直す変更はどれか。",
+    "choices": [
+      "`.claude/settings.json` から `hooks` を削除する。hook には接頭辞がなく、両方の定義が動いている",
+      "`hooks.json` の hook 名に `my-plugin:` を付けて区別し、同じ hook が重ねて登録されないようにする",
+      "プロジェクトの設定で `disableAllHooks` を `true` にし、設定ファイル側の hook だけを止める",
+      "`.claude/skills/` の元の Skill を削除し、`/deploy` と `/my-plugin:deploy` の重複を解消する"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。Skill やサブエージェントはプラグイン名の接頭辞で区別されるが、hook には接頭辞がない。設定ファイルとプラグインの両方にあると、イベントのたびに両方が動く。",
+      "hook には名前で区別する仕組みがない。`my-plugin:` のような接頭辞を付けても重複は解消しない。",
+      "`disableAllHooks` は設定ファイル側だけでなく hook 全体を止める。lint を走らせるという目的そのものが失われる。",
+      "Skill の重複は別の問題で、両方とも呼べるだけである。hook が2回走る原因には触れていない。"
+    ],
+    "explanation": "既存の `.claude/` の構成をプラグインに移す時、元のファイルを残したままだと両方が読み込まれます。Skill とサブエージェントはプラグイン名の接頭辞（`/my-plugin:deploy` など）が付くので別物として並びますが、hook には接頭辞がないため、設定ファイルと `hooks/hooks.json` の両方にある hook はイベントのたびに2回動きます。プラグインで動くことを確かめたら、`.claude/` の元のファイルを削除し、設定ファイルから `hooks` を取り除きます。`hooks/hooks.json` は設定ファイルの `hooks` と同じ形式なので、中身はそのまま移せます。",
+    "takeaway": "プラグインへ移したら元の定義を消す。hook は接頭辞がなく、両方あると二重に動く。",
+    "refs": [
+      { "t": "Create a Claude Code plugin", "u": "https://code.claude.com/docs/en/plugins/create" },
+      { "t": "Automate actions with hooks", "u": "https://code.claude.com/docs/en/hooks-guide" }
+    ]
+  }
+]
