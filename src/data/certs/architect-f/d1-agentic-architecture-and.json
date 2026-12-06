@@ -1,1 +1,792 @@
-[]
+[
+  {
+    "id": "d1-001",
+    "domain": "D1",
+    "topic": "エージェントループの終了判定は stop_reason で行う",
+    "type": "single",
+    "scenario": "物流会社のエンジニアが、配送状況を調べるエージェントを Messages API で自作した。ログを確認すると、Claude が「配送状況を確認します」という前置きのテキストと `tool_use` ブロックを同じ応答で返したとき、ループがそこで終わり、利用者には前置き文だけが返されていた。",
+    "code": "while True:\n    resp = client.messages.create(\n        model=\"claude-opus-5-5\", max_tokens=4096,\n        tools=tools, messages=messages)\n    messages.append({\"role\": \"assistant\", \"content\": resp.content})\n    texts = [b.text for b in resp.content if b.type == \"text\"]\n    if texts:\n        return \"\".join(texts)   # テキストがあれば完了とみなす\n    results = [run_tool(b) for b in resp.content if b.type == \"tool_use\"]\n    messages.append({\"role\": \"user\", \"content\": results})",
+    "question": "この不具合を最も直接的に直す変更はどれか。",
+    "choices": [
+      "システムプロンプトで、ツールを呼ぶ応答ではテキストを書かずに `tool_use` ブロックだけを返すよう指示する。",
+      "テキストの有無でなく `stop_reason` で判定し、`tool_use` の間はツールを実行して結果を返す。",
+      "`max_tokens` を増やし、前置き文とツール呼び出しが別々の応答に分かれて返るようにする。",
+      "テキストが一定の文字数を超えたときだけ完了とみなすよう、終了判定に長さのしきい値を追加する。"
+    ],
+    "answer": [1],
+    "why": [
+      "指示で前置き文を減らせても保証はなく、テキストの有無で終了を判定する誤りはそのまま残ります。",
+      "正解。応答が終わった理由は `stop_reason` が示します。`tool_use` ならツールを実行して `tool_result` を返し、`end_turn` などで終了します。",
+      "`max_tokens` は出力の上限で、テキストとツール呼び出しを別の応答に分ける働きはありません。",
+      "長さで判断する方法は推測にすぎず、長い前置き文が付いたツール呼び出しで同じ誤りが起きます。"
+    ],
+    "explanation": "Claude の応答には、テキストと `tool_use` ブロックが同じ `content` に並ぶことがあります。ループを続けるか終えるかは応答の中身ではなく `stop_reason` で判断し、`tool_use` ならツールを実行して結果を返し、`end_turn` なら最終回答として扱います。テキストの有無や文字数、特定の語句で終了を判定すると、前置き文付きのツール呼び出しで処理が途中で止まります。`max_tokens` や `pause_turn` など他の値にもそれぞれの扱いがあるので、分岐を明示的に書いておくのが実務上安全です。",
+    "takeaway": "ループを続けるかどうかはテキストの有無ではなく stop_reason で決める。",
+    "diagram": {
+      "caption": "stop_reason が tool_use の間はツールを実行して結果を追加し再送し、end_turn で結果を返して終わる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='stop_reason が tool_use の間はツールを実行して再送し end_turn で終了するループ'><defs><marker id='m-rf-d1-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='80' width='150' height='50' rx='8'/><text x='95' y='110' text-anchor='middle'>messages.create</text><rect class='hlb' x='230' y='80' width='160' height='50' rx='8'/><text x='310' y='110' text-anchor='middle' class='b'>stop_reason を確認</text><rect class='okb' x='440' y='60' width='180' height='44' rx='8'/><text x='530' y='87' text-anchor='middle'>tool_use: ツール実行</text><rect class='box' x='440' y='140' width='180' height='44' rx='8'/><text x='530' y='167' text-anchor='middle'>end_turn: 結果を返す</text><line x1='170' y1='105' x2='228' y2='105' stroke='currentColor' marker-end='url(#m-rf-d1-001)'/><line x1='390' y1='95' x2='438' y2='84' stroke='currentColor' marker-end='url(#m-rf-d1-001)'/><line x1='390' y1='115' x2='438' y2='160' stroke='currentColor' marker-end='url(#m-rf-d1-001)'/><path d='M530,60 L530,35 L95,35 L95,78' fill='none' class='hl' stroke='currentColor' marker-end='url(#m-rf-d1-001)'/><text x='312' y='26' text-anchor='middle' class='s'>tool_result を追加して再送</text></svg>"
+    },
+    "refs": [
+      { "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" },
+      { "t": "Handling stop reasons", "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons" }
+    ]
+  },
+  {
+    "id": "d1-002",
+    "domain": "D1",
+    "topic": "並列ツール呼び出しへの tool_result の返し方",
+    "type": "single",
+    "scenario": "旅行予約サポートのエージェントで、Claude が1回の応答で `search_flights`（toolu_A）と `search_hotels`（toolu_B）を同時に呼んだ。ホテル検索はタイムアウトしたため、開発者は航空券の結果だけを次のように返したところ、API が 400 エラーを返した。",
+    "code": "{\"role\": \"user\", \"content\": [\n  {\"type\": \"text\", \"text\": \"検索結果は次のとおりです。\"},\n  {\"type\": \"tool_result\", \"tool_use_id\": \"toolu_A\",\n   \"content\": \"NRT→HNL 12/20 3便\"}\n]}",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "ホテル検索の結果は次のリクエストで別の user メッセージとして送り、今回は航空券の結果だけを先に返す。",
+      "テキストブロックをシステムプロンプトへ移し、user メッセージには航空券の `tool_result` だけを残して送る。",
+      "失敗したホテル検索の `tool_use` ブロックを assistant メッセージから消してから、航空券の結果だけを返す。",
+      "両方の `tool_result` を先頭に置き、失敗したホテル検索には `is_error: true` を付けて返す。"
+    ],
+    "answer": [3],
+    "why": [
+      "`tool_result` は対応する `tool_use` の直後のメッセージに必要で、後のメッセージに回すとエラーのままです。",
+      "テキストを動かしても toolu_B への `tool_result` が欠けたままなので、リクエストは通りません。",
+      "assistant の応答は変更せずに履歴へ戻すのが前提で、呼び出しを消すと Claude は失敗を知らずに進みます。",
+      "正解。すべての `tool_use` に結果を返し、`tool_result` を content の先頭に置きます。失敗も `is_error` で伝えれば Claude が対処を選べます。"
+    ],
+    "explanation": "Claude が1回の応答で複数のツールを呼んだ場合、次の user メッセージにはそれぞれの `tool_use` に対応する `tool_result` を1つずつ入れます。`tool_result` は content 配列の先頭に置く必要があり、テキストを前に置くと 400 エラーになります。ツールが失敗したときも結果を省かず、`is_error: true` と原因を返すことで、Claude は再試行するか利用者に説明するかを判断できます。エラー文は「failed」だけでなく、何が起きて次に何を試せばよいかを書くと回復しやすくなります。",
+    "takeaway": "tool_use ごとに tool_result を必ず返し、先頭に置き、失敗は is_error で伝える。",
+    "refs": [
+      { "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" }
+    ]
+  },
+  {
+    "id": "d1-003",
+    "domain": "D1",
+    "topic": "ResultMessage の subtype で終了理由を判定する",
+    "type": "single",
+    "scenario": "依存パッケージを更新して PR を作るエージェントを Agent SDK（Python）で毎晩実行している。ある晩、後続処理が `message.result` を PR 本文に書き込んだところ、本文が空の PR が作られた。ジョブのログには次の結果メッセージが残っていた。",
+    "code": "ResultMessage(subtype='error_max_turns', num_turns=31,\n  session_id='9c1e4b7a-…', total_cost_usd=1.84,\n  result=None, stop_reason='tool_use')",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "`subtype` を確かめ、`error_max_turns` なら session_id を `resume` に渡して再開する。",
+      "`max_turns` の指定を外して上限なしで実行し、どれほど大きな作業でも最後まで終わるまで回し続ける。",
+      "`result` が空のときは最後の AssistantMessage のテキストを成果とみなし、そのまま PR 本文に使うよう変える。",
+      "失敗したら同じプロンプトで新しいセッションを最初から起動し、成功するまで何度でも繰り返すようにする。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。`result` は `success` のときだけ入ります。結果には session_id が必ず含まれるので、上限に達した続きから再開できます。",
+      "上限を外すとオープンエンドな作業で際限なく回り、費用が膨らみます。本番では上限を置くのが基本です。",
+      "上限で止まった途中のテキストを成果として扱うと、未完了の作業を完了として PR にしてしまいます。",
+      "最初からやり直すとそれまでの読み込みや分析が無駄になり、同じ所で再び上限に達するおそれがあります。"
+    ],
+    "explanation": "Agent SDK のループが終わると `ResultMessage` が返り、`subtype` が `success`、`error_max_turns`、`error_max_budget_usd`、`error_during_execution` などの終了理由を示します。`result` フィールドは `success` のときにしか入らないため、必ず `subtype` を確認してから読みます。どの subtype にも `session_id` や `total_cost_usd` が含まれるので、上限に達した場合はその ID を `resume` に渡し、上限を見直して続きから再開できます。上限を外す、途中経過を成果扱いする、毎回最初からやり直す、はいずれも費用か品質の問題を生みます。",
+    "takeaway": "result を読む前に subtype を確認し、上限で止まったら session_id で再開する。",
+    "refs": [
+      { "t": "How the agent loop works", "u": "https://code.claude.com/docs/en/agent-sdk/agent-loop" },
+      { "t": "Work with sessions", "u": "https://code.claude.com/docs/en/agent-sdk/sessions" }
+    ]
+  },
+  {
+    "id": "d1-004",
+    "domain": "D1",
+    "topic": "自作エージェントループの停止条件とツール失敗の扱い",
+    "type": "multi",
+    "scenario": "社内のデータ分析エージェント（Messages API で自作したループ）を本番に出す前のレビューで、「売上データの異常を全部調べて」のような依頼で長時間回り続けることと、ツールが失敗すると同じ呼び出しを延々と繰り返すことが見つかった。",
+    "question": "本番に出す前に加えるべき対策を2つ選べ。",
+    "choices": [
+      "ループに最大反復回数などの停止条件を設け、上限に達したら途中結果と未完了である旨を返して止める。",
+      "Claude の応答テキストに「完了しました」が含まれたらループを抜けるよう、文字列の一致だけで終了を判定する。",
+      "ツールが失敗したときは `tool_result` を返さず、その呼び出しを無かったことにして次のリクエストを送り直す。",
+      "失敗は `is_error: true` の `tool_result` で原因と次の手を伝え、再試行回数に上限を置く。",
+      "反復を減らすため、2回目以降のリクエストでは `tools` を外し、ツールを使わずに最終回答を書かせるようにする。"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。エージェントは必要な手数を予測できないため、最大反復回数などの停止条件で制御を保ちます。",
+      "特定の語句で終了を判定すると、言い回しの違いで止まらなかったり、作業の途中で抜けたりします。",
+      "`tool_use` には必ず `tool_result` を返す必要があり、省くとリクエストがエラーになります。",
+      "正解。原因と次に試すことを書いたエラーは Claude の回復を助け、再試行の上限が無限の繰り返しを防ぎます。",
+      "ツール結果を返すリクエストでは最初と同じ `tools` を送る必要があり、外すと調査そのものができません。"
+    ],
+    "explanation": "エージェントは手順の数を事前に決められない問題に使うため、最大反復回数のような停止条件を設けて制御を保つことが推奨されています。ツールが失敗したときは、`is_error: true` を付けた `tool_result` で何が起きて次に何を試せばよいかを返すと、Claude は別の方法を選んだり利用者に説明したりできます。ただし Claude が同じツールを再び呼ぶこともあるので、ループ側で再試行回数を制限します。語句での終了判定、結果の省略、`tools` を外すことは、いずれも誤動作かエラーの原因になります。",
+    "takeaway": "自作ループには停止条件と再試行上限を置き、ツールの失敗は is_error で Claude に伝える。",
+    "refs": [
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" },
+      { "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" }
+    ]
+  },
+  {
+    "id": "d1-005",
+    "domain": "D1",
+    "topic": "コーディネーターからサブエージェントへの委任の書き方",
+    "type": "single",
+    "scenario": "市場調査用のマルチエージェントシステムで、「EV 用電池のサプライチェーンを調べて」という依頼に対し、リードエージェントが3つのサブエージェントへ「EV 電池について調べて」とだけ指示した。結果、2つが同じ電池メーカーの記事を重複して調べ、残る1つは数年前の価格動向をまとめてきた。",
+    "question": "最も効果的な改善はどれか。",
+    "choices": [
+      "サブエージェントを3つから6つに増やし、重複があっても全体として調査範囲が網羅される確率を上げる。",
+      "サブエージェント同士が途中経過を頻繁に送り合えるようにし、重複に気づいたら各自で分担を調整させる。",
+      "リードが各サブエージェントに、目的・出力形式・使う情報源の指針・担当範囲の境界を明示して委任する。",
+      "リードの統合段階に重複と古い情報を取り除く後処理を加え、最終レポートの品質だけは保てるようにする。"
+    ],
+    "answer": [2],
+    "why": [
+      "曖昧な指示のまま数を増やすと重複が増え、トークンの消費だけが大きくなります。",
+      "頻繁な状況報告はエージェント同士の気を散らす原因になり、分担の曖昧さという根本も解消しません。",
+      "正解。各タスクに目的、出力形式、ツールと情報源の指針、明確な境界を与えると、重複や取り違えが減ります。",
+      "後処理は症状を隠すだけで、重複した調査や古い情報の収集に使ったコストは戻りません。"
+    ],
+    "explanation": "Anthropic の調査システムでは、リードエージェントが短く曖昧な指示を出すと、サブエージェントがタスクを取り違えたり同じ調査を重複したりしたと報告されています。そこで各サブエージェントへの委任には、目的、出力形式、使うツールと情報源の指針、明確なタスクの境界を含めるようにしました。サブエージェントは親の会話を見られないため、委任文に書かれたことが判断材料のすべてです。数を増やす、相互連絡を増やす、後処理で取り繕う、はいずれも原因である委任の曖昧さに手を付けていません。",
+    "takeaway": "委任文には目的・出力形式・情報源・担当範囲を書き、サブエージェントに推測させない。",
+    "diagram": {
+      "caption": "リードは委任ごとに目的・出力形式・情報源・範囲を明示し、担当の重ならないサブエージェントへ割り振る。",
+      "svg": "<svg viewBox='0 0 640 215' role='img' aria-label='リードが担当範囲の異なる3つのサブエージェントへ明示的に委任する'><defs><marker id='m-rf-d1-005' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='220' y='15' width='200' height='44' rx='8'/><text x='320' y='42' text-anchor='middle' class='b'>リードエージェント</text><rect class='box' x='20' y='130' width='180' height='44' rx='8'/><text x='110' y='157' text-anchor='middle'>範囲: 原材料の調達</text><rect class='box' x='230' y='130' width='180' height='44' rx='8'/><text x='320' y='157' text-anchor='middle'>範囲: セルの製造</text><rect class='box' x='440' y='130' width='180' height='44' rx='8'/><text x='530' y='157' text-anchor='middle'>範囲: リサイクル</text><line x1='300' y1='59' x2='120' y2='128' stroke='currentColor' marker-end='url(#m-rf-d1-005)'/><line x1='320' y1='59' x2='320' y2='128' stroke='currentColor' marker-end='url(#m-rf-d1-005)'/><line x1='340' y1='59' x2='520' y2='128' stroke='currentColor' marker-end='url(#m-rf-d1-005)'/><text x='320' y='202' text-anchor='middle' class='s'>委任ごとに 目的・出力形式・情報源・範囲 を明示</text></svg>"
+    },
+    "refs": [
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" }
+    ]
+  },
+  {
+    "id": "d1-006",
+    "domain": "D1",
+    "topic": "問いの複雑さに応じてサブエージェントの規模を決める",
+    "type": "single",
+    "scenario": "社内規程を調べるマルチエージェントの調査システムで、「有給休暇の繰越上限は何日か」という単純な質問に対し、リードエージェントが8つのサブエージェントを並列に起動した。回答は正しかったが、数分かかり、費用も通常の質問の何倍にもなった。",
+    "question": "最も適切な改善はどれか。",
+    "choices": [
+      "サブエージェントのモデルを小さいものに替え、8つ起動しても1つあたりの単価が下がるようにして費用を抑える。",
+      "サブエージェントの起動数を常に1つに固定し、どれほど広い調査依頼でも単一のエージェントで処理させる。",
+      "各サブエージェントの `maxTurns` を下げて1つあたりの調査を短く打ち切り、全体の所要時間を縮める。",
+      "リードのプロンプトに、問いの複雑さに応じたサブエージェント数とツール呼び出し数の目安を書き込む。"
+    ],
+    "answer": [3],
+    "why": [
+      "単価を下げても不要な並列起動は続き、時間がかかる原因と無駄な作業はそのまま残ります。",
+      "固定すると、広い比較や複雑な調査で並列化の利点を失います。規模は問いに合わせて変えるべきです。",
+      "打ち切りで時間は縮んでも、不要な起動は減らず、複雑な問いでは調査が足りなくなります。",
+      "正解。単純な事実確認は1つのエージェントと少数のツール呼び出し、複雑な調査は多数で分担、といった目安をリードに与えます。"
+    ],
+    "explanation": "Anthropic の調査システムでは、初期のエージェントが単純な質問にも多数のサブエージェントを起動するなど、問いに見合わない労力をかける問題がありました。対策として、単純な事実確認は1つのエージェントで3〜10回程度のツール呼び出し、直接の比較は2〜4つのサブエージェント、複雑な調査はそれ以上で責任を分ける、といった規模の目安をプロンプトに組み込んでいます。リードは自分の判断でいくつ起動するかを決めるので、その判断の基準を与えるのが最も直接的です。モデルの変更や打ち切りは症状を抑えるだけで、一律の固定は複雑な問いへの対応力を損ないます。",
+    "takeaway": "サブエージェントの数は問いの複雑さに合わせ、その目安をリードのプロンプトに書く。",
+    "refs": [
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" }
+    ]
+  },
+  {
+    "id": "d1-007",
+    "domain": "D1",
+    "topic": "大きな成果物は外部に保存し参照だけを返す",
+    "type": "single",
+    "scenario": "四半期の財務レポートを作るマルチエージェントシステムで、部門ごとのサブエージェントが数百行の明細表を作り、全文をコーディネーターに返している。最終レポートでは数値の転記ミスや行の欠落が起き、コーディネーターのトークン消費も大きくなっている。",
+    "question": "最も効果的な設計の変更はどれか。",
+    "choices": [
+      "コーディネーターのモデルを最上位のものに替え、長い明細表を正確に転記できる能力を上げて対応する。",
+      "サブエージェントが表を共有ストレージに保存し、コーディネーターには保存場所と要約だけを返す。",
+      "サブエージェントに明細表を数行に要約させ、コーディネーターが受け取る分量そのものを小さくする。",
+      "全サブエージェントの会話履歴をコーディネーターに渡し、明細表が作られた経緯もあわせて確認させる。"
+    ],
+    "answer": [1],
+    "why": [
+      "能力を上げても、同じ大きな表をコーディネーター経由で写し直す構造は変わらず、転記の機会とトークン消費が残ります。",
+      "正解。成果物を外部に保存して軽い参照だけを渡せば、コーディネーター経由の写し直しで情報が欠けず、トークンも節約できます。",
+      "明細を数行に縮めると、最終レポートに必要な数値そのものが失われます。",
+      "会話履歴まで渡すとコーディネーターのコンテキストがさらに膨らみ、転記ミスの原因も減りません。"
+    ],
+    "explanation": "Anthropic の調査システムでは、サブエージェントが成果物を外部のシステムに保存し、コーディネーターには軽い参照だけを返す方法が紹介されています。すべてをコーディネーター経由で受け渡すと、伝言ゲームのように情報が欠けたり変わったりし、そのたびにトークンも消費します。この方法はコード、レポート、データの可視化のような構造化された出力で特に効果があるとされています。モデルの格上げや要約、履歴の追加は、写し直しという原因を残したままです。",
+    "takeaway": "大きな構造化出力はサブエージェントが外部に保存し、コーディネーターには参照を渡す。",
+    "diagram": {
+      "caption": "サブエージェントは明細表を共有ストレージに書き、コーディネーターはパスと要約だけを受け取る。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='サブエージェントが成果物をストレージに保存しコーディネーターは参照だけ受け取る'><defs><marker id='m-rf-d1-007' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='20' width='170' height='44' rx='8'/><text x='105' y='47' text-anchor='middle'>サブエージェント A</text><rect class='box' x='20' y='78' width='170' height='44' rx='8'/><text x='105' y='105' text-anchor='middle'>サブエージェント B</text><rect class='box' x='20' y='136' width='170' height='44' rx='8'/><text x='105' y='163' text-anchor='middle'>サブエージェント C</text><rect class='okb' x='250' y='60' width='150' height='80' rx='8'/><text x='325' y='95' text-anchor='middle' class='b'>共有ストレージ</text><text x='325' y='118' text-anchor='middle' class='s'>明細表を保存</text><rect class='hlb' x='460' y='70' width='160' height='60' rx='8'/><text x='540' y='105' text-anchor='middle' class='b'>コーディネーター</text><line x1='190' y1='42' x2='248' y2='78' stroke='currentColor' marker-end='url(#m-rf-d1-007)'/><line x1='190' y1='100' x2='248' y2='100' stroke='currentColor' marker-end='url(#m-rf-d1-007)'/><line x1='190' y1='158' x2='248' y2='122' stroke='currentColor' marker-end='url(#m-rf-d1-007)'/><line x1='400' y1='100' x2='458' y2='100' class='hl' stroke='currentColor' marker-end='url(#m-rf-d1-007)'/><text x='540' y='158' text-anchor='middle' class='s'>パスと要約だけ受け取る</text></svg>"
+    },
+    "refs": [
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" }
+    ]
+  },
+  {
+    "id": "d1-008",
+    "domain": "D1",
+    "topic": "マルチエージェント構成が向く仕事と向かない仕事",
+    "type": "multi",
+    "scenario": "ソリューションアーキテクトが、顧客から「すべての業務をコーディネーターとサブエージェントの構成にしたい」と相談された。費用と効果の観点から、マルチエージェント構成の向き不向きを説明する。",
+    "question": "説明として正しいものを2つ選べ。",
+    "choices": [
+      "並行して調べられる独立した方向が多く、結果の価値が高い幅広い調査では、マルチエージェントの利点が出やすい。",
+      "各サブエージェントの文脈が小さく済むため、マルチエージェント構成は単一エージェントより総トークン数が少ない。",
+      "サブエージェントは親の会話を自動で受け継ぐので、委任文を短くしても文脈の不足はほとんど起こらない。",
+      "部分同士が密に依存し合うコーディング作業の多くは並列化しにくく、マルチエージェントの利点が出にくい。",
+      "サブエージェントを増やすほど品質は比例して上がるため、単純な質問にも多数を並列に起動するのがよい。"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。独立した方向を並列に探れる、価値の高い幅広い調査は、マルチエージェント構成が最も効果を出す場面です。",
+      "マルチエージェント構成は通常のチャットの何倍ものトークンを使います。各文脈が小さくても総量は増えます。",
+      "サブエージェントは（fork でない限り）新しい文脈で始まり、親から渡るのは委任のプロンプトだけです。",
+      "正解。依存が強く並列化しにくいコーディング作業の多くは、現状ではマルチエージェントに向かないとされています。",
+      "単純な質問に多数を起動するのは典型的な失敗で、時間と費用がかかるだけです。"
+    ],
+    "explanation": "Anthropic の報告では、マルチエージェントの調査システムは単一エージェントより大幅に良い結果を出した一方、通常のチャットの約15倍のトークンを使いました。そのため、この構成の経済性が成り立つのは、タスクの価値が高く、独立した方向を並列に調べられる幅広い調査です。すべてのエージェントが同じ文脈を共有する必要がある作業や、依存が多いコーディング作業の多くは向かないとされています。サブエージェントは親の会話を受け継がないので、委任文に必要な情報を書く必要がある点も設計上の前提です。",
+    "takeaway": "マルチエージェントは価値が高く並列化できる幅広い調査向きで、トークンは大幅に増える。",
+    "refs": [
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" },
+      { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" }
+    ]
+  },
+  {
+    "id": "d1-009",
+    "domain": "D1",
+    "topic": "サブエージェントへ渡す文脈は Agent ツールの prompt だけ",
+    "type": "single",
+    "scenario": "Agent SDK で作った障害調査エージェントが、ログから原因を `src/billing/invoice.ts` の142行目と特定し、エラーメッセージも確認した。その後 `fixer` サブエージェントに修正を任せたところ、fixer はリポジトリ全体を検索し直したうえ、別のファイルを修正してしまった。",
+    "code": "{\"type\": \"tool_use\", \"name\": \"Agent\", \"input\": {\n  \"subagent_type\": \"fixer\",\n  \"prompt\": \"先ほど特定したバグを修正してください。\"\n}}",
+    "question": "最も適切な改善はどれか。",
+    "choices": [
+      "Agent ツールの prompt に、ファイルパス、行番号、エラーメッセージなど判明した事実を直接書いて渡す。",
+      "fixer の `tools` に親と同じツールをすべて与え、親が読んだファイルを自分で読み直せるようにしておく。",
+      "サブエージェントは親の会話を受け取るので、親の最後の応答に原因をはっきり書いてから委任させる。",
+      "fixer の `AgentDefinition.prompt` に、親が直前に調べた内容を参照してから作業するよう一文を加える。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。fork でないサブエージェントは親の会話を持たずに始まり、親から渡せるのは Agent ツールの prompt だけです。",
+      "ツールを増やしても、どのファイルのどの行が原因かという親の知見は伝わらず、探し直しは続きます。",
+      "サブエージェントは親の会話履歴やツール結果を受け取らないため、親の応答に書いても届きません。",
+      "システムプロンプトは定義時に固定された文で、実行時に親が調べた内容を参照する手段にはなりません。"
+    ],
+    "explanation": "Agent SDK のサブエージェントは、fork でない限り新しいコンテキストで始まります。受け取るのは自分のシステムプロンプト（`AgentDefinition.prompt`）、Agent ツールの prompt、プロジェクトの CLAUDE.md、ツール定義で、親の会話履歴、ツール結果、親のシステムプロンプトは含まれません。そのため、親が見つけたファイルパス、エラーメッセージ、決定事項は、委任のプロンプトに直接書く必要があります。「先ほどの」のような指示語は、サブエージェントからは何も指していません。",
+    "takeaway": "サブエージェントに必要な事実は、Agent ツールの prompt に具体的に書いて渡す。",
+    "diagram": {
+      "caption": "親からサブエージェントへ渡るのは Agent ツールの prompt だけで、親の会話履歴は渡らない。",
+      "svg": "<svg viewBox='0 0 640 185' role='img' aria-label='親からサブエージェントへは Agent ツールの prompt だけが渡り会話履歴は渡らない'><defs><marker id='m-rf-d1-009' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='25' width='200' height='60' rx='8'/><text x='120' y='50' text-anchor='middle' class='b'>親エージェント</text><text x='120' y='72' text-anchor='middle' class='s'>会話履歴・読んだファイル</text><rect class='box' x='420' y='25' width='200' height='60' rx='8'/><text x='520' y='50' text-anchor='middle' class='b'>サブエージェント</text><text x='520' y='72' text-anchor='middle' class='s'>新しいコンテキスト</text><line x1='220' y1='60' x2='418' y2='60' class='hl' stroke='currentColor' marker-end='url(#m-rf-d1-009)'/><text x='320' y='48' text-anchor='middle' class='hl-t'>Agent の prompt だけ</text><rect class='ngb' x='20' y='115' width='200' height='44' rx='8'/><text x='120' y='142' text-anchor='middle'>親の会話履歴</text><line x1='220' y1='137' x2='418' y2='137' class='life' stroke='currentColor'/><rect class='ghost' x='420' y='115' width='200' height='44' rx='8'/><text x='520' y='142' text-anchor='middle' class='ng-t'>渡らない</text></svg>"
+    },
+    "refs": [
+      { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" }
+    ]
+  },
+  {
+    "id": "d1-010",
+    "domain": "D1",
+    "topic": "サブエージェントのツールを tools で絞る",
+    "type": "single",
+    "scenario": "Agent SDK（Python）でコードレビュー用のサブエージェント `reviewer` を定義した。レビューだけをさせるつもりだったが、ログを見ると reviewer が指摘箇所を自分で `Edit` して書き換えていた。",
+    "code": "options = ClaudeAgentOptions(\n    permission_mode=\"acceptEdits\",\n    allowed_tools=[\"Read\", \"Grep\", \"Glob\", \"Agent\", \"Edit\"],\n    agents={\n        \"reviewer\": AgentDefinition(\n            description=\"コードの品質とセキュリティをレビューする\",\n            prompt=\"あなたはレビュー担当です。問題点を指摘してください。\",\n        ),\n    },\n)",
+    "question": "reviewer がファイルを編集できないようにする最も確実な変更はどれか。",
+    "choices": [
+      "reviewer の prompt に「ファイルを編集してはならない」と強い言葉で書き、編集を思いとどまらせる。",
+      "メインの `allowed_tools` から `Edit` を外し、サブエージェントも含めてファイルを編集できない構成に切り替える。",
+      "reviewer に `tools=[\"Read\", \"Grep\", \"Glob\"]` を指定し、読み取り系のツールだけを与える。",
+      "reviewer の `model` を軽いモデルに替え、編集のような手順の多い操作を選びにくくして抑える。"
+    ],
+    "answer": [2],
+    "why": [
+      "プロンプトの禁止はモデルの判断に任されるため、守られない回があり得ます。",
+      "`allowed_tools` は列挙したツールを自動承認するだけで、外しても `acceptEdits` ではファイル編集が承認されます。",
+      "正解。`tools` を省くとサブエージェントは利用可能なツールをすべて受け継ぎます。読み取り系だけを列挙すれば編集できません。",
+      "モデルを替えても使えるツールは同じで、編集を防ぐ仕組みにはなりません。"
+    ],
+    "explanation": "`AgentDefinition` の `tools` を省略すると、サブエージェントはサブエージェントに使えるすべてのツールを受け継ぎます。読み取り専用のレビュー担当なら `[\"Read\", \"Grep\", \"Glob\"]` のように列挙して、編集やコマンド実行の手段そのものを与えないのが確実です。`allowed_tools` は承認を省くための設定で、列挙しないツールも使える状態のまま残り、承認は権限モードに従います。プロンプトでの禁止やモデルの変更は、行動を確実に制限する方法ではありません。",
+    "takeaway": "サブエージェントの権限はプロンプトでなく AgentDefinition の tools で絞る。",
+    "refs": [
+      { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" },
+      { "t": "How the agent loop works", "u": "https://code.claude.com/docs/en/agent-sdk/agent-loop" }
+    ]
+  },
+  {
+    "id": "d1-011",
+    "domain": "D1",
+    "topic": "サブエージェントの入れ子と支出に上限を設ける",
+    "type": "multi",
+    "scenario": "Agent SDK で全サービスのエラー処理を監査するエージェントを動かしたところ、サブエージェントがさらに自分のサブエージェントを起動して木のように増え、1回の実行の費用が想定の数倍になった。",
+    "question": "増え方と費用に確実な上限を設ける設定を2つ選べ。",
+    "choices": [
+      "`env` で `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` を渡し、入れ子の起動を止める。",
+      "各サブエージェントの description に「他のエージェントを起動しないこと」と書き足し、入れ子の起動を防ぐ。",
+      "`max_budget_usd` を設定し、サブエージェント分も含む支出が上限に達したら以後の起動を止めさせる。",
+      "すべてのサブエージェントの `model` を軽いモデルにし、入れ子で数が増えても1つあたりの費用で吸収する。",
+      "メインの `max_turns` だけを小さくし、サブエージェントの数や入れ子の深さもあわせて抑えられるようにする。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。入れ子の深さは既定で3層まで許され、`1` にすると配下のサブエージェントは自分では起動せず作業を自分で行います。",
+      "description は委任先を選ぶための説明で、起動を禁止する仕組みではありません。",
+      "正解。予算上限はサブエージェントの支出も数え、上限に達すると新たな起動は `Budget limit reached` で拒否されます。",
+      "単価を下げても増え方そのものには上限がかからず、規模によっては費用が膨らみ続けます。",
+      "`max_turns` はメインのループの手数で、1つのターンで多数のサブエージェントを起動する増え方は抑えられません。"
+    ],
+    "explanation": "Claude は自分でサブエージェントを起動する時期と数を決め、サブエージェントもさらに起動できるため、1つのプロンプトがエージェントの木に育つことがあります。上限は、入れ子の深さ（`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`）、同時実行数（`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`）、クエリ全体の支出（`max_budget_usd` / `maxBudgetUsd`）で設定できます。深さと同時実行数は `env` オプションで環境変数として渡し、TypeScript では `env` が環境を置き換えるので `process.env` を展開して含めます。説明文やプロンプトでの指示は Claude を誘導するだけなので、確実な上限には設定値を使います。",
+    "takeaway": "サブエージェントの木は深さ・同時実行数・予算の設定値で上限をかける。",
+    "refs": [
+      { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" },
+      { "t": "How the agent loop works", "u": "https://code.claude.com/docs/en/agent-sdk/agent-loop" }
+    ]
+  },
+  {
+    "id": "d1-012",
+    "domain": "D1",
+    "topic": "委任先の選ばれ方は description で決まる",
+    "type": "single",
+    "scenario": "経理部門向けのエージェントに請求書監査のサブエージェントを定義した。しかし「先月の請求書 CSV に税率の誤りがないか確認して」と頼んでも、メインエージェントが自分で全 CSV を読み込んで作業し、コンテキストが大きく膨らんでしまう。",
+    "code": "agents={\n    \"invoice-auditor\": AgentDefinition(\n        description=\"Helper agent\",\n        prompt=\"あなたは請求書監査の専門家です。税率・金額・\"\n               \"取引先コードを次の手順で照合します。…（約80行）\",\n        tools=[\"Read\", \"Grep\"],\n    ),\n}",
+    "question": "委任されるようにする最も直接的な変更はどれか。",
+    "choices": [
+      "invoice-auditor の prompt に監査の手順をさらに詳しく書き足し、専門性を高めて選ばれやすくしておく。",
+      "description に、請求書の税率や金額を監査する依頼で使うことなど、使うべき場面を具体的に書く。",
+      "invoice-auditor の `tools` を増やし、メインエージェントより多くの作業をこなせる構成にして優先させる。",
+      "invoice-auditor の `model` を最上位のモデルにし、メインエージェントが委任先として重く見るようにする。"
+    ],
+    "answer": [1],
+    "why": [
+      "prompt はサブエージェントが動くときのシステムプロンプトで、委任先を選ぶ判断には description が使われます。",
+      "正解。Claude はタスクと各サブエージェントの description を照らして委任を決めるため、使う場面を具体的に書きます。",
+      "使えるツールの多さは委任先の選択基準ではなく、読み取り専用にしたい監査役の制限も崩れます。",
+      "モデルの指定はサブエージェントが動くときの設定で、委任されるかどうかの判断には効きません。"
+    ],
+    "explanation": "Claude はタスクの内容と各サブエージェントの `description` を照らし合わせて、委任するかどうかと委任先を決めます。「Helper agent」のような説明では、どの依頼に使うべきか判断できません。使う場面を具体的に書き、詳細な手順はサブエージェントが動くときに読み込まれるシステムプロンプト側に置くのが基本です。確実に使わせたい場合は、プロンプトでサブエージェント名を明示して依頼する方法もあります。",
+    "takeaway": "サブエージェントを選ばせたいなら、description に使うべき場面を具体的に書く。",
+    "refs": [
+      { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" },
+      { "t": "Create custom subagents", "u": "https://code.claude.com/docs/en/sub-agents" }
+    ]
+  },
+  {
+    "id": "d1-013",
+    "domain": "D1",
+    "topic": "必須の前提手順をフックで強制する",
+    "type": "single",
+    "scenario": "保険会社の契約手続きエージェントは、`verify_policyholder`（契約者の本人確認）が成功してから `change_beneficiary`（受益者の変更）を呼ぶ決まりになっている。システムプロンプトにそう書いてあるが、監査ログでは本人確認を経ずに受益者が変更された例がまれに見つかった。",
+    "question": "この順序を確実に守らせる最も適切な対応はどれか。",
+    "choices": [
+      "システムプロンプトの手順の記述を太字と「必ず」で強調し、本人確認を飛ばさないよう強く念を押す。",
+      "受益者変更の結果を `PostToolUse` フックで確認し、本人確認が無かった場合は利用者に警告を表示して知らせる。",
+      "`PreToolUse` フックで、同じセッションで本人確認が済んでいなければ受益者変更の呼び出しを deny する。",
+      "本人確認と受益者変更を同じツールの description に並べて書き、順番に呼ぶべきことを伝わりやすくする。"
+    ],
+    "answer": [2],
+    "why": [
+      "強調してもプロンプトに従うかはモデルの判断で、まれに飛ばす問題は残ります。",
+      "`PostToolUse` はツールが実行された後に動くため、受益者はすでに変更されています。",
+      "正解。`PreToolUse` フックはツールの実行前に動くアプリ側のコードなので、条件を満たさない呼び出しを確実に止められます。",
+      "説明文を工夫しても誘導にとどまり、順序を飛ばす呼び出しを止める仕組みにはなりません。"
+    ],
+    "explanation": "例外があってはならない手順は、プロンプトではなくハーネス側で強制します。Agent SDK の `PreToolUse` フックはツールの実行前に呼ばれ、`permissionDecision: \"deny\"` と理由を返すとその呼び出しは実行されず、Claude は理由を受け取って本人確認から始め直せます。本人確認の成功はフックのコード側でセッションごとに記録しておき、それを条件に判定します。`PostToolUse` は事後の監査には使えますが、取り消せない操作の防止には間に合いません。",
+    "takeaway": "必ず守らせたい手順の順序は、プロンプトではなく PreToolUse フックで強制する。",
+    "diagram": {
+      "caption": "PreToolUse フックが本人確認の記録を照合し、確認済みなら実行、未確認なら deny して理由を Claude に返す。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='PreToolUse フックで本人確認済みのときだけ受益者変更を実行する'><defs><marker id='m-rf-d1-013' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='75' width='160' height='50' rx='8'/><text x='100' y='105' text-anchor='middle'>Claude が変更を要求</text><rect class='hlb' x='230' y='75' width='160' height='50' rx='8'/><text x='310' y='105' text-anchor='middle' class='b'>PreToolUse フック</text><text x='310' y='150' text-anchor='middle' class='s'>本人確認の記録を照合</text><rect class='okb' x='440' y='20' width='180' height='50' rx='8'/><text x='530' y='50' text-anchor='middle' class='ok-t'>確認済み: 実行</text><rect class='ngb' x='440' y='130' width='180' height='50' rx='8'/><text x='530' y='160' text-anchor='middle' class='ng-t'>未確認: deny</text><line x1='180' y1='100' x2='228' y2='100' stroke='currentColor' marker-end='url(#m-rf-d1-013)'/><line x1='390' y1='90' x2='438' y2='50' stroke='currentColor' marker-end='url(#m-rf-d1-013)'/><line x1='390' y1='110' x2='438' y2='150' stroke='currentColor' marker-end='url(#m-rf-d1-013)'/></svg>"
+    },
+    "refs": [
+      { "t": "Intercept and control agent behavior with hooks", "u": "https://code.claude.com/docs/en/agent-sdk/hooks" },
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d1-014",
+    "domain": "D1",
+    "topic": "完了の条件を Stop フックで強制する",
+    "type": "single",
+    "scenario": "Claude Code を使うチームの CLAUDE.md には次の1行がある。それでも Claude が「実装が完了しました」と報告した後、CI でテストが失敗していることが週に何度かある。チームは、テストが通るまで Claude が作業を終えられないようにしたい。",
+    "code": "# CLAUDE.md（抜粋）\n- 作業を終える前に必ず `pnpm test` を実行し、すべて通ることを確認する",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "`Stop` フックで `pnpm test` を実行し、失敗したら終了コード2で出力を返して作業を続けさせる。",
+      "CLAUDE.md の該当行を IMPORTANT と大文字で強調し、ファイルの先頭に移して見落とされにくくする。",
+      "`PostToolUse` フックで `Edit` のたびに全テストを実行し、失敗しても結果をログに残すだけにする。",
+      "作業の最後に「テストは通りましたか」と確認するよう利用者に頼み、人が手で確かめる運用に変える。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。`Stop` フックは Claude がターンを終えようとするたびに動き、終了コード2なら stderr を理由として作業を続けさせます。",
+      "CLAUDE.md は指針で、強調しても従うかどうかは Claude の判断に残ります。",
+      "ログに残すだけでは Claude に結果が届かず、完了報告を止めることもできません。",
+      "人の確認に頼ると見落としは減らず、Claude が自分で直して確認するループも作れません。"
+    ],
+    "explanation": "CLAUDE.md の記述は Claude が状況に応じて判断する指針で、ほとんどの場合は守られても毎回とは限りません。必ず満たしたい完了条件は、ハーネスが実行する `Stop` フックにします。たとえば `.claude/settings.json` の `Stop` に `pnpm test 1>&2 || exit 2` を登録すると、テストが失敗している間は出力が理由として Claude に返り、直してから終えるようになります。無限に続かないよう、連続した継続には上限があり、フックは `stop_hook_active` を見て解決しない条件で止め続けないようにします。",
+    "takeaway": "「終える前に必ず〜」は CLAUDE.md ではなく Stop フックで強制する。",
+    "refs": [
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" },
+      { "t": "Hooks reference", "u": "https://code.claude.com/docs/en/hooks" }
+    ]
+  },
+  {
+    "id": "d1-015",
+    "domain": "D1",
+    "topic": "セッションをまたぐ引き継ぎの仕組み",
+    "type": "single",
+    "scenario": "Agent SDK のエージェントに、複数のコンテキストウィンドウにまたがってウェブアプリを作らせている。新しいセッションは前の作業を把握できず、途中まで実装された機能を作り直したり、既存のコードを見て「すべて完成した」と早々に宣言したりする。",
+    "question": "最も効果的な改善はどれか。",
+    "choices": [
+      "自動コンパクションのしきい値を下げて早めに要約させ、1つのセッションをできるだけ長く続けさせる。",
+      "新しいセッションの最初のプロンプトに元の依頼文をそのまま再掲し、最初から全体を見直させるようにする。",
+      "各セッションの最後に全ファイルの内容を1つの要約に書き出し、次のセッションのシステムプロンプトに入れておく。",
+      "機能一覧と進捗ファイルを用意し、各セッションは git ログとそれらを読んでから未完了の1機能に取り組む。"
+    ],
+    "answer": [3],
+    "why": [
+      "コンパクションだけでは本番品質のアプリを作り切れないと報告されており、どこまで終わったかの記録も残りません。",
+      "元の依頼文には何が完了したかの情報がなく、作り直しや早すぎる完成宣言は防げません。",
+      "全ファイルの要約は大きく不正確になりやすく、各機能が検証済みかどうかも分かりません。",
+      "正解。テスト済みかどうかを持つ機能一覧、進捗ファイル、git の履歴が次のセッションへの確かな引き継ぎになり、1機能ずつ進めれば途中で途切れません。"
+    ],
+    "explanation": "Anthropic の長時間エージェントの記事では、最初のセッションで機能一覧（各機能に合否の項目を持つ JSON）、進捗ファイル、初期の git コミットを用意し、以後のセッションはそれらと git ログを読んでから最も優先度の高い未完了の機能に1つだけ取り組む方法が紹介されています。1度に多くを作ろうとすると途中でコンテキストが尽きて中途半端な実装が残り、既存の進捗を見て完成と誤認する失敗も起きます。各セッションはテストで確かめてから合否を更新し、コミットと進捗の記録を残して終えます。",
+    "takeaway": "セッションをまたぐ作業は、機能一覧・進捗ファイル・git で状態を引き継ぎ1機能ずつ進める。",
+    "diagram": {
+      "caption": "前のセッションが機能一覧・進捗ファイル・git コミットに状態を書き、次のセッションは最初にそれを読んでから1機能に取り組む。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='機能一覧と進捗ファイルと git でセッション間の状態を引き継ぐ'><defs><marker id='m-rf-d1-015' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='70' width='140' height='60' rx='8'/><text x='90' y='105' text-anchor='middle' class='b'>セッション N</text><text x='90' y='155' text-anchor='middle' class='s'>書き残す</text><rect class='frame' x='210' y='20' width='220' height='160' rx='8'/><rect class='okb' x='225' y='35' width='190' height='40' rx='6'/><text x='320' y='60' text-anchor='middle'>機能一覧（JSON）</text><rect class='okb' x='225' y='80' width='190' height='40' rx='6'/><text x='320' y='105' text-anchor='middle'>進捗ファイル</text><rect class='okb' x='225' y='125' width='190' height='40' rx='6'/><text x='320' y='150' text-anchor='middle'>git コミット</text><rect class='hlb' x='480' y='70' width='140' height='60' rx='8'/><text x='550' y='105' text-anchor='middle' class='b'>セッション N+1</text><text x='550' y='155' text-anchor='middle' class='s'>最初に読んで1機能</text><line x1='160' y1='100' x2='208' y2='100' stroke='currentColor' marker-end='url(#m-rf-d1-015)'/><line x1='430' y1='100' x2='478' y2='100' stroke='currentColor' marker-end='url(#m-rf-d1-015)'/></svg>"
+    },
+    "refs": [
+      { "t": "Effective harnesses for long-running agents", "u": "https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents" }
+    ]
+  },
+  {
+    "id": "d1-016",
+    "domain": "D1",
+    "topic": "プロンプトチェーンの段の間にゲートを置く",
+    "type": "single",
+    "scenario": "契約書から条項を抽出する段と、その抽出結果から顧客向けの要約を書く段の2段で処理するワークフローがある。抽出の段で契約期間や解約条件が欠けたまま次の段へ渡ることがあり、要約に「解約条件の定めはありません」と誤って書かれる事故が起きた。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "2つの段を1回のプロンプトにまとめ、抽出と要約を同時に行わせて段の間の受け渡しを無くしてしまう。",
+      "抽出結果を検査するコードを段の間に置き、必須項目が欠けていれば要約へ進めず再抽出か人の確認へ回す。",
+      "要約の段のプロンプトに、項目が欠けていそうなら推測で補って自然な文章に仕上げるよう指示を書き加える。",
+      "要約の段を最上位のモデルに替え、不完全な抽出結果からでも正しい要約を書けるようにして対応する。"
+    ],
+    "answer": [1],
+    "why": [
+      "1回にまとめると、各段を単純にして精度を上げるというチェーンの利点を失い、欠落を検出する場所も無くなります。",
+      "正解。段の間にプログラムによるチェック（ゲート）を置けば、欠けた入力が後段に流れて誤った断定になるのを止められます。",
+      "推測で補わせると、存在しない条件をもっともらしく書く誤りが増えます。",
+      "後段の能力を上げても、入力に無い情報は正しく書けません。"
+    ],
+    "explanation": "プロンプトチェーンは、タスクを順番に実行する複数の LLM 呼び出しに分け、各段を簡単にして精度を上げるパターンです。途中の段にはプログラムによるチェック（ゲート）を置き、処理がまだ正しい軌道にあるかを確かめられます。この事例では、抽出結果に必須項目がそろっているかをコードで検査し、欠けていれば再抽出や人の確認に回すことで、誤った断定が顧客に届くのを防げます。後段での推測や能力強化は、前段の欠落という原因を残したままです。",
+    "takeaway": "チェーンの段の間にはコードのゲートを置き、不完全な中間結果を後段に流さない。",
+    "diagram": {
+      "caption": "抽出結果をゲートで検査し、必須項目がそろえば要約へ、欠けていれば再抽出か人の確認へ回す。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='抽出と要約の間にゲートを置き不完全な結果を後段に流さない'><defs><marker id='m-rf-d1-016' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='70' width='130' height='50' rx='8'/><text x='85' y='100' text-anchor='middle'>条項の抽出</text><rect class='hlb' x='210' y='60' width='170' height='70' rx='8'/><text x='295' y='90' text-anchor='middle' class='b'>ゲート</text><text x='295' y='113' text-anchor='middle' class='s'>必須項目を検査</text><rect class='okb' x='450' y='20' width='170' height='50' rx='8'/><text x='535' y='50' text-anchor='middle' class='ok-t'>OK: 要約へ</text><rect class='ngb' x='450' y='130' width='170' height='50' rx='8'/><text x='535' y='160' text-anchor='middle' class='ng-t'>NG: 再抽出・人へ</text><line x1='150' y1='95' x2='208' y2='95' stroke='currentColor' marker-end='url(#m-rf-d1-016)'/><line x1='380' y1='85' x2='448' y2='48' stroke='currentColor' marker-end='url(#m-rf-d1-016)'/><line x1='380' y1='105' x2='448' y2='152' stroke='currentColor' marker-end='url(#m-rf-d1-016)'/></svg>"
+    },
+    "refs": [
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" }
+    ]
+  },
+  {
+    "id": "d1-017",
+    "domain": "D1",
+    "topic": "PostToolUse フックでツール結果の形式をそろえる",
+    "type": "single",
+    "scenario": "外部ベンダーが提供する CRM の MCP サーバーを Agent SDK のエージェントにつないでいる。注文の日付がレコードごとに異なる形式で返るため、Claude が `05/12/2026` を5月12日と読むなどの誤りが出ている。MCP サーバー側は変更できない。",
+    "code": "// mcp__crm__get_orders の結果（抜粋）\n[{\"order_id\": \"A-101\", \"ordered_at\": 1796428800},\n {\"order_id\": \"A-102\", \"ordered_at\": \"05/12/2026\"},\n {\"order_id\": \"A-103\", \"ordered_at\": \"2026-12-05T09:00:00+09:00\"}]",
+    "question": "最も確実な対応はどれか。",
+    "choices": [
+      "`PostToolUse` フックで日付を ISO 8601 にそろえ、`updatedToolOutput` で結果を置き換える。",
+      "システムプロンプトに日付の形式が混在していることを書き添え、Claude に毎回それぞれの形式を判断させる。",
+      "このツールに `PreToolUse` フックを付け、呼び出しの引数に日付を ISO 8601 で返すよう求める項目を加える。",
+      "`PostToolUse` フックの `additionalContext` で日付は日本式で読むよう添え、元の結果はそのまま渡しておく。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。`updatedToolOutput` は Claude が見る前にツールの出力を置き換えられ、MCP ツールにも使えます。形式をコードでそろえるので解釈の揺れが無くなります。",
+      "形式の判断を Claude に任せる限り、`05/12/2026` のような曖昧な値の誤読は残ります。",
+      "サーバーが受け付けない引数を足しても結果の形式は変わらず、呼び出しがエラーになるおそれもあります。",
+      "読み方の注意を添えても値は混在したままで、Unix 時刻の変換や曖昧な日付の解釈は Claude 任せです。"
+    ],
+    "explanation": "ツールの結果を Claude が読む前に決まった形へそろえる処理は、`PostToolUse` フックに向いています。`hookSpecificOutput.updatedToolOutput` を返すと、組み込みツールでも MCP ツールでも Claude が見る出力を置き換えられます（MCP ツールでは文字列か content ブロックの配列を返します）。日付の正規化のように規則で決まる変換はコードで行うほうが確実で、Claude は統一された値だけを扱えます。なお、このフックは Claude が見る内容を変えるだけで、ツールはすでに実行済みです。",
+    "takeaway": "変更できないツールの出力の揺れは、PostToolUse フックの updatedToolOutput でそろえる。",
+    "diagram": {
+      "caption": "MCP ツールの結果を PostToolUse フックが ISO 8601 にそろえてから Claude に渡す。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='PostToolUse フックがツール結果の日付をそろえてから Claude に渡す'><defs><marker id='m-rf-d1-017' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='60' width='160' height='50' rx='8'/><text x='100' y='90' text-anchor='middle'>MCP ツール</text><rect class='hlb' x='240' y='50' width='170' height='70' rx='8'/><text x='325' y='80' text-anchor='middle' class='b'>PostToolUse</text><text x='325' y='103' text-anchor='middle' class='s'>日付を ISO 8601 に</text><rect class='okb' x='470' y='60' width='150' height='50' rx='8'/><text x='545' y='90' text-anchor='middle'>Claude</text><line x1='180' y1='85' x2='238' y2='85' stroke='currentColor' marker-end='url(#m-rf-d1-017)'/><line x1='410' y1='85' x2='468' y2='85' stroke='currentColor' marker-end='url(#m-rf-d1-017)'/><text x='209' y='72' text-anchor='middle' class='ng-t'>混在</text><text x='439' y='72' text-anchor='middle' class='ok-t'>統一</text><text x='320' y='152' text-anchor='middle' class='s'>updatedToolOutput で置き換え</text></svg>"
+    },
+    "refs": [
+      { "t": "Intercept and control agent behavior with hooks", "u": "https://code.claude.com/docs/en/agent-sdk/hooks" },
+      { "t": "Hooks reference", "u": "https://code.claude.com/docs/en/hooks" }
+    ]
+  },
+  {
+    "id": "d1-018",
+    "domain": "D1",
+    "topic": "updatedInput は入力全体を置き換える",
+    "type": "single",
+    "scenario": "データ分析エージェントの `mcp__warehouse__run_query` ツールで、取得行数が多すぎる呼び出しを1000行に抑える `PreToolUse` フックを書いた。導入後、行数の大きい呼び出しだけが「sql is required」というエラーで失敗するようになった。",
+    "code": "async def cap_rows(input_data, tool_use_id, context):\n    if input_data[\"tool_input\"].get(\"max_rows\", 0) > 1000:\n        return {\"hookSpecificOutput\": {\n            \"hookEventName\": \"PreToolUse\",\n            \"permissionDecision\": \"allow\",\n            \"updatedInput\": {\"max_rows\": 1000},\n        }}\n    return {}",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "`permissionDecision` を `\"ask\"` に変え、上書きした入力を利用者に見せてから承認を得る流れにする。",
+      "`updatedInput` を使わず、`input_data[\"tool_input\"]` を直接書き換えてから空のオブジェクトを返す。",
+      "フックを `PostToolUse` に移し、ツールの実行後に結果の行数を1000行までに切り詰めるようにする。",
+      "`updatedInput` に元の入力の全項目を含め、`max_rows` だけを1000に替えた新しい辞書を返す。"
+    ],
+    "answer": [3],
+    "why": [
+      "承認の流れを変えても、`sql` などが抜けた入力のままなのでエラーは解消しません。",
+      "元の `tool_input` を直接書き換えるのではなく、新しいオブジェクトを返すよう案内されています。",
+      "実行後に切り詰めても重いクエリはすでに走っており、入力を抑えるという目的を果たせません。",
+      "正解。`updatedInput` は入力オブジェクト全体を置き換えるため、変えない項目も含めて返す必要があります。"
+    ],
+    "explanation": "`PreToolUse` フックの `updatedInput` は、ツールの入力パラメーターを実行前に変更しますが、部分的なマージではなく入力オブジェクト全体の置き換えです。そのため `{\"max_rows\": 1000}` だけを返すと `sql` や `database` が失われ、ツールがエラーになります。元の入力を展開したうえで変更する項目だけを上書きした新しいオブジェクトを返します。`\"allow\"` と組み合わせれば変更後の入力を自動承認し、`\"ask\"` なら利用者に変更後の入力を見せて確認できます。",
+    "takeaway": "updatedInput は全体置換なので、元の入力を展開して変える項目だけ上書きする。",
+    "refs": [
+      { "t": "Intercept and control agent behavior with hooks", "u": "https://code.claude.com/docs/en/agent-sdk/hooks" },
+      { "t": "Hooks reference", "u": "https://code.claude.com/docs/en/hooks" }
+    ]
+  },
+  {
+    "id": "d1-019",
+    "domain": "D1",
+    "topic": "複数のフックの決定が食い違うとき",
+    "type": "single",
+    "scenario": "Agent SDK の `Bash` に2つの `PreToolUse` フックを登録している。フックAは `git` で始まるコマンドに `allow` を返し、フックBは `push --force` を含むコマンドに `deny` を返す。Claude が `git push --force origin main` を実行しようとした。",
+    "question": "このとき起きることとして正しいものはどれか。",
+    "choices": [
+      "登録順で先にあるフックAの allow が採用され、`git push --force` はそのまま実行される。",
+      "決定が矛盾するためフックが失敗扱いになり、呼び出しは通常の権限の確認へそのまま進む。",
+      "フックBの deny が優先されて呼び出しは実行されず、Claude は deny の理由を受け取る。",
+      "後から登録したフックBの結果が上書きするため、登録順を入れ替えればフックAの allow になる。"
+    ],
+    "answer": [2],
+    "why": [
+      "決定の採否は登録順ではなく、最も制限の強いものが選ばれます。",
+      "食い違いは失敗ではなく、優先順位に従って1つの決定にまとめられます。",
+      "正解。複数の `PreToolUse` フックの決定が食い違うと deny が最優先になり、1つでも deny があれば呼び出しは止まります。",
+      "マッチしたフックは並列に動き、完了順も決まっていないため、登録順で結果は変わりません。"
+    ],
+    "explanation": "イベントが発生すると、マッチしたフックは並列に実行されます。権限の決定は最も制限の強いものが適用され、優先順位は deny、defer、ask、allow の順です。そのため1つのフックが deny を返せば、他のフックが allow を返していても呼び出しは実行されず、Claude は拒否の理由を受け取ります。完了順は決まっていないので、各フックは他のフックが先に動いた前提に頼らず、独立して判断するように書きます。",
+    "takeaway": "PreToolUse フックは並列に動き、決定は deny > defer > ask > allow の順で最も厳しいものが勝つ。",
+    "diagram": {
+      "caption": "2つのフックの決定は最も制限の強いものにまとめられ、deny があれば実行されない。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='複数のフックの決定は最も制限の強い deny にまとめられる'><defs><marker id='m-rf-d1-019' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='25' width='180' height='50' rx='8'/><text x='110' y='55' text-anchor='middle'>フックA: allow</text><rect class='box' x='20' y='115' width='180' height='50' rx='8'/><text x='110' y='145' text-anchor='middle'>フックB: deny</text><rect class='hlb' x='260' y='65' width='180' height='60' rx='8'/><text x='350' y='100' text-anchor='middle' class='b'>最も制限の強い決定</text><rect class='ngb' x='500' y='70' width='120' height='50' rx='8'/><text x='560' y='100' text-anchor='middle' class='ng-t'>実行しない</text><line x1='200' y1='50' x2='258' y2='85' stroke='currentColor' marker-end='url(#m-rf-d1-019)'/><line x1='200' y1='140' x2='258' y2='105' stroke='currentColor' marker-end='url(#m-rf-d1-019)'/><line x1='440' y1='95' x2='498' y2='95' stroke='currentColor' marker-end='url(#m-rf-d1-019)'/><text x='350' y='185' text-anchor='middle' class='s'>deny &gt; defer &gt; ask &gt; allow</text></svg>"
+    },
+    "refs": [
+      { "t": "Intercept and control agent behavior with hooks", "u": "https://code.claude.com/docs/en/agent-sdk/hooks" }
+    ]
+  },
+  {
+    "id": "d1-020",
+    "domain": "D1",
+    "topic": "ガード用フックが失敗したときの挙動",
+    "type": "multi",
+    "scenario": "Agent SDK（Python）で、`Bash` のコマンドを社内のポリシー API に照会して危険なものを止める `PreToolUse` フックを使っている。ポリシー API が障害で応答しなかった日に、本来止めるべきコマンドが実行されていた。",
+    "code": "async def policy_guard(input_data, tool_use_id, context):\n    try:\n        verdict = await check_policy(input_data[\"tool_input\"][\"command\"])\n        if verdict == \"deny\":\n            return {\"hookSpecificOutput\": {\n                \"hookEventName\": \"PreToolUse\",\n                \"permissionDecision\": \"deny\",\n                \"permissionDecisionReason\": \"社内ポリシー違反\"}}\n        return {}\n    except Exception:\n        return {}   # API 障害時は判断しない\n\noptions = ClaudeAgentOptions(hooks={\n    \"PreToolUse\": [HookMatcher(matcher=\"Bash\", hooks=[policy_guard])]})",
+    "question": "障害時にコマンドを止めるために必要な変更を2つ選べ。",
+    "choices": [
+      "ガードを `async_: True` を返す非同期の出力に変え、ポリシー API の応答を待たずに先へ進めるようにする。",
+      "例外を握りつぶして `{}` を返す処理をやめ、ポリシー API の失敗をコールバックの外へそのまま伝える。",
+      "ガードを `PostToolUse` に移し、コマンドの実行後にポリシー違反かどうかを確かめて Claude に知らせる。",
+      "マッチャーの `timeout` を外して既定に任せ、ポリシー API がどれだけ遅くても応答を待ち続けるようにする。",
+      "`HookMatcher` に `on_failure=\"block\"` を付け、コールバックの失敗時は呼び出しを止める。"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "非同期の出力はエージェントが待たずに進むため、ブロックも入力の変更もできません。",
+      "正解。`{}` は「判断しない」という正常な返り値なので通常の権限の流れに進みます。失敗として扱わせるには例外を伝える必要があります。",
+      "`PostToolUse` の時点ではコマンドはすでに実行されており、止めることはできません。",
+      "`timeout` を省いてもイベントごとの既定のタイムアウトが適用され、待ち続けることにはなりません。",
+      "正解。既定ではコールバックが失敗しても処理は進みます。`on_failure=\"block\"` を付けると、失敗時にその操作を止めます。"
+    ],
+    "explanation": "多くのイベントでは、コールバックが例外を投げたり不正な出力を返したりしても操作はそのまま進み、`PreToolUse` のガードが落ちると呼び出しは通常の権限の流れへ進みます。マッチャーに `on_failure=\"block\"`（TypeScript では `onFailure: \"block\"`）を付けると、失敗時にその操作を止められます。ただし、例外を自分で捕まえて `{}` を返すと「判断なし」の成功とみなされるため、ガードでは失敗をそのまま伝えるようにします。非同期の出力や `PostToolUse` は、実行前に止める用途には使えません。",
+    "takeaway": "止めるためのガードは失敗を握りつぶさず、on_failure=\"block\" で失敗時も止める。",
+    "refs": [
+      { "t": "Intercept and control agent behavior with hooks", "u": "https://code.claude.com/docs/en/agent-sdk/hooks" }
+    ]
+  },
+  {
+    "id": "d1-021",
+    "domain": "D1",
+    "topic": "作業が入力しだいで決まるならオーケストレーター・ワーカー",
+    "type": "single",
+    "scenario": "社内の開発支援ツールで、「API のレスポンス形式を変える」のような変更依頼を受けて修正案を作るワークフローを設計している。どのファイルや層に影響するかは依頼ごとに大きく異なり、事前には分からない。チームの一人は、固定の5担当（画面、API、テスト、ドキュメント、設定）に毎回並列で依頼する案を出している。",
+    "question": "この要件に最も適した構成はどれか。",
+    "choices": [
+      "依頼ごとに影響範囲を調べて作業を決める中心の LLM を置き、各作業をワーカーに委ねて結果を統合する。",
+      "5つの固定の担当に毎回同じ形で並列に依頼し、関係のない担当にも空の作業結果を返させて結果をまとめる。",
+      "同じ変更依頼を複数のエージェントに独立に実行させ、最も多く一致した変更内容を多数決で採用する。",
+      "変更依頼を1回のプロンプトで処理させ、影響しそうなファイルをすべて一度にコンテキストへ読み込ませておく。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。サブタスクを事前に決められず入力から決まる場合は、オーケストレーターが作業を分けてワーカーに任せ、結果を統合する形が合います。",
+      "固定の分割は、サブタスクが事前に決まっている場合に向きます。毎回影響範囲が違う依頼では無駄や漏れが出ます。",
+      "投票は同じ作業を繰り返して確信度を上げる方法で、どの作業が必要かを決める問題は解決しません。",
+      "影響範囲が分からないまま全部を読み込むとコンテキストが膨らみ、作業を分けて進める利点もありません。"
+    ],
+    "explanation": "オーケストレーター・ワーカーは、中心の LLM がタスクを動的に分解し、ワーカーに委ねて結果を統合するワークフローです。並列化と形は似ていますが、サブタスクが事前に定義されておらず、入力に応じてオーケストレーターが決める点が異なります。変更が及ぶファイルの数や種類が依頼ごとに違うコーディングの変更は、その代表例です。固定の分割（sectioning）や投票は、作業の中身が事前に決まっているときに選びます。",
+    "takeaway": "サブタスクが入力しだいで決まるならオーケストレーター・ワーカー、決まっているなら並列化。",
+    "diagram": {
+      "caption": "オーケストレーターが依頼から作業を決めてワーカーに割り振り、結果を統合する。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='オーケストレーターが入力に応じて作業を決めワーカーに割り振り統合する'><defs><marker id='m-rf-d1-021' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='20' y='80' width='170' height='50' rx='8'/><text x='105' y='110' text-anchor='middle' class='b'>オーケストレーター</text><text x='105' y='155' text-anchor='middle' class='s'>依頼から作業を決める</text><rect class='box' x='300' y='20' width='200' height='40' rx='8'/><text x='400' y='45' text-anchor='middle'>ワーカー: API 層</text><rect class='box' x='300' y='85' width='200' height='40' rx='8'/><text x='400' y='110' text-anchor='middle'>ワーカー: 画面</text><rect class='box' x='300' y='150' width='200' height='40' rx='8'/><text x='400' y='175' text-anchor='middle'>ワーカー: テスト</text><rect class='okb' x='540' y='80' width='80' height='50' rx='8'/><text x='580' y='110' text-anchor='middle'>統合</text><line x1='190' y1='100' x2='298' y2='42' stroke='currentColor' marker-end='url(#m-rf-d1-021)'/><line x1='190' y1='105' x2='298' y2='105' stroke='currentColor' marker-end='url(#m-rf-d1-021)'/><line x1='190' y1='110' x2='298' y2='168' stroke='currentColor' marker-end='url(#m-rf-d1-021)'/><line x1='500' y1='40' x2='538' y2='92' stroke='currentColor' marker-end='url(#m-rf-d1-021)'/><line x1='500' y1='105' x2='538' y2='105' stroke='currentColor' marker-end='url(#m-rf-d1-021)'/><line x1='500' y1='170' x2='538' y2='118' stroke='currentColor' marker-end='url(#m-rf-d1-021)'/></svg>"
+    },
+    "refs": [
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" }
+    ]
+  },
+  {
+    "id": "d1-022",
+    "domain": "D1",
+    "topic": "並列化の2つの型（分割と投票）の使い分け",
+    "type": "multi",
+    "scenario": "広告配信プラットフォームの審査システムを設計している。要件は2つある。1つは、利用者の質問に答えるアシスタントで不適切な依頼をふるい分けること。もう1つは、重大な規約違反の疑いがある広告について、見逃しを減らして確信度の高い判定を出すことである。",
+    "question": "要件と構成の組み合わせとして適切なものを2つ選べ。",
+    "choices": [
+      "重大な違反の疑いがある広告は、同じ判定を独立に複数回行い、その結果を投票でまとめて判断する。",
+      "回答の生成と不適切な依頼のふるい分けを同じ呼び出しにまとめ、1つのプロンプトで両方を考えさせる。",
+      "回答を生成する呼び出しと不適切な依頼をふるい分ける呼び出しを分け、両者を同時に並べて実行する。",
+      "重大な違反の判定は最上位のモデルで1回だけ行い、別の観点からの判定は判断を乱すので加えない。",
+      "評価役と生成役を往復させる evaluator-optimizer で、違反の疑いがある広告文を書き直させて判定する。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。投票は同じタスクを複数回実行して多様な結果を得る型で、確信度の高い判定が必要な場面に合います。",
+      "1つの呼び出しで両方を扱うより、別々の呼び出しに分けたほうが各観点に集中でき、性能が良い傾向があります。",
+      "正解。分割は独立したサブタスクを並列に実行する型で、回答の生成とふるい分けの同時実行はその典型例です。",
+      "1回だけの判定では、複数の試行で見逃しを減らすという要件を満たせません。",
+      "evaluator-optimizer は生成物を基準に沿って磨き上げる型で、違反かどうかの判定そのものには合いません。"
+    ],
+    "explanation": "並列化には、独立したサブタスクを同時に実行する分割（sectioning）と、同じタスクを複数回実行して結果をまとめる投票（voting）の2つの型があります。ガードレールのように、回答の生成と不適切な内容のふるい分けを別々のインスタンスで行う構成は分割の例で、1つの呼び出しに両方を担わせるより良い結果になりやすいとされています。見逃しを減らしたい重大な判定には、複数回の判定を投票でまとめ、どの程度の一致で違反とするかのしきい値を調整します。evaluator-optimizer は明確な基準で生成物を反復改善する場面に使います。",
+    "takeaway": "別々の作業を同時に回すのが分割、同じ作業を複数回回して確信度を上げるのが投票。",
+    "diagram": {
+      "caption": "分割は異なる作業を同時に、投票は同じ作業を複数回並列に実行する。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='分割と投票の2つの並列化の違い'><defs><marker id='m-rf-d1-022' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='frame' x='10' y='10' width='300' height='190' rx='8'/><text x='160' y='35' text-anchor='middle' class='b'>分割（sectioning）</text><rect class='box' x='30' y='70' width='100' height='40' rx='6'/><text x='80' y='95' text-anchor='middle'>質問</text><rect class='okb' x='170' y='55' width='120' height='40' rx='6'/><text x='230' y='80' text-anchor='middle'>回答の生成</text><rect class='okb' x='170' y='120' width='120' height='40' rx='6'/><text x='230' y='145' text-anchor='middle'>ふるい分け</text><line x1='130' y1='85' x2='168' y2='75' stroke='currentColor' marker-end='url(#m-rf-d1-022)'/><line x1='130' y1='95' x2='168' y2='138' stroke='currentColor' marker-end='url(#m-rf-d1-022)'/><text x='160' y='188' text-anchor='middle' class='s'>別の作業を同時に</text><rect class='frame' x='330' y='10' width='300' height='190' rx='8'/><text x='480' y='35' text-anchor='middle' class='b'>投票（voting）</text><rect class='box' x='350' y='85' width='100' height='40' rx='6'/><text x='400' y='110' text-anchor='middle'>広告</text><rect class='hlb' x='490' y='50' width='120' height='32' rx='6'/><text x='550' y='71' text-anchor='middle'>判定 1</text><rect class='hlb' x='490' y='90' width='120' height='32' rx='6'/><text x='550' y='111' text-anchor='middle'>判定 2</text><rect class='hlb' x='490' y='130' width='120' height='32' rx='6'/><text x='550' y='151' text-anchor='middle'>判定 3</text><line x1='450' y1='100' x2='488' y2='68' stroke='currentColor' marker-end='url(#m-rf-d1-022)'/><line x1='450' y1='105' x2='488' y2='105' stroke='currentColor' marker-end='url(#m-rf-d1-022)'/><line x1='450' y1='110' x2='488' y2='144' stroke='currentColor' marker-end='url(#m-rf-d1-022)'/><text x='480' y='188' text-anchor='middle' class='s'>同じ作業を複数回</text></svg>"
+    },
+    "refs": [
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" }
+    ]
+  },
+  {
+    "id": "d1-023",
+    "domain": "D1",
+    "topic": "大量ファイルの機械的な変更をファイル単位に分けて回す",
+    "type": "single",
+    "scenario": "600個のファイルにまたがるロガー呼び出しを新しい API に移行したい。各ファイルの変更は独立していて手順も同じだが、1つの対話セッションで始めたところ、数十ファイルを過ぎたあたりから以前のファイルの内容が混ざった変更が出始めた。",
+    "question": "最も適切な進め方はどれか。",
+    "choices": [
+      "1つの対話セッションのまま600ファイルを順に移行させ、途中で区切らずに最後まで一気に進めさせる。",
+      "600ファイルを最初からすべて同時に並列で処理させ、失敗したファイルは後でまとめて手作業で直す。",
+      "移行の手順を CLAUDE.md に詳しく書いておき、各ファイルの移行は Claude が気づいたときに随時行わせる。",
+      "ファイルごとに `claude -p` を呼ぶループを作り、数ファイルで試してプロンプトを直してから残りに広げる。"
+    ],
+    "answer": [3],
+    "why": [
+      "同じ会話に作業が積み重なるほど、無関係な前のファイルの内容が判断に混ざりやすくなります。",
+      "試さずに全件へ広げると、プロンプトの不備が600件すべてに同じ形で現れ、手直しが膨大になります。",
+      "気づいたときに随時行う方式では、いつどこまで終わったかを管理できず、移行が完了しません。",
+      "正解。ファイルごとに独立した実行にすれば文脈が混ざらず、少数で試して直してから広げることで失敗を早く見つけられます。"
+    ],
+    "explanation": "独立した同じ手順の変更を大量のファイルに適用するときは、ファイル単位の独立した実行に分解するのが有効です。`claude -p` はプロンプトを1回実行して終了するため、シェルのループでファイルごとに呼べば、各実行が前のファイルの文脈を持ち込みません。`--allowedTools` で必要なツールだけを事前承認し、`--max-turns` で1件あたりの手数を抑え、結果を OK/FAIL で返させると集計もしやすくなります。まず3ファイル程度で試して問題を直してから残りを流すのが推奨されており、対話セッションでは `/batch` で作業を分割する方法もあります。",
+    "takeaway": "大量の独立した変更は1件ずつ独立に実行し、少数で試してから全体に広げる。",
+    "refs": [
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d1-024",
+    "domain": "D1",
+    "topic": "最も単純な構成から始めて必要なときだけ複雑にする",
+    "type": "single",
+    "scenario": "社内 FAQ ボットの試作では、検索で関連文書を取得して1回の LLM 呼び出しで回答する構成が、評価セットで目標の正答率を満たしている。本番化にあたり、チームの一人が「将来を考えてコーディネーターと4つのサブエージェントの構成にしよう」と提案した。",
+    "question": "アーキテクトとして最も適切な助言はどれか。",
+    "choices": [
+      "将来の拡張に備えて最初からコーディネーターと4つのサブエージェントで構成し、後の作り直しを避ける。",
+      "エージェントフレームワークを導入して抽象化し、内部のプロンプトと応答が見えなくても開発を速める。",
+      "要件を満たす単純な構成を保ち、評価で不足が示された部分にだけ段階的に複雑さを足していく。",
+      "回答の品質をさらに上げるため、すべての質問に evaluator-optimizer の往復を3回ずつ必ず挟む。"
+    ],
+    "answer": [2],
+    "why": [
+      "マルチエージェントは遅延と費用が大きく増えます。要件を満たしているのに先回りで導入すると、その負担だけを抱えます。",
+      "抽象化でプロンプトと応答が見えなくなると、デバッグが難しくなると指摘されています。",
+      "正解。最も単純な解決策を探し、必要なときにだけ複雑さを増やすのが推奨されている進め方です。",
+      "改善の必要が示されていない所に反復を一律に入れると、遅延と費用が増えるだけです。"
+    ],
+    "explanation": "Anthropic は、LLM を使うアプリケーションでは最も単純な解決策を見つけ、必要なときにだけ複雑さを増やすことを勧めています。ワークフローやエージェントは性能と引き換えに遅延と費用が増えるため、その交換に見合うかを評価で確かめてから導入します。フレームワークは始めやすい一方で、内部のプロンプトと応答が見えにくくなりデバッグを難しくすることがあるので、まず API を直接使うことが勧められています。今回のように1回の呼び出しで要件を満たすなら、それを保つのが妥当です。",
+    "takeaway": "まず最も単純な構成で要件を満たし、評価で必要と分かった所だけ複雑にする。",
+    "refs": [
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" }
+    ]
+  },
+  {
+    "id": "d1-025",
+    "domain": "D1",
+    "topic": "元の履歴を残して別案を試すなら fork",
+    "type": "single",
+    "scenario": "設計レビュー用のエージェントが、セッション S で認証モジュールを分析し JWT 案を検討した。OAuth2 案も比べたかったので次のコードで続きを実行したところ、その後 S を再開して JWT 案の詰めに戻ると、履歴に OAuth2 の議論が混ざって回答がぶれるようになった。",
+    "code": "# セッション S の続きで OAuth2 案を試した\nasync for m in query(\n    prompt=\"JWT ではなく OAuth2 にした場合の設計を出して\",\n    options=ClaudeAgentOptions(resume=session_id),\n):\n    ...",
+    "question": "JWT 案の履歴を保ったまま OAuth2 案を試すには、どう変えるのが最も適切か。",
+    "choices": [
+      "`continue_conversation=True` に変え、最新のセッションからそのまま OAuth2 案の検討を続けるようにする。",
+      "`resume=session_id` に `fork_session=True` を加え、元の履歴を写した新しいセッションで試す。",
+      "OAuth2 案は `resume` を使わず新しいセッションで始め、それまでの分析は渡さずに一から調べさせる。",
+      "同じセッション S のまま、プロンプトで「JWT 案の議論はいったん忘れて」と指示して影響を打ち消す。"
+    ],
+    "answer": [1],
+    "why": [
+      "continue は最新のセッションに追記するだけで、元の履歴を分けて残すことはできません。",
+      "正解。fork は元の履歴の写しから始まる新しいセッションを作り、新しい ID を持ちます。元の S の ID と履歴は変わりません。",
+      "一から始めると、すでに済んだ認証モジュールの分析をやり直すことになり、比較の前提もそろいません。",
+      "指示しても履歴そのものは残るため、以後の回答に OAuth2 の議論が影響し続けます。"
+    ],
+    "explanation": "`resume` は指定したセッションに会話を追加するので、別案の検討も元の履歴に積み重なります。`fork_session=True`（TypeScript では `forkSession: true`）を付けて再開すると、元の履歴の写しから始まる新しいセッションが作られ、結果の `session_id` はフォーク側の新しい ID になります。元のセッションは変わらないので、あとで `resume` すれば JWT 案の流れに戻れます。ただし、分岐するのは会話の履歴であってファイルではありません。フォーク側でファイルを編集すると同じディレクトリの他のセッションにも見えるため、ファイルの変更を戻したい場合はファイルのチェックポイント機能を使います。",
+    "takeaway": "元の履歴を残して別の方向を試すときは resume に fork_session を付ける。",
+    "diagram": {
+      "caption": "fork は元の履歴を写した新しいセッションを作り、元のセッションの ID と履歴は変わらない。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='fork で元のセッションを残したまま新しいセッションに分岐する'><defs><marker id='m-rf-d1-025' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='70' width='150' height='50' rx='8'/><text x='95' y='100' text-anchor='middle' class='b'>セッション S</text><rect class='okb' x='250' y='20' width='190' height='50' rx='8'/><text x='345' y='50' text-anchor='middle'>S の続き（JWT 案）</text><rect class='hlb' x='250' y='120' width='190' height='50' rx='8'/><text x='345' y='150' text-anchor='middle'>フォーク（OAuth2 案）</text><line x1='170' y1='88' x2='248' y2='48' stroke='currentColor' marker-end='url(#m-rf-d1-025)'/><line x1='170' y1='102' x2='248' y2='142' class='hl' stroke='currentColor' marker-end='url(#m-rf-d1-025)'/><text x='540' y='50' text-anchor='middle' class='s'>元の ID・履歴のまま</text><text x='540' y='150' text-anchor='middle' class='s'>新しい session ID</text></svg>"
+    },
+    "refs": [
+      { "t": "Work with sessions", "u": "https://code.claude.com/docs/en/agent-sdk/sessions" }
+    ]
+  },
+  {
+    "id": "d1-026",
+    "domain": "D1",
+    "topic": "複数利用者のアプリでは continue でなく resume",
+    "type": "single",
+    "scenario": "TypeScript の Agent SDK で作ったサポートチャットのサーバーが、1つのプロセスと作業ディレクトリで多数の利用者を受け付けている。2通目以降のメッセージは次のコードで処理しているが、ある利用者への回答に、別の利用者の注文番号が出てくる事故が起きた。",
+    "code": "// 2通目以降のメッセージ\nfor await (const m of query({\n  prompt: userMessage,\n  options: { continue: true, allowedTools: [\"mcp__orders__lookup\"] },\n})) {\n  /* 応答を利用者へ返す */\n}",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "利用者ごとに最初の結果から session_id を保存し、2通目以降はその ID を `resume` に渡して再開する。",
+      "`continue: true` のまま、プロンプトの先頭に利用者 ID を書き添えて、誰の会話かを Claude に伝える。",
+      "`forkSession: true` を加え、最新のセッションを利用者ごとに写し取ってから会話を続けるようにする。",
+      "`persistSession: false` を指定して会話を保存しないようにし、他の利用者の履歴が混ざるのを防ぐ。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。resume は指定した ID のセッションを再開するため、利用者ごとに正しい履歴へ戻れます。複数のセッションを扱うアプリでは必須です。",
+      "continue は作業ディレクトリで最新のセッションを再開するので、利用者 ID を書き添えても他人の履歴に追記されます。",
+      "最新のセッションを写すだけなので、他の利用者の会話を元にしたセッションが作られてしまいます。",
+      "保存しないと混ざりはしませんが、2通目以降で前のやり取りを引き継げなくなります。"
+    ],
+    "explanation": "`continue` はカレントディレクトリで最も新しいセッションを見つけて再開する方法で、会話を1つずつ扱うアプリ向けです。複数の利用者のセッションが同じディレクトリに並ぶアプリでは、直前に別の利用者が話したセッションを再開してしまいます。利用者ごとに `ResultMessage`（TypeScript では init のシステムメッセージでも可）から `session_id` を取得して保存し、次のメッセージではその ID を `resume` に渡します。fork は分岐、`persistSession: false` は保存しない設定で、どちらも利用者ごとの再開にはなりません。",
+    "takeaway": "複数のセッションを扱うアプリでは session_id を保存して resume で再開する。",
+    "diagram": {
+      "caption": "利用者ごとに保存した session_id を resume に渡し、それぞれのセッションへ戻る。",
+      "svg": "<svg viewBox='0 0 640 175' role='img' aria-label='利用者ごとの session_id を resume に渡してそれぞれのセッションを再開する'><defs><marker id='m-rf-d1-026' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='25' width='120' height='44' rx='8'/><text x='80' y='52' text-anchor='middle'>利用者 A</text><rect class='box' x='20' y='115' width='120' height='44' rx='8'/><text x='80' y='142' text-anchor='middle'>利用者 B</text><rect class='okb' x='460' y='25' width='160' height='44' rx='8'/><text x='540' y='52' text-anchor='middle'>セッション A</text><rect class='okb' x='460' y='115' width='160' height='44' rx='8'/><text x='540' y='142' text-anchor='middle'>セッション B</text><line x1='140' y1='47' x2='458' y2='47' stroke='currentColor' marker-end='url(#m-rf-d1-026)'/><line x1='140' y1='137' x2='458' y2='137' stroke='currentColor' marker-end='url(#m-rf-d1-026)'/><text x='300' y='38' text-anchor='middle' class='hl-t'>resume: ID_A</text><text x='300' y='128' text-anchor='middle' class='hl-t'>resume: ID_B</text></svg>"
+    },
+    "refs": [
+      { "t": "Work with sessions", "u": "https://code.claude.com/docs/en/agent-sdk/sessions" }
+    ]
+  },
+  {
+    "id": "d1-027",
+    "domain": "D1",
+    "topic": "ホストが変わる環境でのセッション再開",
+    "type": "multi",
+    "scenario": "Agent SDK のエージェントをサーバーレス関数で動かし、利用者と複数回やり取りするチャットを提供している。リクエストごとに別のコンテナで実行されることがあり、保存しておいた session_id を `resume` に渡しても前の会話が見つからないことがある。",
+    "question": "会話を引き継げるようにする方法として適切なものを2つ選べ。",
+    "choices": [
+      "`continue_conversation=True` に切り替え、ID を渡さなくても直近のセッションを見つけられるようにする。",
+      "`session_store` アダプターで記録を自前のストレージに複製し、元と同じ `cwd` から `resume` する。",
+      "`fork_session=True` を付けて再開し、元のセッションが無いホストでも写しから始められるようにする。",
+      "`max_turns` を大きくして1回の呼び出しで会話を終わらせ、セッションの再開そのものを不要にする。",
+      "必要な分析結果や決定をアプリの状態として保存し、新しいセッションのプロンプトに渡して続ける。"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "continue もそのホストのディスク上にある最新のセッションを探すだけで、別のコンテナの記録は見つかりません。",
+      "正解。セッションストアに記録を複製すれば別のホストからも再開できます。ストアの検索キーは作業ディレクトリから作られるため、同じ `cwd` で再開します。",
+      "fork も元のセッションの記録を読む必要があり、記録の無いホストでは写しを作れません。",
+      "利用者とのやり取りは複数回のメッセージにまたがるため、1回の呼び出しでは終わらせられません。",
+      "正解。必要な結果を自分のアプリの状態として持ち、新しいセッションに渡す方法は、記録ファイルを運ぶより堅牢なことが多いとされています。"
+    ],
+    "explanation": "セッションの記録は作成したマシンのローカルディスクに保存されるため、別のホストではそのままでは再開できません。方法は、`session_store` / `sessionStore` アダプターで記録を自前のバックエンドに複製する、記録ファイル（`~/.claude/projects/` 配下の `.jsonl`）を移す、あるいはセッションの再開に頼らず必要な結果をアプリの状態として新しいセッションに渡す、のいずれかです。ストアを使う場合は検索キーが作業ディレクトリから作られるので、元と同じ `cwd` から再開します。continue や fork はどちらもローカルの記録を前提とするので、ホストが変わる問題は解決しません。",
+    "takeaway": "ホストが変わる環境では、セッションストアで記録を共有するか、必要な状態を自分で渡す。",
+    "refs": [
+      { "t": "Work with sessions", "u": "https://code.claude.com/docs/en/agent-sdk/sessions" },
+      { "t": "How the agent loop works", "u": "https://code.claude.com/docs/en/agent-sdk/agent-loop" }
+    ]
+  }
+]
