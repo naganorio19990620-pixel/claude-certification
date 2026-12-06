@@ -1,1 +1,503 @@
-[]
+[
+  {
+    "id": "d1-001",
+    "domain": "D1",
+    "topic": "サブエージェントに渡る文脈は Agent ツールの prompt だけ",
+    "type": "single",
+    "scenario": "SRE チームが Agent SDK で障害調査エージェントを運用している。メインエージェントがデプロイログを読んだ後、`log-analyzer` サブエージェントに原因調査を委任した。ところがサブエージェントは大量のログを読み回った末に「対象のエラーを特定できませんでした」と返し、調査時間とトークンが大きく増えた。トレースは次のとおり。",
+    "code": "[main] tool_use Read {\"file_path\": \"/srv/app/logs/deploy-1201.log\"}\n[main] tool_result \"... ERROR migrate: lock timeout on table orders ...\"\n[main] tool_use Agent {\"subagent_type\": \"log-analyzer\",\n                      \"prompt\": \"さっきのエラーの原因を調べて報告して\"}\n[sub parent_tool_use_id=toolu_07] tool_use Glob {\"pattern\": \"**/*.log\"}  -> 142 files\n[sub parent_tool_use_id=toolu_07] tool_use Read ... (23 回)\n[sub] final: \"対象のエラーを特定できませんでした。候補が多すぎます。\"",
+    "question": "この問題を最も直接的に直す変更はどれか。",
+    "choices": [
+      "サブエージェントの `tools` から Glob を外し、広い範囲のファイル探索をできなくして無駄な読み込みを止める。",
+      "サブエージェントの `model` をより高性能なモデルに変え、曖昧な依頼からでも親の意図を推測できるようにする。",
+      "親が渡す Agent ツールの prompt に、ログのパスとエラー文、調べてほしい観点を明記させる。",
+      "親エージェントのシステムプロンプトに調査の経緯を書き足し、サブエージェントにも同じ前提を伝わらせる。"
+    ],
+    "answer": [2],
+    "why": [
+      "探索を制限しても、どのエラーを調べるかという情報が欠けたままなので、原因にはたどり着けません。",
+      "モデルを変えても、親の会話にあったパスやエラー文はサブエージェントの文脈に存在しないため推測できません。",
+      "正解。fork でないサブエージェントは親の会話履歴を受け取らず、親から渡るのは Agent ツールの prompt 文字列だけです。必要なパスやエラー文はそこに書かせます。",
+      "サブエージェントは親のシステムプロンプトを受け取らないので、そこに書き足しても伝わりません。"
+    ],
+    "explanation": "Agent SDK のサブエージェントは、fork でない限り新しい文脈で始まり、親の会話履歴やツール結果、親のシステムプロンプトを受け取りません。受け取るのは自分の定義の prompt、Agent ツールの prompt、プロジェクトの CLAUDE.md、ツール定義です。そのため親が「さっきのエラー」のように自分の文脈に頼った依頼をすると、サブエージェントは手がかりなしに探索を始めてしまいます。ファイルのパス、エラー文、決定済みの事項は Agent ツールの prompt に明記させるよう、親のプロンプトで指示するのが実務上の定石です。ツールを絞る、モデルを上げる、といった対処は情報の欠落そのものを解決しません。",
+    "takeaway": "サブエージェントに要る情報は、Agent ツールの prompt にすべて書いて渡す。",
+    "diagram": {
+      "caption": "親の会話履歴やシステムプロンプトはサブエージェントに渡らず、渡るのは Agent ツールの prompt だけである。",
+      "svg": "<svg viewBox='0 0 640 215' role='img' aria-label='サブエージェントに渡るのは Agent ツールの prompt だけで、親の会話履歴とシステムプロンプトは渡らない'><defs><marker id='m-dp-d1-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='frame' x='20' y='15' width='260' height='190' rx='10'/><text x='150' y='40' text-anchor='middle' class='b'>親エージェント</text><rect class='ngb' x='40' y='55' width='220' height='36' rx='8'/><text x='150' y='78' text-anchor='middle'>会話履歴・ツール結果</text><rect class='ngb' x='40' y='101' width='220' height='36' rx='8'/><text x='150' y='124' text-anchor='middle'>親のシステムプロンプト</text><rect class='hlb' x='40' y='147' width='220' height='36' rx='8'/><text x='150' y='170' text-anchor='middle'>Agent ツールの prompt</text><rect class='frame' x='360' y='15' width='260' height='190' rx='10'/><text x='490' y='40' text-anchor='middle' class='b'>サブエージェント</text><rect class='box' x='380' y='55' width='220' height='36' rx='8'/><text x='490' y='78' text-anchor='middle'>定義の prompt</text><rect class='box' x='380' y='101' width='220' height='36' rx='8'/><text x='490' y='124' text-anchor='middle'>CLAUDE.md・ツール定義</text><rect class='okb' x='380' y='147' width='220' height='36' rx='8'/><text x='490' y='170' text-anchor='middle'>受け取った依頼文</text><line x1='260' y1='165' x2='378' y2='165' class='hl' stroke='currentColor' marker-end='url(#m-dp-d1-001)'/><text x='320' y='92' text-anchor='middle' class='ng-t'>渡らない</text><text x='320' y='155' text-anchor='middle' class='s'>これだけ</text></svg>"
+    },
+    "refs": [
+      { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" }
+    ]
+  },
+  {
+    "id": "d1-002",
+    "domain": "D1",
+    "topic": "サブエージェントの深さ・同時実行数・費用に上限をかける",
+    "type": "single",
+    "scenario": "夜間にリポジトリ全体を監査するジョブを Agent SDK で動かしている。モデルを `claude-opus-5` に替え、独自のシステムプロンプトを渡すようにしてから、1回の実行費用が数倍に跳ね上がった。結果メッセージとタスクイベントの集計は次のとおり。チームは、Claude がどう判断しても費用が一定以上に膨らまない仕組みを求めている。",
+    "code": "options = ClaudeAgentOptions(\n    model=\"claude-opus-5\",\n    system_prompt=AUDIT_PROMPT,   # 独自プロンプト（claude_code プリセット不使用）\n    allowed_tools=[\"Read\", \"Grep\", \"Glob\", \"Agent\"],\n)\n--- 集計 ---\nresult.subtype      = success\nresult.total_cost_usd = 48.12   # 先月平均 9.80\ntask_started 件数   = 64\n最大ネスト深さ      = 3\n同時実行のピーク    = 18",
+    "question": "チームの要求に最も適した対応はどれか。",
+    "choices": [
+      "深さと同時実行数の上限を環境変数で設定し、`max_budget_usd` も指定して上限を強制する。",
+      "システムプロンプトに「依頼されない限り Agent ツールを使わない」と書き、委任の回数を抑えさせる。",
+      "`disallowed_tools` に Agent を加えて委任を全面的に禁止し、監査全体を1つのエージェントで処理させる。",
+      "メインの `max_turns` を小さくしてターン数を絞り、子エージェントの生成数も間接的に減らす。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` と `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` を `env` で、費用の上限を `max_budget_usd` で設定すると、Claude の判断に関係なく SDK 側で強制されます。",
+      "プロンプトの指示は Claude の判断を方向づけるだけで、強制力はありません。費用の上限を保証する要求を満たせません。",
+      "委任を全面禁止すると、並列化や文脈の分離という利点まで失います。上限をかければ済む問題に対してやりすぎです。",
+      "ターン数を絞っても子エージェントの木の広がりや費用は直接には制限されず、監査が途中で打ち切られるだけになりがちです。"
+    ],
+    "explanation": "Agent SDK では、Claude がいつ、いくつサブエージェントを生成するかを自分で決め、サブエージェントがさらに子を生成することもあるため、1つのプロンプトがエージェントの木に育ちます。各サブエージェントの API 呼び出しはクエリの `total_cost_usd` に加算されます。公式ドキュメントは、ネストの深さ（`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`）、同時実行数（`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`）、費用（`max_budget_usd`）の3つで上限をかける方法を示しており、費用の上限に達すると新しいサブエージェントの生成を拒否し、結果は `error_max_budget_usd` になります。Opus 5 は委任に積極的で、独自のシステムプロンプトでは `claude_code` プリセットが加える委任抑制の一文も入らないため、指示を足すとしても上限の設定は別に必要です。",
+    "takeaway": "委任の抑制はプロンプトで方向づけ、深さ・同時実行数・費用の上限で強制する。",
+    "refs": [
+      { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" }
+    ]
+  },
+  {
+    "id": "d1-003",
+    "domain": "D1",
+    "topic": "サブエージェントの成果は外部に保存して参照を返す",
+    "type": "single",
+    "scenario": "市場調査エージェントでは、リードエージェントが8つのサブエージェントに業界別の調査を任せている。各サブエージェントは抽出した表をそのまま最終メッセージで返しており、1件あたりの結果が大きい。運用を続けると、リードの入力トークンが急増し、最終レポートに記載された数値が元の資料と食い違う事例が見つかるようになった。",
+    "question": "この問題を最も根本的に改善する設計変更はどれか。",
+    "choices": [
+      "リードのモデルをより大きな文脈を扱えるものに替え、全サブエージェントの結果を一度に保持させる。",
+      "サブエージェントに結果を外部ストレージへ保存させ、リードには保存先と短い要約だけを返させる。",
+      "サブエージェントには数行の要約だけを返させ、抽出した表の詳細は捨てさせて文脈の消費を抑える。",
+      "サブエージェントを1つずつ順番に実行し、リードが前の結果を処理してから次の調査を始めるようにする。"
+    ],
+    "answer": [1],
+    "why": [
+      "文脈を広げても、大量の結果を何度も書き写す過程で起きる転記ミスと入力トークンの増加はそのまま残ります。",
+      "正解。成果物を外部に置いて軽い参照を渡すと、伝言ゲームによる情報の劣化を避けつつ、リードの文脈の消費も抑えられます。",
+      "要約だけにすると文脈は軽くなりますが、レポートに必要な正確な数値が失われ、根拠を確かめられなくなります。",
+      "順番に実行しても各結果の大きさは変わらず、並列化の利点を失うだけで食い違いの原因は解消しません。"
+    ],
+    "explanation": "Anthropic のマルチエージェント調査システムでは、サブエージェントが成果を外部ストレージに保存し、軽量な参照をコーディネーターに返すことで、伝言ゲーム（game of telephone）を避け、情報の忠実度を保ちながらトークンの負担を減らしています。大きな結果をすべてリードの会話に流し込むと、文脈が膨らむうえ、リードが内容を書き写したり要約し直したりする段階で誤りが入り込みます。保存先を渡しておけば、リードは必要な箇所だけを読み、元の資料と同じ数値を引用できます。要約だけを返させる案は文脈の節約にはなりますが、詳細を捨てるので正確さの問題を悪化させます。",
+    "takeaway": "大きな成果物は保存して参照を渡し、リードの文脈で書き写させない。",
+    "diagram": {
+      "caption": "サブエージェントは成果を外部ストレージに保存し、リードには保存先と短い要約だけを返す。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='サブエージェントは成果を外部ストレージに保存しリードには参照と要約だけを返す'><defs><marker id='m-dp-d1-003' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='30' width='160' height='40' rx='8'/><text x='100' y='55' text-anchor='middle'>サブエージェント A</text><rect class='box' x='20' y='130' width='160' height='40' rx='8'/><text x='100' y='155' text-anchor='middle'>サブエージェント B</text><rect class='okb' x='250' y='80' width='160' height='40' rx='8'/><text x='330' y='105' text-anchor='middle'>外部ストレージ</text><rect class='hlb' x='470' y='80' width='150' height='40' rx='8'/><text x='545' y='105' text-anchor='middle' class='b'>リード</text><line x1='180' y1='50' x2='248' y2='90' stroke='currentColor' marker-end='url(#m-dp-d1-003)'/><line x1='180' y1='150' x2='248' y2='110' stroke='currentColor' marker-end='url(#m-dp-d1-003)'/><path d='M100,30 L100,15 L545,15 L545,78' fill='none' class='hl' stroke='currentColor' marker-end='url(#m-dp-d1-003)'/><text x='330' y='10' text-anchor='middle' class='s'>保存先＋短い要約</text><line x1='468' y1='100' x2='412' y2='100' class='life' stroke='currentColor' marker-end='url(#m-dp-d1-003)'/><text x='440' y='140' text-anchor='middle' class='s'>必要な箇所だけ読む</text></svg>"
+    },
+    "refs": [
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" },
+      { "t": "Effective context engineering for AI agents", "u": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "d1-004",
+    "domain": "D1",
+    "topic": "役割分割より文脈の境界で分割する",
+    "type": "multi",
+    "scenario": "開発チームが機能開発を「実装」「テスト」「レビュー」の3エージェントに分け、成果物を順に受け渡す構成にした。トレースを見ると、テスト担当が実装担当の設計判断を知らずに仕様を読み直して誤ったテストを書き、レビュー担当は実装担当がすでに検討して却下した案を再び指摘していた。引き継ぎのやり取りに、実作業より多くのトークンが使われている。",
+    "question": "この構成を改善する変更として適切なものを2つ選べ。",
+    "choices": [
+      "実装とテストのように同じ文脈を必要とする作業は1つのエージェントにまとめ、分割は文脈の境界で行う。",
+      "役割ごとのエージェントをさらに細かく分け、各エージェントの担当を狭くして引き継ぎの誤解を減らす。",
+      "各エージェントが会話の全履歴を次のエージェントへ丸ごと渡し、引き継ぎで失われる情報をなくす。",
+      "検証は明確な合格基準を持つ独立した検証エージェントに任せ、テスト全件の実行を必須の条件にする。",
+      "3つのエージェントを並列実行に切り替え、引き継ぎを待つ時間をなくして全体の所要時間を短くする。"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。作業の種類で分けると引き継ぎのたびに文脈が失われます。文脈を共有する作業は同じエージェントに残すのが有効です。",
+      "分割を細かくすると引き継ぎの回数が増え、伝言ゲームによる情報の劣化と調整の負担がかえって大きくなります。",
+      "全履歴を渡すと各エージェントの文脈が膨らみ、文脈を分離するというマルチエージェントの利点そのものを失います。",
+      "正解。検証は背景の文脈をあまり必要としないため、分割しても劣化が起きにくい作業です。明確な基準と全件実行の指示で早すぎる合格判定も防げます。",
+      "実装・テスト・レビューは互いに依存しているため、並列にしても前段の結果を待つ必要があり、問題は解決しません。"
+    ],
+    "explanation": "Anthropic は、作業の種類（実装・テスト・レビュー）で分ける問題中心の分割は、引き継ぎごとに文脈が失われるため逆効果になりやすく、どの情報が必要かで分ける文脈中心の分割のほうが有効だと説明しています。同じ文脈を共有する作業は1つのエージェントに残し、分割するのは独立した調査の経路、明確なインターフェースを持つ部品、ブラックボックスの検証などに限ります。検証用サブエージェントは背景の文脈をほとんど必要としないので伝言ゲームを避けられますが、数件のテストが通っただけで成功と判断する「早すぎる勝利宣言」に注意が必要で、具体的な基準とテスト全件の実行を明示します。分割を細かくしたり全履歴を渡したりするのは、引き継ぎの負担や文脈の肥大化を悪化させます。",
+    "takeaway": "マルチエージェントは役割ではなく、必要な文脈の境界で分ける。",
+    "refs": [
+      { "t": "Building multi-agent systems: when and how to use them", "u": "https://claude.com/blog/building-multi-agent-systems-when-and-how-to-use-them" }
+    ]
+  },
+  {
+    "id": "d1-005",
+    "domain": "D1",
+    "topic": "Managed Agents の委任は1階層まで",
+    "type": "single",
+    "scenario": "プラットフォームチームが Claude Managed Agents で問い合わせを振り分ける `triage` エージェントを運用している。調査を深めるため、検索役のエージェントを束ねている既存の `research-lead` エージェントを、`triage` の委任先に加えようとした。ところがエージェントの更新リクエストが 400 の検証エラーで拒否された。",
+    "code": "# triage の更新リクエスト（抜粋）\n\"multiagent\": {\n  \"type\": \"multiagent_20261001\",\n  \"subagents\": {\n    \"predefined_agents\": [\n      {\"type\": \"agent\", \"id\": \"agent_research_lead\"}\n    ]\n  }\n}\n\n# agent_research_lead の定義（抜粋）\n\"multiagent\": {\n  \"type\": \"multiagent_20261001\",\n  \"subagents\": {\"predefined_agents\": [\"agent_web_searcher\", \"agent_doc_searcher\"]}\n}\n\n# 応答\nHTTP 400  validation error",
+    "question": "原因と対応として最も適切なものはどれか。",
+    "choices": [
+      "`research-lead` のバージョンを明示して固定し、参照先の更新が原因の検証エラーを避けるようにする。",
+      "`triage` の `inline_agents` を無効にして、既定の設定と予定済みエージェントの一覧の衝突を解消する。",
+      "セッション作成時に渡す vault に `research-lead` の認証情報を追加し、参照の検証を通るようにする。",
+      "委任は1階層までなので、`research-lead` 配下の検索役を `triage` の一覧に直接加える構成に改める。"
+    ],
+    "answer": [3],
+    "why": [
+      "バージョンを固定しても、参照先が `multiagent` を持つという拒否の理由は変わりません。",
+      "`inline_agents` の設定はこのエラーと関係がありません。無効にしても、`multiagent` を持つエージェントは参照できません。",
+      "vault はセッション単位で MCP の認証情報を渡す仕組みで、エージェント定義の検証には関係しません。",
+      "正解。Managed Agents の委任は1階層までで、`multiagent` を設定したエージェントを委任先に参照すると作成・更新が 400 で失敗します。検索役を直接並べるのが対応です。"
+    ],
+    "explanation": "Claude Managed Agents のマルチエージェント構成では、エージェントが委任できるのは1階層のエージェントだけです。`predefined_agents` に、自身も `multiagent` を設定しているエージェントを入れると、作成または更新のリクエストが 400 の検証エラーで失敗します。階層を深くしたい場合は、配下にいた専門エージェントを最上位のエージェントの一覧へ直接並べるか、多数のエージェントを段階的に動かす dynamic workflows を使う設計に改めます。なお一覧に入れたエージェントは作成・更新の時点のバージョンに固定され、後から参照先を更新しても自動では追従しない点も運用上の注意です。",
+    "takeaway": "Managed Agents の委任は1階層。multiagent を持つエージェントは委任先にできない。",
+    "refs": [
+      { "t": "Multiagent orchestration", "u": "https://platform.claude.com/docs/en/managed-agents/multiagent-orchestration" }
+    ]
+  },
+  {
+    "id": "d1-006",
+    "domain": "D1",
+    "topic": "複数ホストで再開するには SessionStore で複製する",
+    "type": "single",
+    "scenario": "Agent SDK（TypeScript）で作ったサポートエージェントを、オートスケールするコンテナ群で動かしている。利用者の2回目の発言で、前回の `session_id` を `resume` に渡しているにもかかわらず、別の Pod に振り分けられた場合だけ再開に失敗する。ログは次のとおり。",
+    "code": "12:01:03 pod=agent-7f9c query(resume=null)       -> session_id=5b3f2c1a-...\n12:04:41 pod=agent-2d1e query(resume=\"5b3f2c1a-...\")\n12:04:42 pod=agent-2d1e 再開に失敗: 指定したセッションが見つからない\n\n# Pod の構成\n~/.claude/projects/ は Pod ごとの一時ボリューム（再起動で消える）\n作業ディレクトリは全 Pod 共通で /srv/agent",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "`continue: true` に切り替え、ID を管理せずに最新のセッションを自動的に再開させる。",
+      "ロードバランサのスティッキーセッションを有効にし、同じ利用者を常に同じ Pod へ振り分ける。",
+      "SessionStore アダプタで共有ストアに複製し、元と同じ作業ディレクトリから `resume` する。",
+      "`persistSession: false` を指定してディスクへの書き込みをやめ、会話をメモリ上だけで保つ。"
+    ],
+    "answer": [2],
+    "why": [
+      "`continue` は現在のディレクトリで最も新しいローカルのセッションを探すだけで、別ホストのファイルは見えず、利用者ごとの区別もできません。",
+      "同じ Pod に寄せれば当面は動きますが、スケールインや再起動で一時ボリュームが消えると再開できなくなり、根本的な解決になりません。",
+      "正解。セッションファイルは作成したマシンのローカルにあります。SessionStore で外部ストアに複製すれば別ホストから再開でき、検索キーは作業ディレクトリから作られます。",
+      "メモリ上だけにするとプロセスをまたいだ再開はまったくできなくなり、問題を悪化させます。"
+    ],
+    "explanation": "Agent SDK はセッションのトランスクリプトを `~/.claude/projects/<encoded-cwd>/` 以下の JSONL ファイルとしてローカルに書き込みます。ファイルは作成したマシンにしかないため、サーバーレスやオートスケール環境で別ホストから `resume` すると見つかりません。`sessionStore`（Python では `session_store`）に SessionStore アダプタを渡すと、SDK がトランスクリプトを自前のオブジェクトストアや DB に複製し、他のホストが再開できるようになります。ストアの検索キー `projectKey` は作業ディレクトリをもとに作られるため、元の実行と同じ作業ディレクトリから再開します。結果を自前のアプリ状態として保存し新しいセッションのプロンプトに渡す方法も、公式に挙げられた堅実な代替です。",
+    "takeaway": "セッションはローカル保存。ホストをまたぐ再開は SessionStore で外部に複製する。",
+    "diagram": {
+      "caption": "Pod A が書いたトランスクリプトを共有ストアに複製しておけば、Pod B は同じ作業ディレクトリから再開できる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='Pod A のトランスクリプトを SessionStore で共有ストアに複製し Pod B から再開する'><defs><marker id='m-dp-d1-006' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='30' width='170' height='50' rx='8'/><text x='105' y='52' text-anchor='middle' class='b'>Pod A</text><text x='105' y='70' text-anchor='middle' class='s'>ローカル JSONL</text><rect class='okb' x='235' y='75' width='170' height='50' rx='8'/><text x='320' y='97' text-anchor='middle' class='b'>共有ストア</text><text x='320' y='115' text-anchor='middle' class='s'>SessionStore</text><rect class='box' x='450' y='120' width='170' height='50' rx='8'/><text x='535' y='142' text-anchor='middle' class='b'>Pod B</text><text x='535' y='160' text-anchor='middle' class='s'>同じ作業ディレクトリ</text><line x1='190' y1='55' x2='233' y2='88' stroke='currentColor' marker-end='url(#m-dp-d1-006)'/><text x='180' y='110' text-anchor='middle' class='s'>append</text><line x1='405' y1='112' x2='448' y2='138' class='hl' stroke='currentColor' marker-end='url(#m-dp-d1-006)'/><text x='460' y='100' text-anchor='middle' class='s'>load</text><line x1='190' y1='160' x2='448' y2='160' class='life' stroke='currentColor'/><text x='300' y='185' text-anchor='middle' class='ng-t'>ローカルファイルは別 Pod から見えない</text></svg>"
+    },
+    "refs": [
+      { "t": "Work with sessions", "u": "https://code.claude.com/docs/en/agent-sdk/sessions" },
+      { "t": "Persist sessions to external storage", "u": "https://code.claude.com/docs/en/agent-sdk/session-storage" }
+    ]
+  },
+  {
+    "id": "d1-007",
+    "domain": "D1",
+    "topic": "SessionStore の再送に備えて uuid で重複を除く",
+    "type": "single",
+    "scenario": "Agent SDK の SessionStore を Postgres で自作した。DB の負荷が高かった時間帯のセッションを再開すると、会話履歴に同じ発言が二重に現れることがあった。調べると、ストアに同じ `uuid` を持つ行が重複して保存されていた。該当時間帯のログと `append` の実装は次のとおり。",
+    "code": "async append(key, entries) {\n  for (const e of entries) {\n    await db.query(\n      \"INSERT INTO transcript (project_key, session_id, subpath, body) VALUES ($1,$2,$3,$4)\",\n      [key.projectKey, key.sessionId, key.subpath ?? null, e]);\n  }\n}\n--- log ---\n03:12:08 append: 5件中3件を挿入した後に接続エラーで reject\n03:12:09 append: 同じバッチを再送 -> 成功",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "`append` 内の例外をすべて握りつぶして成功を返し、SDK にバッチを再送させないようにする。",
+      "`append` で `entry.uuid` による重複排除を行い、`uuid` の無いエントリは残す。",
+      "ストアの利用をやめて各ホストのローカルディスクだけに書き、ファイルから再開する構成に戻す。",
+      "`mirror_error` が出た実行は中断して最初からやり直させ、ストアの内容を一から作り直させる。"
+    ],
+    "answer": [1],
+    "why": [
+      "例外を隠すと再送は止まりますが、挿入できなかった2件が黙って失われ、`mirror_error` による検知もできなくなります。",
+      "正解。`append` が reject されると SDK は同じバッチを最大2回まで再送するため、すでに書けたエントリが再び届きます。公式の指示どおり `entry.uuid` で重複を除きます。",
+      "ローカルだけに戻すと別ホストからの再開ができなくなり、ストアを導入した目的を失います。",
+      "この事例では再送が成功しており `mirror_error` は出ていません。やり直しは過剰で、重複の原因も直りません。"
+    ],
+    "explanation": "SessionStore の `append` が reject されると、SDK は短い間隔でバッチを最大2回まで再送します（合計3回まで）。途中まで書けた後に失敗した場合など、再送で同じエントリが二重に届くことがあるため、`append` の実装で `entry.uuid` による重複排除を行い、`uuid` を持たないエントリはすべて残すよう公式に求められています。再送しても失敗したバッチは破棄され、イテレータに `subtype: \"mirror_error\"` のシステムメッセージが流れます。ストアから再開した実行ではローカルのコピーが終了時に消えるため、`mirror_error` を監視してデータ欠損を検知することが重要です。例外を握りつぶすと、この検知の仕組みも無効になります。",
+    "takeaway": "SessionStore の append は再送されうる。entry.uuid で重複を除く。",
+    "refs": [
+      { "t": "Persist sessions to external storage", "u": "https://code.claude.com/docs/en/agent-sdk/session-storage" }
+    ]
+  },
+  {
+    "id": "d1-008",
+    "domain": "D1",
+    "topic": "Managed Agents のストリームに漏れなく再接続する",
+    "type": "multi",
+    "scenario": "社内ツールが Claude Managed Agents のセッションを SSE で追い、画面に表示している。ネットワークが2分ほど切れた後、ツールは新しいストリームを開き直しただけだった。その結果、切断中のエージェントのメッセージが画面に出ず、セッションは `idle` のまま止まって見える。イベント履歴は次のとおり。",
+    "code": "evt_101  agent.message\n--- 10:02:10 ストリーム切断 ---\nevt_109  agent.message\nevt_112  agent.custom_tool_use   {\"name\": \"lookup_order\", ...}\nevt_113  session.status_idle\n         stop_reason = {\"type\": \"requires_action\", \"event_ids\": [\"evt_112\"]}\n--- 10:04:05 新しいストリームを開く（以降イベントなし）---",
+    "question": "復旧のために行うべき対応として適切なものを2つ選べ。",
+    "choices": [
+      "セッションを削除して作り直し、同じ `user.message` を送り直して処理を最初からやり直させる。",
+      "新しいストリームを開いた後にイベント履歴を一覧し、既に見た ID を除いて続きを追うようにする。",
+      "切断中にエージェントが止まったと判断し、`user.interrupt` に続けて同じ指示を送り直す。",
+      "セッションが `rescheduling` に入ったと判断し、自動の再試行が終わるまで何も送らずに待つ。",
+      "最新の idle イベントの `event_ids` を確認し、未回答のツール呼び出しへ結果を返す。"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "セッションは会話履歴とサンドボックスを保ったまま入力を待っているだけです。作り直すと進んだ作業を捨てることになります。",
+      "正解。公式の再接続手順は、新しいストリームを開き、履歴を一覧して既読の ID を集め、ライブのストリームを既読分を飛ばしながら追う、というものです。",
+      "エージェントは止まったのではなく、カスタムツールの結果を待っています。割り込みは必要なく、同じ指示の再送は作業の重複を招きます。",
+      "`rescheduling` は一時的なエラーからの自動再試行の状態です。ここでは `idle` で `requires_action` が出ており、待っても進みません。",
+      "正解。`requires_action` で止まったセッションは、`event_ids` に挙がった呼び出しへの回答を待っています。再接続時はここから回答すべき呼び出しを知ります。"
+    ],
+    "explanation": "Claude Managed Agents ではイベント履歴がサーバー側に保存されるため、切断中に起きたことは後から取り出せます。漏れなく再接続するには、新しいストリームを開いてから過去のイベントを一覧して既読の ID を集め、ライブのストリームでは既読分を飛ばして処理します。`session.status_idle` の `stop_reason.type` が `requires_action` のときは、カスタムツールの呼び出しや確認要求への回答待ちで、`stop_reason.event_ids` に対象のイベント ID が入っています。ストリームを開き直すだけでは、切断中に出た `idle` イベントもカスタムツールの呼び出しも見えず、セッションは止まったままに見えます。",
+    "takeaway": "再接続は「ストリームを開く→履歴で既読を集める→重複を飛ばして追う」。止まっていたら event_ids に答える。",
+    "diagram": {
+      "caption": "新しいストリームを開いてから履歴で既読 ID を集め、ライブのイベントは既読分を飛ばして処理する。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='ストリームを開き履歴で既読IDを集めてから既読分を飛ばしてライブを追う再接続手順'><defs><marker id='m-dp-d1-008' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='50' width='170' height='56' rx='8'/><text x='105' y='75' text-anchor='middle' class='b'>1. ストリームを開く</text><text x='105' y='95' text-anchor='middle' class='s'>受信をバッファ</text><rect class='hlb' x='235' y='50' width='170' height='56' rx='8'/><text x='320' y='75' text-anchor='middle' class='b'>2. 履歴を一覧</text><text x='320' y='95' text-anchor='middle' class='s'>既読 ID を集める</text><rect class='okb' x='450' y='50' width='170' height='56' rx='8'/><text x='535' y='75' text-anchor='middle' class='b'>3. ライブを追う</text><text x='535' y='95' text-anchor='middle' class='s'>既読分は飛ばす</text><line x1='190' y1='78' x2='233' y2='78' stroke='currentColor' marker-end='url(#m-dp-d1-008)'/><line x1='405' y1='78' x2='448' y2='78' stroke='currentColor' marker-end='url(#m-dp-d1-008)'/><text x='320' y='140' text-anchor='middle' class='s'>requires_action なら event_ids の呼び出しに回答する</text></svg>"
+    },
+    "refs": [
+      { "t": "Session event stream", "u": "https://platform.claude.com/docs/en/managed-agents/events-and-streaming" },
+      { "t": "Session operations", "u": "https://platform.claude.com/docs/en/managed-agents/session-operations" }
+    ]
+  },
+  {
+    "id": "d1-009",
+    "domain": "D1",
+    "topic": "複数セッションにまたがる作業の進捗管理",
+    "type": "single",
+    "scenario": "Web アプリを数十セッションかけて作るコーディングエージェントを運用している。各セッションは進捗ファイルと機能一覧を読んでから作業する。ところが後半のセッションで、「完了」と記録された機能の多くが実際には動かず、要件の一部が一覧から消えていることが分かった。該当ファイルは次のとおり。",
+    "code": "# features.md（各セッションが自由に編集できる）\n- [x] ログイン画面          <- 実際にはボタンが反応しない\n- [x] パスワード再設定\n- ~~CSV エクスポート~~     <- セッション14が「不要」と判断して削除\n\n# claude-progress.txt\nsession 13: パスワード再設定を実装（単体テストのみ実行）\nsession 14: 残りの機能をまとめて実装し、全機能を完了とした",
+    "question": "この問題を最も効果的に防ぐ変更はどれか。",
+    "choices": [
+      "compaction を有効にして1セッションの寿命を延ばし、アプリ全体を1つのセッションで作り切らせる。",
+      "進捗ファイルを廃止し、毎回コードベース全体を読み直して完了状況をエージェント自身に判断させる。",
+      "完了の印はすべて人が付けることにして、エージェントには機能一覧の編集を一切させないようにする。",
+      "機能一覧を JSON にして編集を `passes` 欄だけに限り、E2E で確かめてから true にさせる。"
+    ],
+    "answer": [3],
+    "why": [
+      "全体を一度に作ろうとすること自体が、文脈の途中で力尽きて未完成のまま終わる典型的な失敗です。",
+      "記録をなくすと、新しいセッションは毎回状態の把握からやり直すことになり、早すぎる完了判断も防げません。",
+      "人が印を付けるだけにすると、エージェントは自分の進捗を記録できず、長時間の自律運用という目的に合いません。",
+      "正解。要件を変更しにくい JSON で固定し、変えてよいのを合否欄だけにすると、要件の削除と検証なしの完了宣言の両方を防げます。"
+    ],
+    "explanation": "Anthropic の長時間エージェント向けハーネスでは、最初のセッションが全機能を「失敗」状態で並べた JSON の機能一覧を作り、以後のセッションは `passes` 欄だけを変えてよいことにしています。JSON は Markdown よりもモデルが不適切に書き換えにくいため選ばれています。各セッションは進捗ファイルと git の履歴を読み、基本的な E2E 確認をしてから1つの機能に取り組み、ブラウザ操作などで利用者と同じ形で確かめてから合格にします。単体テストだけで完了とする、まとめて実装して勝利を宣言する、といった失敗はこの仕組みで抑えられます。",
+    "takeaway": "要件は書き換えにくい形で固定し、合否は E2E で確かめてから付けさせる。",
+    "diagram": {
+      "caption": "各セッションは記録を読み、動作確認をしてから1機能だけ実装し、検証後に passes を更新してコミットする。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='各セッションは進捗とgit履歴を読み動作確認して1機能を実装しE2E検証後にpassesを更新してコミットする'><defs><marker id='m-dp-d1-009' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='10' y='55' width='140' height='56' rx='8'/><text x='80' y='80' text-anchor='middle'>進捗と git</text><text x='80' y='98' text-anchor='middle' class='s'>履歴を読む</text><rect class='box' x='170' y='55' width='140' height='56' rx='8'/><text x='240' y='80' text-anchor='middle'>基本の E2E</text><text x='240' y='98' text-anchor='middle' class='s'>前回の不具合確認</text><rect class='hlb' x='330' y='55' width='140' height='56' rx='8'/><text x='400' y='80' text-anchor='middle' class='b'>1機能だけ</text><text x='400' y='98' text-anchor='middle' class='s'>実装して検証</text><rect class='okb' x='490' y='55' width='140' height='56' rx='8'/><text x='560' y='80' text-anchor='middle'>passes 更新</text><text x='560' y='98' text-anchor='middle' class='s'>記録とコミット</text><line x1='150' y1='83' x2='168' y2='83' stroke='currentColor' marker-end='url(#m-dp-d1-009)'/><line x1='310' y1='83' x2='328' y2='83' stroke='currentColor' marker-end='url(#m-dp-d1-009)'/><line x1='470' y1='83' x2='488' y2='83' stroke='currentColor' marker-end='url(#m-dp-d1-009)'/><path d='M560,111 L560,140 L80,140 L80,113' fill='none' class='life' stroke='currentColor' marker-end='url(#m-dp-d1-009)'/><text x='320' y='160' text-anchor='middle' class='s'>次のセッション</text></svg>"
+    },
+    "refs": [
+      { "t": "Effective harnesses for long-running agents", "u": "https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents" },
+      { "t": "Memory tool", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool" }
+    ]
+  },
+  {
+    "id": "d1-010",
+    "domain": "D1",
+    "topic": "規制要件で実行基盤の候補を絞る",
+    "type": "single",
+    "scenario": "医療系 SaaS 企業のスタッフエンジニアが、新しい非同期エージェントの実行基盤を選んでいる。チームは当初、エージェントループやサンドボックスを自作せずに済む Claude Managed Agents を第一候補にしていた。要件は次のとおり。",
+    "code": "要件一覧\n- 処理 : 医療記録の要約と突合。1件あたり数十分〜数時間の非同期タスク\n- 規制 : HIPAA の BAA の対象範囲内で運用することが必須\n- 実行 : ファイル操作とコマンド実行が必要\n- 体制 : 自社で Kubernetes 基盤を運用しており、運用要員もいる",
+    "question": "この要件に対する判断として最も適切なものはどれか。",
+    "choices": [
+      "Managed Agents は HIPAA の対象外なので候補から外し、自社基盤で実行環境を組む方向で検討する。",
+      "Managed Agents の自社ホストのサンドボックスを使えば、データが社内に留まるので HIPAA の要件を満たせる。",
+      "Managed Agents を使い、各タスクの完了後にセッションを削除すれば、保存期間が短くなり HIPAA の対象にできる。",
+      "Messages API を1回呼ぶだけの構成にして、数時間かかる処理も1つのリクエストの中で完結させる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。Managed Agents は会話履歴やサンドボックスの状態をサーバー側に保存するステートフルな設計で、HIPAA の対象外とされています。自社基盤で組む方向が要件に合います。",
+      "自社ホストのサンドボックスはデータの所在などの要件に使えますが、HIPAA 対象外という扱いは Managed Agents のすべての機能に適用されます。",
+      "セッションを削除できることと、HIPAA の対象になることは別の話です。削除の運用では対象外という扱いは変わりません。",
+      "ファイル操作やコマンド実行を伴う数時間の処理を1回の呼び出しで終えることはできず、要件を満たせません。"
+    ],
+    "explanation": "Claude Managed Agents は長時間の非同期タスクやサンドボックスが必要な処理に向いた管理型のハーネスですが、セッションが長く生き、会話履歴やサンドボックスの状態、出力をサーバー側に保存するため、ZDR（自社ホスト型の一部の例外を除く）や HIPAA の BAA の対象外とされています。HIPAA の対象外という扱いは Managed Agents のすべての機能に適用されると明記されています。規制が必須要件なら、処理の性質が Managed Agents に合っていても候補から外し、自社基盤で Messages API や Agent SDK を使う構成を、使う機能ごとのデータ取り扱いの対象範囲を確認しながら検討します。アーキテクチャの選定では、機能の適合より先に、規制やデータ保持の要件で候補を絞るのが安全です。",
+    "takeaway": "規制要件は機能の適合より先に確認し、対象外の基盤は候補から外す。",
+    "refs": [
+      { "t": "Claude Managed Agents overview", "u": "https://platform.claude.com/docs/en/managed-agents/overview" }
+    ]
+  },
+  {
+    "id": "d1-011",
+    "domain": "D1",
+    "topic": "手順が固定の処理はワークフローに戻す",
+    "type": "single",
+    "scenario": "経理部門の請求書処理を、すべてのツールを持たせた自律エージェントで実装した。処理は「項目の抽出→発注書との照合→仕訳の作成」という決まった順序だが、1か月の運用指標を見ると、所要ターン数と費用のばらつきが大きく、照合を飛ばして仕訳を作った事例もあった。",
+    "code": "期間: 2026-11 / 請求書 12,480 件\n観測された手順の順序\n  抽出→照合→仕訳          81.2%\n  抽出→照合→照合→仕訳     12.5%\n  抽出→仕訳（照合なし）     6.3%\nターン数   p50 = 6   p95 = 27\n1件の費用  p50 = $0.04   p95 = $0.31",
+    "question": "最も適切な改善はどれか。",
+    "choices": [
+      "エージェントのモデルをより高性能なものに替え、照合を飛ばさない判断を自律的にできるようにする。",
+      "システムプロンプトに「仕訳の前に必ず照合する」と書き加え、手順の順序をエージェントに守らせる。",
+      "固定の3段のプロンプトチェーンに作り直し、段の間にコードで照合結果を確かめる関門を置く。",
+      "オーケストレーターとワーカーの構成に変えて、抽出・照合・仕訳を別々のワーカーに並列で任せる。"
+    ],
+    "answer": [2],
+    "why": [
+      "モデルを替えても手順を毎回モデルが決める構造は変わらず、飛ばしやばらつきが起きる余地は残ります。",
+      "指示は守られやすくなりますが保証はなく、決まった手順をモデルの判断に任せる構造上の問題が残ります。",
+      "正解。手順が決まっている処理はワークフローが向いています。段の間にコードの関門を置けば照合の飛ばしを確実に防げ、ターン数と費用も安定します。",
+      "照合と仕訳は前段の結果に依存するため並列にはできず、動的に作業を分ける必要もないので構成が複雑になるだけです。"
+    ],
+    "explanation": "Anthropic は、あらかじめ決めたコードの経路で LLM とツールを動かすものをワークフロー、LLM が自分で手順を決めるものをエージェントと区別し、最も単純に機能する方法を選ぶよう勧めています。プロンプトチェーンは、タスクが決まった部分タスクにきれいに分けられる場合に向き、段の間にプログラムで確認を挟めます。エージェントは手順の数が予測できない開かれた問題に向いており、手順が固定の処理に使うと、指標に表れたようなばらつきや手順の飛ばしを招きます。オーケストレーター・ワーカーは部分タスクを事前に決められない場合の型で、この処理には当てはまりません。",
+    "takeaway": "手順が決まっている処理はエージェントにせず、関門付きのワークフローにする。",
+    "diagram": {
+      "caption": "抽出・照合・仕訳を固定の順で呼び、段の間のコードの関門で照合の結果を確かめる。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='抽出と照合と仕訳を固定順に呼び段の間にコードの関門を置くプロンプトチェーン'><defs><marker id='m-dp-d1-011' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='55' width='120' height='46' rx='8'/><text x='80' y='83' text-anchor='middle'>抽出</text><rect class='hlb' x='170' y='60' width='80' height='36' rx='8'/><text x='210' y='83' text-anchor='middle' class='s'>関門</text><rect class='box' x='280' y='55' width='120' height='46' rx='8'/><text x='340' y='83' text-anchor='middle'>照合</text><rect class='hlb' x='430' y='60' width='80' height='36' rx='8'/><text x='470' y='83' text-anchor='middle' class='s'>関門</text><rect class='okb' x='540' y='55' width='90' height='46' rx='8'/><text x='585' y='83' text-anchor='middle'>仕訳</text><line x1='140' y1='78' x2='168' y2='78' stroke='currentColor' marker-end='url(#m-dp-d1-011)'/><line x1='250' y1='78' x2='278' y2='78' stroke='currentColor' marker-end='url(#m-dp-d1-011)'/><line x1='400' y1='78' x2='428' y2='78' stroke='currentColor' marker-end='url(#m-dp-d1-011)'/><line x1='510' y1='78' x2='538' y2='78' stroke='currentColor' marker-end='url(#m-dp-d1-011)'/><text x='470' y='130' text-anchor='middle' class='ng-t'>不一致なら止める</text><text x='210' y='130' text-anchor='middle' class='s'>必須項目を確認</text></svg>"
+    },
+    "refs": [
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" }
+    ]
+  },
+  {
+    "id": "d1-012",
+    "domain": "D1",
+    "topic": "Managed Agents の subagents・dynamic workflows・advisor の使い分け",
+    "type": "multi",
+    "scenario": "リーガルテック企業が Claude Managed Agents で2つの業務を設計している。1つは毎月約300件の契約書を並列に監査して結果をまとめる業務、もう1つは複雑な交渉メモを1つのエージェントが作成し、計画と最終確認の場面だけより高性能なモデルの判断を仰ぎたい業務である。",
+    "question": "それぞれの業務に適した構成として正しいものを2つ選べ。",
+    "choices": [
+      "監査は subagents で1件ずつ委任し、各スレッドへ追加の指示を送りながら300件分の結果を集める。",
+      "監査は dynamic workflows を使い、多数のエージェントを段階的に動かすワークフローの実行に任せる。",
+      "メモ作成は advisor のモデルを `predefined_agents` に登録し、必要なときにサブエージェントとして呼ぶ。",
+      "メモ作成は `multiagent` の advisor を有効にし、主スレッドが計画と最終確認で助言を受けるようにする。",
+      "メモ作成はエージェントを自身の `self` コピーへ委任させ、複数のコピーの結論を多数決でまとめる。"
+    ],
+    "answer": [1, 3],
+    "why": [
+      "subagents は後から追加の指示を送れる代わりに、1つのセッションで同時に持てる子スレッドに上限があり、数百件の並列処理には向きません。",
+      "正解。dynamic workflows は、多数の部品からなる作業や並列の作業を、多数のエージェントを段階的に動かすプログラムとして背景で実行する仕組みで、監査のような作業が典型例です。",
+      "advisor は `multiagent` ブロックの設定で、`predefined_agents` の一覧には登録できません。",
+      "正解。advisor を有効にすると、主スレッドが作業を自分で続けながら、計画や最終確認などの場面で advisor モデルに助言を求められます。",
+      "自身のコピーへの委任は作業の分担には使えますが、要件は1つのエージェントがより高性能なモデルの判断を仰ぐことで、その目的に合いません。"
+    ],
+    "explanation": "Claude Managed Agents のエージェントは、subagents への委任、dynamic workflows、advisor への相談という3つの方法で他のエージェントやモデルの力を借りられます。subagents は委任先のスレッドが残り、後から追加の指示を送れますが、委任は1階層で同時に持てる子スレッドの数にも上限があります。dynamic workflows はエージェントが書いたプログラムが多数のエージェントを段階的に動かし結果をまとめるもので、監査、移行、深い調査など多数の部品を持つ作業に向きます。advisor は主スレッドだけが作業の途中で相談できるモデルで、エージェント自身のモデル以上の能力を持つモデルを指定する必要があります。",
+    "takeaway": "大量の並列作業は dynamic workflows、要所での判断は advisor、追加指示が要る専門家は subagents。",
+    "refs": [
+      { "t": "Multiagent orchestration", "u": "https://platform.claude.com/docs/en/managed-agents/multiagent-orchestration" }
+    ]
+  },
+  {
+    "id": "d1-013",
+    "domain": "D1",
+    "topic": "問いの複雑さに応じて投入する労力を変える",
+    "type": "single",
+    "scenario": "社内の調査アシスタントは、すべての問い合わせをリードエージェントと複数のサブエージェントで処理している。費用の増加を受けて、マルチエージェント構成と単一エージェント構成を同じ問い合わせで比べた結果が次のとおり出た。",
+    "code": "期間: 2026-11 / 品質は単一エージェント構成との差\n種別            件数   平均サブエージェント数  平均トークン  品質の差\n単純な事実確認   7,900          4.2                61k        +0.4%\n複数観点の調査   1,100          6.8               240k       +18.0%",
+    "question": "この結果を踏まえた改善として最も適切なものはどれか。",
+    "choices": [
+      "マルチエージェント構成を全面的にやめ、すべての問い合わせを単一のエージェントで処理するように戻す。",
+      "すべてのサブエージェントを小型で安価なモデルに替え、構成はそのままで1件あたりの費用を下げる。",
+      "サブエージェントの同時実行数を増やして並列度を上げ、1件あたりの所要時間を短くして効率を上げる。",
+      "問いの複雑さに応じた労力の目安をプロンプトに示し、単純な問いは1エージェントで答えさせる。"
+    ],
+    "answer": [3],
+    "why": [
+      "単純な問いでは差がほぼありませんが、複数観点の調査では品質が大きく上がっています。全面撤回はその利点まで捨てます。",
+      "単価は下がりますが、単純な問いに4つ以上のサブエージェントを投入するという過剰な労力の問題はそのまま残ります。",
+      "並列度を上げると所要時間は縮んでもトークンの消費は減らず、費用の問題をむしろ悪化させかねません。",
+      "正解。マルチエージェントは多くのトークンを使うため、価値の高い複雑な問いに絞って使うべきです。労力の目安を明示すれば単純な問いへの過剰投入を防げます。"
+    ],
+    "explanation": "Anthropic のマルチエージェント調査システムでは、マルチエージェント構成はチャットのやり取りの約15倍のトークンを使うため、価値の高いタスクでなければ割に合わないとされています。同システムでは、単純な事実確認は1つのエージェントと少数のツール呼び出しで、複雑な調査は多数のサブエージェントで、という労力の目安をプロンプトに明示し、単純な問いへの過剰投入を防いでいました。指標のように単純な問いでは品質の差がほぼ無いなら、そこにだけ単一エージェントを使うのが合理的です。全面撤回やモデルの一律変更は、複雑な問いでの品質の利点を損なうか、過剰投入という原因を放置します。",
+    "takeaway": "マルチエージェントは価値の高い複雑な問いに絞り、労力の目安をプロンプトで示す。",
+    "refs": [
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" },
+      { "t": "Building multi-agent systems: when and how to use them", "u": "https://claude.com/blog/building-multi-agent-systems-when-and-how-to-use-them" }
+    ]
+  },
+  {
+    "id": "d1-014",
+    "domain": "D1",
+    "topic": "ツール結果の消去はキャッシュを壊すに見合う量でまとめて行う",
+    "type": "single",
+    "scenario": "長時間動く調査エージェントに、Messages API の context editing（`clear_tool_uses_20250919`）を導入した。入力トークンは抑えられたが、導入後はほぼ毎回のリクエストでキャッシュの書き込みが発生し、キャッシュの読み込みがほとんど無くなって費用が増えた。使用量のログは次のとおり。",
+    "code": "\"context_management\": {\"edits\": [{\n  \"type\": \"clear_tool_uses_20250919\",\n  \"trigger\": {\"type\": \"input_tokens\", \"value\": 30000},\n  \"keep\": {\"type\": \"tool_uses\", \"value\": 3}\n}]}\n--- usage ---\nreq 41  cache_read=1,204   cache_creation=33,870  applied_edits: cleared_tool_uses=1 cleared_input_tokens=1,820\nreq 42  cache_read=1,204   cache_creation=34,115  applied_edits: cleared_tool_uses=1 cleared_input_tokens=1,760\nreq 43  cache_read=1,204   cache_creation=34,302  applied_edits: cleared_tool_uses=1 cleared_input_tokens=1,905",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "`trigger` を 10,000 トークンに下げ、より早い段階から古いツール結果を消して入力を小さく保つ。",
+      "`clear_at_least` を設定し、キャッシュを壊すに見合う量を一度に消せるときだけ消去させる。",
+      "context editing をやめ、古いツール結果をクライアント側で履歴から削除してから送るように変える。",
+      "`exclude_tools` にすべてのツール名を指定し、どのツール結果も消去されないようにして費用を抑える。"
+    ],
+    "answer": [1],
+    "why": [
+      "しきい値を下げると消去がさらに頻繁に起き、そのたびにキャッシュが無効になって問題が悪化します。",
+      "正解。ツール結果を消すとその位置からキャッシュが無効になります。`clear_at_least` で1回に消す最小量を決めれば、少量ずつ毎回壊すことを防げます。",
+      "クライアント側で過去の内容を書き換えても、その位置からキャッシュは無効になります。サーバー側で完全な履歴を保てる利点も失います。",
+      "消去を止めるとキャッシュは効きますが、入力トークンが増え続けて文脈の上限と劣化の問題に戻ります。やりすぎです。"
+    ],
+    "explanation": "`clear_tool_uses_20250919` は、入力がしきい値を超えると古いツール結果から順にプレースホルダーに置き換えます。消去が起きるとその位置以降のキャッシュ済みプレフィックスが無効になり、キャッシュの書き込みが発生します。ログでは毎回1件・約1,800トークンずつ消しており、そのたびに3万トークン超の書き込みが起きています。`clear_at_least` を指定すると、その量以上を消せないときは消去が適用されないため、まとめて大きく消し、その間はキャッシュの読み込みを効かせる運用にできます。`applied_edits` の `cleared_input_tokens` と使用量のキャッシュ項目を並べて見るのが診断の要点です。",
+    "takeaway": "ツール結果の消去はキャッシュを壊す。clear_at_least で消す量をまとめる。",
+    "diagram": {
+      "caption": "毎回少しずつ消すと毎回キャッシュが壊れるが、まとめて大きく消せば間のリクエストはキャッシュが効く。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='少量ずつ毎回消すと毎回キャッシュが壊れ、まとめて消すと間はキャッシュが効く'><rect class='ngb' x='20' y='30' width='170' height='50' rx='8'/><text x='105' y='52' text-anchor='middle' class='b'>毎回少しずつ消す</text><text x='105' y='70' text-anchor='middle' class='s'>clear_at_least なし</text><rect class='ngb' x='220' y='38' width='90' height='34' rx='6'/><text x='265' y='60' text-anchor='middle' class='ng-t'>書き込み</text><rect class='ngb' x='325' y='38' width='90' height='34' rx='6'/><text x='370' y='60' text-anchor='middle' class='ng-t'>書き込み</text><rect class='ngb' x='430' y='38' width='90' height='34' rx='6'/><text x='475' y='60' text-anchor='middle' class='ng-t'>書き込み</text><rect class='ngb' x='535' y='38' width='90' height='34' rx='6'/><text x='580' y='60' text-anchor='middle' class='ng-t'>書き込み</text><rect class='okb' x='20' y='120' width='170' height='50' rx='8'/><text x='105' y='142' text-anchor='middle' class='b'>まとめて消す</text><text x='105' y='160' text-anchor='middle' class='s'>clear_at_least あり</text><rect class='ngb' x='220' y='128' width='90' height='34' rx='6'/><text x='265' y='150' text-anchor='middle' class='ng-t'>書き込み</text><rect class='okb' x='325' y='128' width='90' height='34' rx='6'/><text x='370' y='150' text-anchor='middle' class='ok-t'>ヒット</text><rect class='okb' x='430' y='128' width='90' height='34' rx='6'/><text x='475' y='150' text-anchor='middle' class='ok-t'>ヒット</text><rect class='okb' x='535' y='128' width='90' height='34' rx='6'/><text x='580' y='150' text-anchor='middle' class='ok-t'>ヒット</text><text x='422' y='22' text-anchor='middle' class='s'>リクエストごとのキャッシュ</text></svg>"
+    },
+    "refs": [
+      { "t": "Context editing", "u": "https://platform.claude.com/docs/en/build-with-claude/context-editing" }
+    ]
+  },
+  {
+    "id": "d1-015",
+    "domain": "D1",
+    "topic": "しきい値型 compaction のクライアント側の扱い",
+    "type": "multi",
+    "scenario": "長い対話を扱うエージェントに、しきい値型の compaction を導入した。ところが、要約が一度作られた後も次のリクエストで毎回のように要約が作り直され、さらに社内の費用ダッシュボードの値が請求額より明らかに小さい。クライアントのコードは次のとおり。",
+    "code": "resp = client.beta.messages.create(\n    betas=[\"compact-2026-01-12\"],\n    model=\"claude-opus-5-5\", max_tokens=4096, messages=messages,\n    context_management={\"edits\": [{\n        \"type\": \"compact_20260112\",\n        \"trigger\": {\"type\": \"input_tokens\", \"value\": 150000}}]})\n\n# 履歴には text ブロックだけを残す\nmessages.append({\"role\": \"assistant\",\n                 \"content\": [b for b in resp.content if b.type == \"text\"]})\n# 費用ダッシュボード\ncost.add(resp.usage.input_tokens, resp.usage.output_tokens)",
+    "question": "この2つの問題を直す変更として適切なものを2つ選べ。",
+    "choices": [
+      "応答の `content` を compaction ブロックも含めてそのまま履歴に追加し、次のリクエストで送り返す。",
+      "`trigger` の値を 20,000 に下げ、要約が早めに作られるようにして作り直しの頻度を下げる。",
+      "費用の集計を `usage.iterations` の全項目の合計に変え、要約の生成にかかった分も記録する。",
+      "`instructions` に追加の要約指示を書き、既定の要約に上乗せする形で要約の質を高めて再発を防ぐ。",
+      "`pause_after_compaction` を true にし、`stop_reason` が compaction のときだけ履歴を作り直す。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。compaction ブロックは後続のリクエストで送り返す必要があり、API はそれより前の内容を無視します。捨てると全履歴が再送され、しきい値を超えて要約が作り直されます。",
+      "`trigger` の値は 50,000 以上でなければならず、そもそもブロックを捨てている限り作り直しは止まりません。",
+      "正解。最上位の `input_tokens` と `output_tokens` には要約の生成分が含まれません。請求と合わせるには `usage.iterations` の全項目を合計します。",
+      "`instructions` は既定の要約指示を置き換えるもので、上乗せにはなりません。また作り直しの原因はブロックを捨てていることです。",
+      "一時停止しても、ブロックを捨てる処理が残る限り同じことが起きます。判定も `stop_reason` だけでなく compaction ブロックの有無で行うべきです。"
+    ],
+    "explanation": "しきい値型の compaction（`compact_20260112`）は、入力がしきい値に達すると API が会話を要約し、応答の先頭に `compaction` ブロックを置きます。クライアントはこのブロックを後続のリクエストで送り返す必要があり、API はブロックより前の内容を無視します。最も簡単なのは `response.content` をそのまま履歴に追加することで、text ブロックだけを残すと要約が失われ、毎回しきい値を超えて要約が作り直されます。また要約の生成は別のサンプリング手順として課金とレート制限に数えられ、最上位の使用量には含まれないため、`usage.iterations` の全項目を合計して費用を計算します。`trigger` の最小値は 50,000 で、`instructions` は既定の指示を置き換える点も押さえておきます。",
+    "takeaway": "compaction ブロックは必ず送り返し、費用は usage.iterations の合計で数える。",
+    "refs": [
+      { "t": "Compaction at a token threshold", "u": "https://platform.claude.com/docs/en/build-with-claude/compaction-threshold" },
+      { "t": "Compaction overview", "u": "https://platform.claude.com/docs/en/build-with-claude/compaction" }
+    ]
+  },
+  {
+    "id": "d1-016",
+    "domain": "D1",
+    "topic": "memory ツールのハンドラはすべてのパスを検証する",
+    "type": "single",
+    "scenario": "マルチテナントのサポートエージェントに memory ツール（`memory_20250818`）を導入した。セキュリティ監査で、ある問い合わせの本文に埋め込まれた指示に従って Claude が次の `view` を要求し、別テナントのメモが返っていたことが分かった。ハンドラとログは次のとおり。",
+    "code": "BASE = Path(\"/data/agent-memory/tenant_42\")\n\ndef handle(cmd):\n    rel = cmd[\"path\"].removeprefix(\"/memories\").lstrip(\"/\")\n    if cmd[\"command\"] == \"view\":\n        return (BASE / rel).read_text()\n    if cmd[\"command\"] == \"create\":\n        (BASE / rel).write_text(cmd[\"file_text\"])\n    ...\n--- log ---\ntool_use memory {\"command\": \"view\", \"path\": \"/memories/../tenant_17/notes.md\"}\ntool_result \"顧客 17: 解約交渉中。担当者の携帯番号は…\"",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "パスを正規形に解決し、メモリのルート配下に収まることを全コマンドで確かめてから処理する。",
+      "システムプロンプトで `/memories` の外を参照しないよう指示し、Claude が不正なパスを作らないようにする。",
+      "`view` コマンドにだけ `../` を含むパスの拒否を加え、ほかのコマンドは今のまま処理を続ける。",
+      "memory ツールの利用をやめ、全テナントの記憶を1つのシステムプロンプトにまとめて渡す構成にする。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。memory ツールはクライアント側で動くため、パスの検証はアプリの責任です。正規形に解決してルート配下に収まるかを全コマンドで確かめます。",
+      "Claude は問い合わせに埋め込まれた指示に影響されることがあり、指示だけでは防げません。ハンドラ側の検証が必要です。",
+      "`create` や `rename` などほかのコマンドでも同じ攻撃が成り立ちます。URL エンコードされた `..` などの変形も、単純な文字列検査では漏れます。",
+      "全テナントの情報を1つのプロンプトに入れると、テナント間の分離がかえって失われます。"
+    ],
+    "explanation": "memory ツールはクライアント側のツールで、Claude はファイル操作を要求するだけで、実際の操作はアプリのハンドラが行います。そのため、すべてのコマンドのすべてのパスを検証してディレクトリトラバーサルを防ぐことはアプリの責任だと公式に明記されています。推奨される対策は、パスが `/memories` で始まることの確認、正規形に解決したうえでメモリのディレクトリ内に収まることの確認、`../` や URL エンコードされた `%2e%2e%2f` などの拒否、言語標準のパス検証機能（Python の `Path.resolve()` と `relative_to()` など）の利用です。プロンプトでの指示は、問い合わせ本文などに埋め込まれた指示に対する防御になりません。",
+    "takeaway": "memory ツールのパスは全コマンドで正規化し、ルート配下かを検証する。",
+    "refs": [
+      { "t": "Memory tool", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool" }
+    ]
+  },
+  {
+    "id": "d1-017",
+    "domain": "D1",
+    "topic": "共有メモリと個別メモリをアクセス権で分ける",
+    "type": "single",
+    "scenario": "開発支援エージェントを Claude Managed Agents で運用している。コーディング規約を入れた1つのメモリストアを、全利用者のセッションに `read_write` で付けていた。その結果、各セッションが自分の作業メモを規約ストアに書き込むようになり、規約が汚れたうえ、ある利用者の作業メモがほかの利用者のセッションから読めるようになっていた。",
+    "question": "最も適切な構成の変更はどれか。",
+    "choices": [
+      "エージェントのシステムプロンプトに、規約ストアへは書き込まないよう指示を加えて汚染を防ぐ。",
+      "規約ストアを archive して読み取り専用にし、これまでどおり全利用者のセッションに付けて使う。",
+      "規約ストアは `read_only` で付け、利用者ごとの `read_write` ストアを別にセッションへ付ける。",
+      "セッションが終わるたびに規約ストアのメモリをすべて削除し、汚れを次のセッションに残さない。"
+    ],
+    "answer": [2],
+    "why": [
+      "プロンプトの指示は強制力がなく、書き込みを確実には防げません。アクセス権はファイルシステムの水準で強制できます。",
+      "archive したストアは読み取り専用になりますが、新しいセッションに付けられなくなるため、以後の利用者が規約を読めなくなります。",
+      "正解。`access` はファイルシステムの水準で強制され、`read_only` の付け方では書き込みが拒否されます。個別のメモは利用者ごとのストアに分けます。",
+      "毎回削除すると規約そのものも失われます。汚染の原因であるアクセス権の設計は直りません。"
+    ],
+    "explanation": "Claude Managed Agents のメモリストアは、セッションのサンドボックス内の `/mnt/memory/` 以下にディレクトリとしてマウントされ、1つのセッションに最大8つまで付けられます。付けるときの `access` はファイルシステムの水準で強制され、`read_only` のマウントは書き込みを拒否し、`read_write` のマウントへの書き込みはセッションに帰属するメモリのバージョンとして記録されます。公式の推奨どおり、規約のような共有の参照資料は多くのセッションに `read_only` で付け、各利用者やプロジェクトのメモはそれぞれの `read_write` ストアに分けると、汚染と情報の混在を同時に防げます。汚れた規約は、メモリのバージョン履歴から以前の内容を取り出して書き戻せます。",
+    "takeaway": "共有の参照資料は read_only、個別の記憶は利用者ごとの read_write ストアに分ける。",
+    "diagram": {
+      "caption": "共有の規約ストアは読み取り専用で全セッションに付け、各利用者のメモは専用の読み書きストアに置く。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='共有の規約ストアは read_only で全セッションに付け、利用者ごとのストアは read_write で付ける'><defs><marker id='m-dp-d1-017' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='235' y='15' width='170' height='46' rx='8'/><text x='320' y='43' text-anchor='middle' class='b'>規約ストア</text><rect class='box' x='60' y='85' width='170' height='40' rx='8'/><text x='145' y='110' text-anchor='middle'>利用者 A のセッション</text><rect class='box' x='410' y='85' width='170' height='40' rx='8'/><text x='495' y='110' text-anchor='middle'>利用者 B のセッション</text><rect class='okb' x='60' y='150' width='170' height='40' rx='8'/><text x='145' y='175' text-anchor='middle'>A 専用ストア</text><rect class='okb' x='410' y='150' width='170' height='40' rx='8'/><text x='495' y='175' text-anchor='middle'>B 専用ストア</text><line x1='280' y1='61' x2='170' y2='83' class='life' stroke='currentColor' marker-end='url(#m-dp-d1-017)'/><line x1='360' y1='61' x2='470' y2='83' class='life' stroke='currentColor' marker-end='url(#m-dp-d1-017)'/><text x='320' y='90' text-anchor='middle' class='s'>read_only</text><line x1='145' y1='125' x2='145' y2='148' stroke='currentColor' marker-end='url(#m-dp-d1-017)'/><line x1='495' y1='125' x2='495' y2='148' stroke='currentColor' marker-end='url(#m-dp-d1-017)'/><text x='320' y='175' text-anchor='middle' class='s'>read_write</text></svg>"
+    },
+    "refs": [
+      { "t": "Using agent memory", "u": "https://platform.claude.com/docs/en/managed-agents/memory" }
+    ]
+  }
+]

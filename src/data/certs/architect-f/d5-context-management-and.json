@@ -1,1 +1,450 @@
-[]
+[
+  {
+    "id": "d5-001",
+    "domain": "D5",
+    "topic": "コンパクション後も残したい規約の置き場所",
+    "type": "single",
+    "scenario": "決済チームのリポジトリで Claude Code を使っている。金額の扱いの規約を、下のように `paths:` 付きのルールとして `.claude/rules/payments.md` に書いた。長いセッションの前半では守られていたが、自動コンパクションの直後、要約をもとに作業を続けた Claude が `src/payments/refund.ts` に `parseFloat` で金額を計算するコードを書いた。",
+    "code": "---\npaths:\n  - \"src/payments/**\"\n---\n# 決済コードの規約\n- 金額は整数の最小通貨単位（円・セント）で扱う。浮動小数点は使わない。",
+    "question": "コンパクションをはさんでもこの規約を効かせ続けるための、最も直接的な変更はどれか。",
+    "choices": [
+      "`paths:` を外すかルートの CLAUDE.md へ移し、コンパクション後もディスクから再注入される形にする。",
+      "規約を `src/payments/CLAUDE.md` に移し、決済フォルダのファイルを扱うときに確実に読み込ませる。",
+      "規約の行頭に IMPORTANT と大文字の強調を付け、要約の際にも重要な指示として残りやすくする。",
+      "セッションの冒頭でこの規約を会話に貼り付け、以後の要約にも規約の内容が含まれるようにする。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。ルートの CLAUDE.md と `paths:` のないルールはコンパクション後にディスクから再注入されるため、要約の出来に左右されずに規約が残ります。",
+      "入れ子の CLAUDE.md も対象ファイルに触れたときに会話履歴へ読み込まれる仕組みなので、`paths:` 付きルールと同じく要約に吸収されます。",
+      "強調を足しても読み込みの仕組みは変わりません。公式ガイドも、守られない指示への大文字の強調は今のモデルでは不要で、過剰適用を招くとしています。",
+      "会話に貼った指示は会話履歴の一部なので、コンパクションで他の会話と一緒に要約され、細部が落ちる可能性があります。"
+    ],
+    "explanation": "Claude Code のコンパクションは会話履歴を要約に置き換えます。システムプロンプト、プロジェクトルートの CLAUDE.md、`paths:` のないルール、自動メモリはディスクから再注入されますが、`paths:` 付きルールと入れ子の CLAUDE.md は対象ファイルを読み書きしたときに会話履歴へ入るため、ほかの会話と一緒に要約されます（対象ファイルに再び触れたときに読み込み直されます）。公式ドキュメントは、コンパクションをまたいで残すべきルールは `paths:` を外すかルートの CLAUDE.md に移すよう勧めています。会話で伝えただけの指示も要約で失われうるので、必ず守らせたいことはファイルや設定（deny ルールやフック）に置くのが実務の基本です。",
+    "takeaway": "コンパクション後も必ず効かせたい規約は、paths なしのルールかルートの CLAUDE.md に置く。",
+    "diagram": {
+      "caption": "コンパクション後、ルートの CLAUDE.md と paths なしのルールは再注入され、paths 付きルールと入れ子の CLAUDE.md は要約に吸収される。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='コンパクション後に再注入されるものと要約に吸収されるもの'><defs><marker id='m-rf-d5-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='20' y='73' width='160' height='44' rx='8'/><text x='100' y='100' text-anchor='middle' class='b'>コンパクション</text><rect class='okb' x='250' y='20' width='370' height='62' rx='8'/><text x='435' y='45' text-anchor='middle' class='b'>ディスクから再注入</text><text x='435' y='68' text-anchor='middle'>ルートの CLAUDE.md ・ paths なしのルール</text><rect class='ngb' x='250' y='108' width='370' height='62' rx='8'/><text x='435' y='133' text-anchor='middle' class='b'>会話と一緒に要約される</text><text x='435' y='156' text-anchor='middle'>paths 付きルール ・ 入れ子の CLAUDE.md</text><line x1='180' y1='88' x2='248' y2='55' stroke='currentColor' marker-end='url(#m-rf-d5-001)'/><line x1='180' y1='102' x2='248' y2='135' stroke='currentColor' marker-end='url(#m-rf-d5-001)'/></svg>"
+    },
+    "refs": [
+      { "t": "Explore the context window", "u": "https://code.claude.com/docs/en/context-window" },
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d5-002",
+    "domain": "D5",
+    "topic": "要約で落としてはいけない事実を compaction の instructions で指定する",
+    "type": "single",
+    "scenario": "家電通販のサポートチャットを Messages API で作り、会話が長くなると on-demand compaction で履歴を要約に置き換えている。ある顧客との長いやり取りで、要約に置き換わった直後から、ボットが注文番号を改めて尋ね、前半で合意した返金額 3,200 円とは違う金額を案内した。要約リクエストは下のとおりで、`stop_reason` は `compaction` で正常に返っていた。",
+    "code": "client.beta.messages.create(\n    model=\"claude-opus-5-5\",\n    max_tokens=4096,\n    system=SUPPORT_SYSTEM,\n    tools=SUPPORT_TOOLS,\n    betas=[\"compact-2026-09-04\"],\n    messages=history,\n    compaction={\"type\": \"summarize\"},\n)",
+    "question": "この問題を最も直接的に防ぐ変更はどれか。",
+    "choices": [
+      "要約の頻度を上げて1回あたりの要約範囲を短くし、注文番号などの細部を要約から漏れにくくする。",
+      "返ってきた compaction ブロックの content に注文番号と返金額を追記してから、次の要求で送り返す。",
+      "`instructions` に、注文番号・合意した金額・約束した期限を必ず残しツールは呼ばないよう書く。",
+      "要約リクエストの `max_tokens` を大きくして、要約そのものがより長く詳しい内容になるようにする。"
+    ],
+    "answer": [2],
+    "why": [
+      "要約を重ねるほど要約の要約になり、何を残すべきかの指定がない限り細部はかえって失われやすくなります。",
+      "compaction ブロックは返されたまま送り返す必要があり、content や signature を書き換えると 400 エラー（`compaction_content_mismatch` など）になります。",
+      "正解。`instructions` は既定の要約プロンプトを置き換えるもので、残すべき事実を明示できます。ツールを呼ばないよう書くことも公式に勧められています。",
+      "`max_tokens` が効くのは要約が途中で切れた（`stop_reason` が `max_tokens`）場合で、今回は正常終了しているので何を残すかは変わりません。"
+    ],
+    "explanation": "on-demand compaction は、`compaction` パラメーターを付けた要求で会話を要約させ、返ってきた compaction ブロックを以後の `messages` の先頭に置いて元の会話の代わりにします。`instructions` を省くと API 既定の要約プロンプトが使われ、業務上欠かせない識別子や金額が残る保証はありません。公式ドキュメントは、既定の要約が後のターンで必要なものを落とすときは `instructions` で何を残すかを書き、ツールを呼ばないよう指示するよう勧めています。ブロックは返されたまま送り返す必要があり、手で書き換えると 400 エラーになります。",
+    "takeaway": "要約で落とせない事実は compaction の instructions に明示し、返ってきたブロックは書き換えない。",
+    "refs": [
+      { "t": "Compaction on demand", "u": "https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand" },
+      { "t": "Compaction overview", "u": "https://platform.claude.com/docs/en/build-with-claude/compaction" }
+    ]
+  },
+  {
+    "id": "d5-003",
+    "domain": "D5",
+    "topic": "ツール結果の自動消去から必要な結果を除外する",
+    "type": "single",
+    "scenario": "法人向けの障害調査エージェントで、ログ検索の結果がコンテキストを圧迫するため、context editing の `clear_tool_uses_20250919` を下のように設定した。会話の序盤に一度だけ呼ぶ `get_customer_contract` が返す SLA 条件も古い順に消去されてしまい、終盤で Claude が SLA の対象時間を取り違えたり、契約の取得を何度も呼び直したりするようになった。",
+    "code": "\"context_management\": {\n  \"edits\": [{\n    \"type\": \"clear_tool_uses_20250919\",\n    \"trigger\": {\"type\": \"input_tokens\", \"value\": 60000},\n    \"keep\": {\"type\": \"tool_uses\", \"value\": 3}\n  }]\n}",
+    "question": "ログ検索の結果は消去しつつ、この問題を最も直接的に解消する変更はどれか。",
+    "choices": [
+      "`clear_tool_inputs` を true にして、ツール呼び出しの引数まで消し、空いた分を契約情報の保持に回す。",
+      "`exclude_tools` に `get_customer_contract` を加え、契約の結果だけを消去から外す。",
+      "`keep` を 50 に増やし、直近の多数のツール結果をまとめて残して契約情報も消えにくくする。",
+      "`trigger` を 10,000 トークンに下げて早めに消去を始め、契約情報を読む余地を常に確保する。"
+    ],
+    "answer": [1],
+    "why": [
+      "`clear_tool_inputs` は消去対象のツール呼び出しの引数まで消す設定で、契約の結果が古い順に消される動きは変わりません。",
+      "正解。`exclude_tools` に挙げたツールの呼び出しと結果は消去されないので、ログ検索の結果だけを消し続けられます。",
+      "大量のログ検索結果まで残るため消去の効果が薄れ、それでも契約の結果は51件目以降のツール呼び出しで結局消されます。",
+      "消去が早く始まるだけで、最も古い契約の結果が真っ先に消される点は変わらず、むしろ早く失われます。"
+    ],
+    "explanation": "`clear_tool_uses_20250919` は入力トークンが `trigger` を超えると、直近 `keep` 件を残して古いツール結果から順にプレースホルダーへ置き換えます。序盤に一度だけ取得して最後まで参照する情報（契約条件、本人確認の結果など）は、この順序だと真っ先に消えます。`exclude_tools` に指定したツールの呼び出しと結果は消去されないため、かさばる検索結果だけを消し続けられます。memory ツールと組み合わせ、消去の前に重要な結果をファイルへ書き出させる方法もあります。",
+    "takeaway": "最後まで参照するツール結果は exclude_tools で消去の対象から外す。",
+    "diagram": {
+      "caption": "古い順の消去でも、exclude_tools に挙げた契約の結果は残り、ログ検索は直近3件だけが残る。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='exclude_tools の結果は残り、ほかは直近3件を残して古い順に消去される'><rect class='okb' x='20' y='40' width='120' height='50' rx='8'/><text x='80' y='62' text-anchor='middle'>契約の取得</text><text x='80' y='80' text-anchor='middle' class='ok-t'>除外で残る</text><rect class='ngb' x='160' y='40' width='100' height='50' rx='8'/><text x='210' y='62' text-anchor='middle'>ログ検索1</text><text x='210' y='80' text-anchor='middle' class='ng-t'>消去</text><rect class='ngb' x='275' y='40' width='100' height='50' rx='8'/><text x='325' y='62' text-anchor='middle'>ログ検索2</text><text x='325' y='80' text-anchor='middle' class='ng-t'>消去</text><rect class='box' x='390' y='40' width='70' height='50' rx='8'/><text x='425' y='70' text-anchor='middle'>直近</text><rect class='box' x='470' y='40' width='70' height='50' rx='8'/><text x='505' y='70' text-anchor='middle'>直近</text><rect class='box' x='550' y='40' width='70' height='50' rx='8'/><text x='585' y='70' text-anchor='middle'>直近</text><rect class='frame' x='382' y='30' width='246' height='70' rx='10'/><text x='505' y='122' text-anchor='middle' class='s'>keep: 直近3件を残す</text><line x1='20' y1='145' x2='620' y2='145' stroke='currentColor' class='life'/><text x='20' y='162' class='s'>古い</text><text x='620' y='162' text-anchor='end' class='s'>新しい</text></svg>"
+    },
+    "refs": [
+      { "t": "Context editing", "u": "https://platform.claude.com/docs/en/build-with-claude/context-editing" }
+    ]
+  },
+  {
+    "id": "d5-004",
+    "domain": "D5",
+    "topic": "読み取り専用エージェントに確認の手段を残す",
+    "type": "single",
+    "scenario": "社内のコード分析エージェントを Agent SDK で作り、変更を防ぐためツールを読み取り系に絞った。「認証まわりを整理して」のような解釈が複数ありうる依頼でも、エージェントは利用者に確認せず、自分で選んだ解釈（例: 認証ライブラリの比較表）で長い報告を作ってしまう。`canUseTool` には `AskUserQuestion` を受けて画面に選択肢を出す処理をすでに実装してある。",
+    "code": "options = ClaudeAgentOptions(\n    tools=[\"Read\", \"Glob\", \"Grep\"],\n    can_use_tool=handle_tool_request,  # AskUserQuestion の表示処理を含む\n    system_prompt=ANALYST_PROMPT,\n)",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "`permission_mode` を `plan` にして、変更前に要件を確かめる動きをエージェントに促す。",
+      "`allowed_tools` に `AskUserQuestion` を加え、質問の呼び出しを承認なしで通るようにする。",
+      "システムプロンプトに、解釈が複数ありうる依頼では必ず利用者に質問してから作業せよと書き加える。",
+      "`tools` に `AskUserQuestion` を加え、`canUseTool` 経由で利用者に質問できるようにする。"
+    ],
+    "answer": [3],
+    "why": [
+      "plan モードは質問が出やすい使い方ですが、`tools` に `AskUserQuestion` がなければ質問のためのツール自体を呼べません。",
+      "`allowed_tools` は使えるツールの事前承認で、`tools` で外したツールを使えるようにはしません。承認なしで通すと `canUseTool` も経由しなくなります。",
+      "指示だけでは質問のためのツールが存在しないままで、作業途中で止まって回答を受け取る手段がありません。",
+      "正解。`tools` 配列を指定するときは `AskUserQuestion` を含める必要があり、含めれば `canUseTool` で選択肢を利用者に出せます。"
+    ],
+    "explanation": "Agent SDK では、Claude は複数の妥当な進め方がある場面で `AskUserQuestion` ツールを呼び、`canUseTool` コールバックが質問と選択肢を受け取ってアプリ側で利用者に示します。`tools` 配列で使えるツールを絞った場合、その配列に `AskUserQuestion` を入れないと Claude は確認できず、推測で進めるしかありません。プロンプトで質問を促したり plan モードにしたりしても、ツールがなければ確認の手段は生まれません。読み取り専用の分析エージェントでも、曖昧さを解消する手段は残しておくのが設計の基本です。",
+    "takeaway": "tools を絞るときは AskUserQuestion を残し、曖昧な依頼で確認できるようにする。",
+    "refs": [
+      { "t": "Handle approvals and user input", "u": "https://code.claude.com/docs/en/agent-sdk/user-input" }
+    ]
+  },
+  {
+    "id": "d5-005",
+    "domain": "D5",
+    "topic": "サブエージェントが出会った曖昧さはコーディネーターへ返す",
+    "type": "single",
+    "scenario": "Agent SDK で作った市場調査システムで、コーディネーターが「競合の Nova 社の価格体系を調べて」とサブエージェントに委任した。Nova という社名の企業は業界の違う2社があり、サブエージェントは利用者に確認できないまま、検索で先に見つかった方を調べて報告した。利用者が求めていたのはもう一方の企業だった。",
+    "question": "同じ種類の取り違えを防ぐ設計として、最も適切なものはどれか。",
+    "choices": [
+      "サブエージェントは候補と見分け方を結果として返し、コーディネーターが利用者に確認して再委任する。",
+      "サブエージェントの `tools` に `AskUserQuestion` を加え、曖昧な点はその場で利用者に直接確認させる。",
+      "サブエージェントに両方の企業を調べさせ、結果を1つの報告にまとめて利用者に判断を委ねるようにする。",
+      "検索結果の件数が多い方の企業を採用する規則を与え、確認なしで一貫した解釈で進められるようにする。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。利用者と対話できるのはコーディネーター側なので、サブエージェントは推測で進めず曖昧さを報告として返し、確認後に条件を明確にして委任し直します。",
+      "Agent SDK では、Agent ツールで起動したサブエージェントから `AskUserQuestion` は現在使えないため、この方法では確認できません。",
+      "調査量が倍になるうえ、2社の情報が1つの報告に混ざり、利用者が求めていない企業の分析に費用をかけることになります。",
+      "件数の多さは利用者の意図とは無関係で、一貫して同じ側を選ぶだけなので、取り違えそのものは防げません。"
+    ],
+    "explanation": "Agent SDK の `AskUserQuestion` はメインのエージェントでは使えますが、Agent ツールで起動したサブエージェントでは現在使えません。そのため、サブエージェントが解釈の分かれる点に出会ったときは、推測で進めず「候補は何か・何で見分けられるか」を結果として返す約束にしておき、コーディネーターが利用者に確認してから条件を明確にして委任し直す流れにします。委任の時点でコーディネーターが曖昧さに気づけるよう、委任文に対象を特定する情報（業界、所在地、URL など）を含めることも有効です。推測の規則で曖昧さを消すと、誤りが見えないまま最終報告まで流れます。",
+    "takeaway": "利用者に確認できないサブエージェントは、曖昧さを推測で埋めずに候補として返す。",
+    "diagram": {
+      "caption": "サブエージェントは曖昧さを返し、利用者への確認はコーディネーターが行ってから再委任する。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='サブエージェントが曖昧さを返し、コーディネーターが利用者に確認して再委任する'><defs><marker id='m-rf-d5-005' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='70' width='130' height='50' rx='8'/><text x='85' y='100' text-anchor='middle'>利用者</text><rect class='hlb' x='250' y='70' width='150' height='50' rx='8'/><text x='325' y='100' text-anchor='middle' class='b'>コーディネーター</text><rect class='box' x='490' y='70' width='130' height='50' rx='8'/><text x='555' y='100' text-anchor='middle'>サブエージェント</text><line x1='402' y1='85' x2='488' y2='85' stroke='currentColor' marker-end='url(#m-rf-d5-005)'/><text x='445' y='60' text-anchor='middle' class='s'>委任</text><line x1='488' y1='108' x2='402' y2='108' stroke='currentColor' class='hl' marker-end='url(#m-rf-d5-005)'/><text x='445' y='140' text-anchor='middle' class='hl-t'>候補を返す</text><line x1='248' y1='85' x2='152' y2='85' stroke='currentColor' marker-end='url(#m-rf-d5-005)'/><text x='200' y='60' text-anchor='middle' class='s'>確認</text><line x1='152' y1='108' x2='248' y2='108' stroke='currentColor' marker-end='url(#m-rf-d5-005)'/><text x='200' y='140' text-anchor='middle' class='s'>回答</text><text x='445' y='175' text-anchor='middle' class='s'>確定した条件で再委任</text></svg>"
+    },
+    "refs": [
+      { "t": "Handle approvals and user input", "u": "https://code.claude.com/docs/en/agent-sdk/user-input" },
+      { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" }
+    ]
+  },
+  {
+    "id": "d5-006",
+    "domain": "D5",
+    "topic": "人間への引き継ぎ条件の設計",
+    "type": "multi",
+    "scenario": "動画配信サービスの解約・請求サポートを Claude のエージェントで自動化している。運用チームは、どの状況で人間の担当者へ引き継ぐかの条件をシステムプロンプトとオーケストレーションのコードに定めようとしている。目標は、エージェントで解決できる問い合わせは解決しつつ、引き継ぐべきものを確実に引き継ぐことである。",
+    "question": "人間への引き継ぎ条件として適切なものを2つ選べ。",
+    "choices": [
+      "顧客が人間の担当者と話したいと明示したら、エージェントで解決を試みる前に引き継ぐ。",
+      "顧客の文面に怒りの表現が含まれたら、要求の内容にかかわらず直ちに人間へ引き継ぐ。",
+      "返金規定に定めのない例外対応を求められたら、独自に判断せず人間へ引き継ぐ。",
+      "顧客検索で同姓同名が複数ヒットしたら、本人特定の追加情報を尋ねずに人間へ引き継ぐ。",
+      "応答ごとにモデルへ自信度を1〜10で自己申告させ、7未満なら自動で人間へ引き継ぐ。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。人間との対話を明示的に求められたら、その意思を尊重して引き継ぎます。解決を試み続けると不満と手戻りが増えます。",
+      "言葉が荒くても、請求の確認のようにエージェントで解決できる要求は多く、感情だけを条件にすると不要な引き継ぎが増えます。",
+      "正解。規定にない判断はエージェントの権限の外で、作業を進められない障害に当たるため、人間の判断に回すべき場面です。",
+      "候補が複数あるのは曖昧さの問題で、まず生年月日やメールアドレスなど本人を特定する情報を尋ねれば解決できます。",
+      "検証していない自己申告の数値は実際の正確さと一致する保証がなく、閾値で切っても誤りの多い応答を拾えるとは限りません。"
+    ],
+    "explanation": "エージェントは、チェックポイントや作業を進められない障害に出会ったときに人間の判断を求める設計にします。引き継ぎの条件は、顧客が人間を明示的に求めたとき、規定や権限の外の判断が必要なときのように、観察できる事実で定めるのが基本です。感情の強さや、検証されていない自己申告の自信度は、引き継ぐべきかどうかの代わりの指標としては当てになりません。顧客の特定のような曖昧さは、まず追加の質問で解消し、それでも決まらないときに引き継ぎを考えます。",
+    "takeaway": "引き継ぎは「明示的な要望」と「権限・規定の外」で決め、感情や自己申告の自信度に頼らない。",
+    "refs": [
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" },
+      { "t": "Handle approvals and user input", "u": "https://code.claude.com/docs/en/agent-sdk/user-input" }
+    ]
+  },
+  {
+    "id": "d5-007",
+    "domain": "D5",
+    "topic": "一部のサブエージェントが失敗したときの統合",
+    "type": "single",
+    "scenario": "毎晩の市場動向レポートを、地域ごとの4つのサブエージェントとコーディネーターで作っている。アジア担当は情報源のサイト停止で再試行後も失敗した。現在のコーディネーターは1つでも失敗すると例外で終了するため、完了済みの3地域の結果も捨てられ、その夜のレポートは配信されなかった。",
+    "code": "[coordinator] subagent=domestic    status=ok      findings=14\n[coordinator] subagent=n_america   status=ok      findings=11\n[coordinator] subagent=europe      status=ok      findings=9\n[coordinator] subagent=asia        status=error   type=source_unavailable attempts=3\n[coordinator] FATAL: not all subagents succeeded, aborting run",
+    "question": "最も適切な設計変更はどれか。",
+    "choices": [
+      "4件すべてが成功するまでジョブ全体を最初からやり直し、欠けのない報告だけを配信するようにする。",
+      "成功した3地域で統合を進め、アジアは未調査であることとその理由を報告に明記して欠けを示す。",
+      "失敗したアジアの部分はコーディネーターが自身の知識で補い、4地域がそろった報告として配信する。",
+      "失敗したアジアの節は報告から外し、成功した3地域だけで構成された完成版の報告として配信する。"
+    ],
+    "answer": [1],
+    "why": [
+      "情報源が止まっている間は何度やり直しても失敗し、完了済みの3地域の作業も毎回捨てることになります。",
+      "正解。得られた結果は活かし、欠けた範囲と理由を明示すれば、読み手は報告の確からしさと不足を正しく判断できます。",
+      "調査していない内容をモデルの知識で埋めると、出典のない推測が調査結果と区別できない形で報告に混ざります。",
+      "欠けを伏せると、読み手はアジアに目立った動きがなかったと誤解し、失敗が誤った結論として伝わります。"
+    ],
+    "explanation": "マルチエージェントの処理では、一部の失敗で全体を止めるのでも、失敗を黙って消すのでもなく、失敗の事実をコーディネーターまで伝え、出力の段階で扱いを決めます。一時的な失敗はサブエージェント内で再試行し、解決できなかったものは種類・試したこと・得られた途中結果とともに上位へ返します。コーディネーターは成功分で統合を進め、カバーできなかった範囲を報告に注記します。ツールの失敗をエージェントに知らせて対応を選ばせる方法がうまく機能することは、Anthropic の調査システムの経験でも示されています。",
+    "takeaway": "一部が失敗しても成功分で進め、欠けた範囲とその理由を報告に明記する。",
+    "diagram": {
+      "caption": "3つの成功結果で統合し、失敗したアジアは報告の中で未調査として注記する。",
+      "svg": "<svg viewBox='0 0 640 230' role='img' aria-label='成功した3地域で統合し、失敗した地域は報告に注記する'><defs><marker id='m-rf-d5-007' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='okb' x='20' y='15' width='130' height='40' rx='8'/><text x='85' y='40' text-anchor='middle'>国内 成功</text><rect class='okb' x='20' y='67' width='130' height='40' rx='8'/><text x='85' y='92' text-anchor='middle'>北米 成功</text><rect class='okb' x='20' y='119' width='130' height='40' rx='8'/><text x='85' y='144' text-anchor='middle'>欧州 成功</text><rect class='ngb' x='20' y='171' width='130' height='40' rx='8'/><text x='85' y='196' text-anchor='middle'>アジア 失敗</text><rect class='hlb' x='240' y='88' width='150' height='50' rx='8'/><text x='315' y='118' text-anchor='middle' class='b'>コーディネーター</text><rect class='box' x='460' y='60' width='160' height='106' rx='8'/><text x='540' y='92' text-anchor='middle' class='b'>レポート</text><text x='540' y='118' text-anchor='middle'>3地域の分析</text><text x='540' y='144' text-anchor='middle' class='hl-t'>アジア: 未調査</text><line x1='150' y1='35' x2='238' y2='100' stroke='currentColor' marker-end='url(#m-rf-d5-007)'/><line x1='150' y1='87' x2='238' y2='108' stroke='currentColor' marker-end='url(#m-rf-d5-007)'/><line x1='150' y1='139' x2='238' y2='118' stroke='currentColor' marker-end='url(#m-rf-d5-007)'/><line x1='150' y1='191' x2='238' y2='128' stroke='currentColor' class='life' marker-end='url(#m-rf-d5-007)'/><line x1='390' y1='113' x2='458' y2='113' stroke='currentColor' marker-end='url(#m-rf-d5-007)'/></svg>"
+    },
+    "refs": [
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" }
+    ]
+  },
+  {
+    "id": "d5-008",
+    "domain": "D5",
+    "topic": "長時間処理の失敗は途中から再開できるようにする",
+    "type": "single",
+    "scenario": "経理部門の照合エージェントが、毎晩 300 件の取引先口座を順に照合している。外部 API の一時的な障害で 212 件目の処理中に失敗すると、現在の仕組みでは翌晩に1件目からやり直しになり、障害が続く週には月末の締めに照合が間に合わなかった。",
+    "code": "02:10 account=0211 reconcile=ok\n02:11 account=0212 call=get_ledger status=503\n02:11 run aborted: restarting from account=0001 on next schedule",
+    "question": "最も適切な改善はどれか。",
+    "choices": [
+      "失敗したら1件目から全件をやり直す現行方式を保ち、再実行の時刻を夜間のより早い時間に移す。",
+      "ツールの失敗はハーネス側ですべて握りつぶし、エージェントには処理済みとして次の口座へ進ませる。",
+      "タイムアウトと再試行回数を大きく引き上げ、どの失敗も最終的に成功するまで待ち続けるようにする。",
+      "処理済みの口座を定期的にチェックポイントへ記録し、失敗した地点から処理を再開できるようにする。"
+    ],
+    "answer": [3],
+    "why": [
+      "開始を早めても、失敗のたびに完了済みの211件をやり直す無駄は変わらず、障害が続けば同じく間に合いません。",
+      "失敗を成功として扱うと、照合されていない口座が照合済みとして記録され、誤りが後工程へ黙って流れます。",
+      "一時的な障害には再試行が有効ですが、上限なく待ち続けると長い障害で処理全体が止まり、進捗も守れません。",
+      "正解。完了した地点を記録しておけば、失敗後は残りの口座だけを処理でき、障害の影響が小さくなります。"
+    ],
+    "explanation": "長時間動くエージェントは状態を持つため、小さな失敗が積み重なりやすく、最初からやり直す方式は費用も時間も大きくなります。Anthropic の調査システムでは、エラーが起きた地点から再開できる仕組みと、再試行や定期的なチェックポイントのような決まった安全策を組み合わせています。あわせて、ツールが失敗していることをエージェントに伝えて対応を選ばせる方が、失敗を隠すよりうまく機能します。再試行には上限を設け、上限に達したら未処理の範囲を明示して止めるのが実務の基本です。",
+    "takeaway": "長い処理は進捗をチェックポイントに残し、失敗地点から再開できるようにする。",
+    "refs": [
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" }
+    ]
+  },
+  {
+    "id": "d5-009",
+    "domain": "D5",
+    "topic": "サブエージェントが失敗を報告するときに含める情報",
+    "type": "multi",
+    "scenario": "規制調査のマルチエージェントシステムで、法令データベースを調べるサブエージェントが、検索 API の認証期限切れで調査の途中から結果を得られなくなった。現在は「検索に失敗しました」とだけ返しており、コーディネーターは別の情報源に切り替えるべきか、条件を変えて再委任すべきか、利用者に報告すべきかを判断できずにいる。",
+    "question": "サブエージェントがコーディネーターに返す失敗の報告に含めるべきものを2つ選べ。",
+    "choices": [
+      "失敗の種類と、試した検索条件や情報源を書き、コーディネーターが次の手を選べるようにする。",
+      "失敗の前に得られた途中結果を、未完了である旨の印を付けたうえで報告に含めて返す。",
+      "サブエージェント内の全ツール呼び出しと生の応答を、判断材料としてそのまま報告に含める。",
+      "失敗には触れず、得られた分だけを通常の結果として返し、コーディネーターの処理を単純に保つ。",
+      "失敗した旨の一文だけを返し、詳しい経緯はサブエージェント側のログで確かめる運用にする。"
+    ],
+    "answer": [0, 1],
+    "why": [
+      "正解。認証切れのように再試行では直らない種類か、どの条件・情報源を試したかが分かれば、切り替え・再委任・報告のどれにするかを決められます。",
+      "正解。途中まで得られた結果は捨てずに返し、未完了だと明示すれば、コーディネーターは不足分だけを補えます。",
+      "親に戻るのは最終メッセージだけという分離の利点を自ら崩し、コーディネーターの文脈を判断に不要な生データで埋めてしまいます。",
+      "失敗を伏せると、途中までの結果が網羅的な調査結果として扱われ、法令の見落としが最終報告に黙って入り込みます。",
+      "今の状況と同じで、コーディネーターは失敗の性質も途中結果も分からず、適切な回復策を選べません。"
+    ],
+    "explanation": "サブエージェントは独立したコンテキストで動き、親に戻るのは最終メッセージだけです。したがって、失敗したときにコーディネーターが回復策を選べるかどうかは、その最終メッセージに何を書くかで決まります。失敗の種類（一時的か恒久的か）、試した条件と情報源、得られた途中結果と未完了の範囲を構造化して返せば、コーディネーターは別の情報源への切り替え、条件を変えた再委任、欠けを明示した報告などを選べます。生のログを全部返すのは文脈の浪費で、一文だけの通知や失敗の黙殺は判断材料を奪います。",
+    "takeaway": "失敗の報告には「種類・試したこと・途中結果」を入れ、生ログでも一文でもない形で返す。",
+    "refs": [
+      { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" },
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" }
+    ]
+  },
+  {
+    "id": "d5-010",
+    "domain": "D5",
+    "topic": "大規模リポジトリの調査は Explore サブエージェントに任せる",
+    "type": "single",
+    "scenario": "200 以上のサービスがあるモノレポで、開発者が Claude Code に「注文キャンセルが在庫に反映されるまでの処理の流れを調べて、そのあとで二重計上のバグを直して」と頼んだ。前回は、メインの会話で数十ファイルの読み込みと検索結果が延々と続き、修正の段階では会話の大半がもう参照しない検索結果で占められていた。",
+    "question": "今回の進め方として最も適切なものはどれか。",
+    "choices": [
+      "調査の前に関係しそうなサービスのファイルをすべて読ませ、全体像を一度に把握させてから進める。",
+      "`/autocompact` でコンパクションの開始点を引き上げ、調査中の検索結果が要約されないようにする。",
+      "調査は Explore サブエージェントに任せ、処理の流れと関係ファイルの要約を受け取ってから直す。",
+      "調査が終わったら `/clear` で会話を空にし、まっさらなコンテキストで修正の依頼をやり直す。"
+    ],
+    "answer": [2],
+    "why": [
+      "必要かどうか分からないファイルを先に読み込むほど、メインの会話が参照しない内容で埋まり、問題がかえって悪化します。",
+      "要約の開始を遅らせても、もう使わない検索結果が会話に残り続ける点は変わらず、毎回のやり取りでその分を読み直します。",
+      "正解。Explore は読み取り専用で検索と調査に特化しており、大量の読み込みは自分のコンテキストに閉じ込めて要約だけを返します。",
+      "`/clear` は会話をすべて捨てるので、調べて分かった処理の流れも失われ、修正の前に調査をやり直すことになります。"
+    ],
+    "explanation": "Claude Code の組み込み Explore サブエージェントは、ファイル探索やコード検索のための読み取り専用のエージェントで、Edit や Write を持ちません。サブエージェントは自分のコンテキストウィンドウで大量のファイルを読み、メインの会話には要約と少しのメタデータだけを返すため、後で参照しない検索結果がメインの会話に残りません。広い調査は Claude が自動で Explore に任せることも多いですが、「処理の流れと関係ファイルのパスを短くまとめて」と返してほしい形を伝えると効果が高まります。`/clear` は無関係な作業に移るときに使うもので、調査結果を使う修正の前に使うものではありません。",
+    "takeaway": "広いコード調査はサブエージェントに任せ、メインの会話には要約だけを戻す。",
+    "diagram": {
+      "caption": "大量の読み込みは Explore のコンテキストに閉じ、メインの会話には要約だけが戻る。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='Explore サブエージェントが大量のファイルを読み、メインには要約だけを返す'><defs><marker id='m-rf-d5-010' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='20' y='70' width='170' height='60' rx='8'/><text x='105' y='96' text-anchor='middle' class='b'>メインの会話</text><text x='105' y='117' text-anchor='middle' class='s'>要約だけが入る</text><rect class='frame' x='300' y='15' width='320' height='170' rx='10'/><text x='460' y='38' text-anchor='middle' class='s'>Explore のコンテキスト</text><rect class='box' x='320' y='55' width='130' height='36' rx='6'/><text x='385' y='78' text-anchor='middle'>数十ファイル</text><rect class='box' x='470' y='55' width='130' height='36' rx='6'/><text x='535' y='78' text-anchor='middle'>検索結果</text><rect class='okb' x='370' y='125' width='180' height='40' rx='8'/><text x='460' y='150' text-anchor='middle'>流れとパスの要約</text><line x1='385' y1='91' x2='440' y2='123' stroke='currentColor' marker-end='url(#m-rf-d5-010)'/><line x1='535' y1='91' x2='480' y2='123' stroke='currentColor' marker-end='url(#m-rf-d5-010)'/><line x1='368' y1='145' x2='192' y2='112' stroke='currentColor' class='hl' marker-end='url(#m-rf-d5-010)'/><line x1='192' y1='88' x2='318' y2='73' stroke='currentColor' marker-end='url(#m-rf-d5-010)'/><text x='250' y='68' text-anchor='middle' class='s'>委任</text></svg>"
+    },
+    "refs": [
+      { "t": "Create custom subagents", "u": "https://code.claude.com/docs/en/sub-agents" },
+      { "t": "Explore the context window", "u": "https://code.claude.com/docs/en/context-window" },
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d5-011",
+    "domain": "D5",
+    "topic": "並列調査のサブエージェントには返す形を指定する",
+    "type": "single",
+    "scenario": "Agent SDK で、ライブラリの大型アップデートが社内コードに与える影響を調べるエージェントを作った。コーディネーターは6つのサブエージェントを並列に起動し、下の委任文を渡している。各サブエージェントは読んだファイルの一覧とコードの抜粋を数千行ずつ返し、コーディネーターの統合では影響箇所の取りこぼしが起き、費用も想定の数倍になった。",
+    "code": "Agent(prompt=\"payments/ 配下で旧 API（v3）を使っている箇所を調べ、\n調べた内容をすべて報告してください。\")",
+    "question": "最も効果的な改善はどれか。",
+    "choices": [
+      "委任文で、結論・該当ファイルのパスと行番号・未確認事項だけを短く返すよう出力の形を指定する。",
+      "サブエージェントを1つに減らして順番に調べさせ、一度に戻る報告の量を抑えて統合しやすくする。",
+      "コーディネーターだけ文脈の大きいモデルに替え、6つの報告をすべて全文で受け取れる余裕を作る。",
+      "報告を1つ受け取るたびにコーディネーターの会話を要約させ、たまっていく報告の量を小さく保つ。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。詳細はサブエージェントの文脈に残し、統合に要る結論と所在だけを返させれば、コーディネーターは少ない文脈で漏れなく統合できます。",
+      "並列化の利点を失うだけで、報告の合計量は変わらず、取りこぼしと費用の問題は残ります。",
+      "受け取れる量が増えても、統合に不要な抜粋が大量に混ざる点は変わらず、費用はむしろ増えます。",
+      "要約を重ねるたびに影響箇所の具体的なパスや行番号が落ちやすく、取りこぼしの原因がかえって増えます。"
+    ],
+    "explanation": "サブエージェントの利点は、大量の探索を自分のコンテキストに閉じ込め、親には短くまとめた結果だけを返せることです。しかし委任文が「すべて報告」のままだと、その利点が失われ、多数のサブエージェントの詳細な報告が親のコンテキストを大きく消費します。Claude Code の公式ガイドも、短い要約を返すよう頼むことを費用を抑える方法に挙げています。統合に必要な結論、根拠の所在（パスと行番号）、未確認の範囲を返させる形にすれば、親は必要なときに該当箇所を自分で開けます。",
+    "takeaway": "並列のサブエージェントには「結論と所在だけ」を返す形を委任文で指定する。",
+    "refs": [
+      { "t": "Create custom subagents", "u": "https://code.claude.com/docs/en/sub-agents" },
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" },
+      { "t": "Effective context engineering for AI agents", "u": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "d5-012",
+    "domain": "D5",
+    "topic": "全体の正解率に隠れた弱い区分を見てからレビューを減らす",
+    "type": "single",
+    "scenario": "経理部門の請求書データ抽出システムで、これまで全件を人がレビューしてきた。直近 5,000 件の検証で項目の正解率が 97.8% だったため、運用チームは「全件から 3% を無作為に抽出してレビューする」方式への切り替えを提案している。文書の種類ごとの内訳は下のとおりである。",
+    "code": "文書の種類          件数    項目の正解率\n電子請求書（PDF）   3,900   99.3%\nスキャン請求書        800   95.1%\n外貨建て請求書        200   88.0%\n手書き領収書          100   81.0%\n全体                5,000   97.8%",
+    "question": "レビュー体制の見直しとして最も適切なものはどれか。",
+    "choices": [
+      "全体の正解率が目標を十分に超えているので、提案どおり全件から 3% を無作為に抽出してレビューする。",
+      "手書きや外貨の文書では特に注意深く読むようプロンプトに書き足し、そのうえで全体を 3% 抽出に下げる。",
+      "モデルが自己申告した自信度の高い項目だけを自動確定し、低い項目は文書の種類を問わずレビューに回す。",
+      "文書の種類ごとにレビュー率を決め、正解率の低い種類は全件レビューを続け、他は種類ごとに抽出する。"
+    ],
+    "answer": [3],
+    "why": [
+      "件数の多い電子請求書が全体の数字を押し上げており、手書き領収書の約5件に1件の誤りが 3% の無作為抽出ではほとんど見つかりません。",
+      "指示を足した効果は種類ごとに測り直すまで分からず、検証前にレビューを減らすと誤りがそのまま確定します。",
+      "自己申告の自信度が実際の正解率と対応しているかを検証していないため、自信度が高いまま誤る項目を見逃すおそれがあります。",
+      "正解。弱い区分は人の確認を残し、強い区分は抽出に切り替えます。種類ごとに抽出すれば、少数の区分の悪化も検知できます。"
+    ],
+    "explanation": "全体の正解率は件数の多い区分に引っ張られるため、少数の難しい区分の弱さを隠します。評価は実際の入力の分布を反映し、珍しい入力や難しい入力（エッジケース）での性能も確かめるのが基本で、レビューを減らす判断も区分ごとの数字で行います。正解率が十分な区分から抽出レビューに移し、弱い区分は全件レビューを続けたうえで、すべての区分から一定数を抽出し続ければ、後から精度が落ちた区分も見つけられます。プロンプトの改善や自信度による振り分けは、その効果を区分ごとに検証してから使います。",
+    "takeaway": "レビューを減らす判断は全体の正解率でなく、文書の種類など区分ごとの正解率で行う。",
+    "diagram": {
+      "caption": "正解率の高い区分は抽出レビュー、低い区分は全件レビューを続ける。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='区分ごとの正解率でレビュー方法を分ける'><defs><marker id='m-rf-d5-012' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='okb' x='20' y='15' width='230' height='38' rx='8'/><text x='135' y='39' text-anchor='middle'>電子請求書 99.3%</text><rect class='okb' x='20' y='63' width='230' height='38' rx='8'/><text x='135' y='87' text-anchor='middle'>スキャン請求書 95.1%</text><rect class='ngb' x='20' y='111' width='230' height='38' rx='8'/><text x='135' y='135' text-anchor='middle'>外貨建て請求書 88.0%</text><rect class='ngb' x='20' y='159' width='230' height='38' rx='8'/><text x='135' y='183' text-anchor='middle'>手書き領収書 81.0%</text><rect class='box' x='400' y='38' width='220' height='40' rx='8'/><text x='510' y='63' text-anchor='middle'>種類ごとに抽出レビュー</text><rect class='hlb' x='400' y='134' width='220' height='40' rx='8'/><text x='510' y='159' text-anchor='middle' class='b'>全件レビューを継続</text><line x1='250' y1='34' x2='398' y2='54' stroke='currentColor' marker-end='url(#m-rf-d5-012)'/><line x1='250' y1='82' x2='398' y2='62' stroke='currentColor' marker-end='url(#m-rf-d5-012)'/><line x1='250' y1='130' x2='398' y2='150' stroke='currentColor' marker-end='url(#m-rf-d5-012)'/><line x1='250' y1='178' x2='398' y2='158' stroke='currentColor' marker-end='url(#m-rf-d5-012)'/></svg>"
+    },
+    "refs": [
+      { "t": "Define success criteria and build evaluations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/define-success" },
+      { "t": "Reduce hallucinations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations" }
+    ]
+  },
+  {
+    "id": "d5-013",
+    "domain": "D5",
+    "topic": "自信度による自動確定の閾値は検証データで較正する",
+    "type": "single",
+    "scenario": "保険金請求書の抽出システムで、Claude に項目ごとの値と 0〜1 の自信度を出力させ、自信度 0.9 以上の項目は人のレビューなしで確定している。閾値の 0.9 は導入時に感覚で決めた値である。月次の監査で、自動確定された項目の誤り率を調べたところ下のとおりだった。",
+    "code": "{\"field\": \"policy_number\", \"value\": \"PX-20931\", \"confidence\": 0.96}\n\n監査結果（自動確定分）\npolicy_number  誤り率 12%\nclaimant_name  誤り率 1%\nclaim_amount   誤り率 2%",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "自動確定の閾値を全項目で一律に 0.99 へ上げ、より強い確信のある項目だけが確定されるようにする。",
+      "正解付きの検証データで自信度の帯ごと・項目ごとの実際の正解率を測り、その結果で閾値を決める。",
+      "プロンプトに自信度を正直かつ控えめに申告するよう書き足し、高すぎる自信度が出にくいようにする。",
+      "抽出後に同じモデルで自分の出力を採点し直させ、2回の自信度の平均が 0.9 以上の項目を確定する。"
+    ],
+    "answer": [1],
+    "why": [
+      "自信度と正解率の対応を測らないまま値を上げても、0.99 の項目が本当に正しいという根拠はなく、誤りの多い項目を見分けられません。",
+      "正解。申告された自信度が実際の正解率とどう対応するかを項目ごとに測れば、根拠のある閾値を決められ、誤りの多い項目だけを人に回せます。",
+      "指示で数値の出方は変わっても、その数値が正解率と対応するようになったかは測るまで分からず、検証の代わりになりません。",
+      "同じモデルに自己採点させても独立した確認にならず、同じ誤りを同じように高く評価するおそれがあります。"
+    ],
+    "explanation": "モデルが出力する自信度は、そのままでは実際の正解率と対応している保証がありません。自動確定に使うなら、正解付きの検証データで「自信度 0.9〜0.95 の policy_number は何割正しいか」のように帯ごと・項目ごとに実測し、目標の誤り率を満たす閾値を項目ごとに決めます。成功の基準は測定できる形で定め、モデルによる採点も、使う前に信頼できるかを確かめるのが基本です。運用後も自動確定分から一定数を抽出してレビューし続け、較正がずれていないかを監視します。",
+    "takeaway": "自信度の閾値は感覚で決めず、正解付きデータで項目ごとに実測して較正する。",
+    "refs": [
+      { "t": "Define success criteria and build evaluations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/define-success" },
+      { "t": "Create strong empirical evaluations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests" }
+    ]
+  },
+  {
+    "id": "d5-014",
+    "domain": "D5",
+    "topic": "主張と出典の対応を統合の最後まで保つ",
+    "type": "multi",
+    "scenario": "製薬会社の文献調査システムで、サブエージェントが論文や規制文書の PDF を読み、統合エージェントが最終報告を書いている。コンプライアンス部門は、報告の各主張がどの文書のどの箇所に基づくかを監査できることを求めている。現状はサブエージェントが散文の要約を返すため、統合後の報告では主張と出典の対応が失われている。",
+    "question": "出典の追跡性を確保する変更として適切なものを2つ選べ。",
+    "choices": [
+      "文書ブロックで `citations` を有効にし、主張ごとの引用箇所が API の応答として返るようにする。",
+      "サブエージェントは散文でなく、主張・出典・引用文・公開日を組にした形で結果を返すようにする。",
+      "`citations` と `output_config.format` を併用し、引用付きの結果を JSON スキーマどおりに受け取る。",
+      "統合エージェントに、書き上げた報告の各主張へ最後にもっともらしい出典を補って付けるよう指示する。",
+      "トークン節約のため、サブエージェントの段階で出典情報を落とし、主張の本文だけを統合に渡す。"
+    ],
+    "answer": [0, 1],
+    "why": [
+      "正解。Citations 機能は引用した文と文書内の位置を応答に含めて返し、提供した文書を必ず指す有効な引用になります。",
+      "正解。主張と出典を組にしたまま受け渡せば、統合の段階でも対応が失われず、報告の各主張に出典を付けられます。",
+      "Citations と構造化出力は併用できず、文書で引用を有効にしたまま `output_config.format` を付けると 400 エラーになります。",
+      "後から付けた出典は主張の根拠になった箇所とは限らず、監査で検証できない見せかけの引用になります。",
+      "出典を途中で落とすと、統合以降では取り戻せず、監査の要件そのものを満たせなくなります。"
+    ],
+    "explanation": "複数の情報源をまとめる処理では、要約の段階ごとに主張と出典の対応が失われやすいため、主張・出典・引用文・日付を組にした構造で受け渡すのが基本です。Messages API の Citations 機能は、文書ブロックで `citations` を有効にすると、回答の主張ごとに引用した文（`cited_text`）と文書内の位置を返し、提供した文書を必ず指す引用になります。ただし Citations は構造化出力（`output_config.format`）と併用できず、併用すると 400 エラーになります。出典を後から付けさせると根拠と一致しない引用が生まれるため、引用が見つからない主張は削るよう指示する方が安全です。",
+    "takeaway": "出典は最初から主張と組にして運び、文書の引用は Citations 機能で取る。",
+    "refs": [
+      { "t": "Citations", "u": "https://platform.claude.com/docs/en/build-with-claude/citations" },
+      { "t": "Reduce hallucinations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations" },
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" }
+    ]
+  },
+  {
+    "id": "d5-015",
+    "domain": "D5",
+    "topic": "情報源どうしの数値が食い違うときの書き方",
+    "type": "single",
+    "scenario": "マルチエージェントの市場調査で、2つのサブエージェントが国内の EV 急速充電器の設置数について異なる数値を返した。統合エージェントは現在、片方の数値を黙って採用して報告を書いている。経営会議に出す報告として、この食い違いをどう扱うべきかを決めたい。",
+    "code": "subagent_A: {\"claim\": \"急速充電器 30,000 基\", \"source\": \"業界団体 年次報告\", \"as_of\": \"2023-12\"}\nsubagent_B: {\"claim\": \"急速充電器 42,000 基\", \"source\": \"政府統計 調査\", \"as_of\": \"2025-09\"}",
+    "question": "統合エージェントの扱い方として最も適切なものはどれか。",
+    "choices": [
+      "2つの数値の平均をとって1つの値にまとめ、報告の読み手が迷わないように簡潔に示す。",
+      "より新しい 2025 年の数値だけを採用し、古い報告の数値は混乱を避けるため報告から外す。",
+      "両方の数値を出典と調査時期とともに併記し、食い違いとその考えられる理由を注記する。",
+      "食い違う数値は信頼できないとみなし、充電器の設置数に関する記述を報告から丸ごと削る。"
+    ],
+    "answer": [2],
+    "why": [
+      "平均値はどちらの情報源にも書かれていない数値で、出典をたどれない値を事実のように示すことになります。",
+      "新しさは判断材料の1つですが、集計の定義が違う可能性もあり、片方を黙って捨てると読み手は食い違いの存在を知れません。",
+      "正解。出典と時期を保ったまま併記し、時期の差や定義の違いなど考えられる理由を添えれば、読み手が判断できます。",
+      "情報が食い違うこと自体が意思決定に役立つ事実で、丸ごと削ると重要な論点が報告から消えます。"
+    ],
+    "explanation": "複数の情報源をまとめるときは、主張ごとの出典と時点を最後まで保ち、食い違いを統合の段階で黙って解消しないことが重要です。調査時期の差（2023 年末と 2025 年秋）や集計の定義の違いなど、食い違いの理由として考えられることを注記し、確かな事実と争いのある点を区別して示します。どちらかを採用するなら、その根拠（一次情報か、より新しいか）を明記します。Anthropic の調査システムでも、引用が主張と一致しているか、一次情報を優先しているかを評価の観点にしています。",
+    "takeaway": "食い違う情報は平均も取捨もせず、出典と時点を付けて併記し理由を注記する。",
+    "diagram": {
+      "caption": "食い違う2つの数値を、出典と時点を付けたまま報告に併記する。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='食い違う数値を出典と時点を付けて併記する'><defs><marker id='m-rf-d5-015' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='25' width='200' height='56' rx='8'/><text x='120' y='49' text-anchor='middle'>30,000 基</text><text x='120' y='70' text-anchor='middle' class='s'>業界団体・2023年</text><rect class='box' x='20' y='119' width='200' height='56' rx='8'/><text x='120' y='143' text-anchor='middle'>42,000 基</text><text x='120' y='164' text-anchor='middle' class='s'>政府統計・2025年</text><rect class='okb' x='330' y='40' width='290' height='120' rx='8'/><text x='475' y='70' text-anchor='middle' class='b'>報告</text><text x='475' y='96' text-anchor='middle'>両方を出典・時点付きで併記</text><text x='475' y='120' text-anchor='middle'>食い違いを注記</text><text x='475' y='144' text-anchor='middle' class='s'>時期の差・定義の違い</text><line x1='220' y1='53' x2='328' y2='80' stroke='currentColor' marker-end='url(#m-rf-d5-015)'/><line x1='220' y1='147' x2='328' y2='120' stroke='currentColor' marker-end='url(#m-rf-d5-015)'/></svg>"
+    },
+    "refs": [
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" },
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+    ]
+  }
+]

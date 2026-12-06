@@ -1,1 +1,591 @@
-[]
+[
+  {
+    "id": "d4-001",
+    "domain": "D4",
+    "topic": "「慎重に」ではなく報告する基準を明示する",
+    "type": "single",
+    "scenario": "CI で Claude API を呼び、プルリクエストの差分にレビューコメントを付けるボットを運用している。1件の PR に平均30件ほどのコメントが付き、その大半は命名の好みや「問題になるかもしれない」という推測である。開発者はコメントを読まなくなり、本物のバグの指摘まで見落とされるようになった。",
+    "code": "<instructions>\nYou are a careful senior reviewer. Review this diff thoroughly.\nBe conservative: only report issues you are confident about.\nFlag anything that might be a problem.\n</instructions>\n<diff>{{DIFF}}</diff>",
+    "question": "誤検知を減らし、本物のバグを埋もれさせないための変更として最も適切なものはどれか。",
+    "choices": [
+      "冒頭に「CRITICAL: 確信のない指摘は絶対にしないこと」と大文字で追記し、注意を強める。",
+      "コメント数の上限を3件に固定し、それを超えた分は出力後にプログラムで切り捨てる。",
+      "報告する種類と報告しない種類を列挙し、各指摘に根拠となる file:line の引用を求める。",
+      "ロールを「厳格な品質監査役」に変え、より厳しい目で差分を読ませて指摘の質を上げる。"
+    ],
+    "answer": [2],
+    "why": [
+      "強調しても「確信」の基準は示されないままで、何を報告すべきかは曖昧です。しかも元の「何でも指摘せよ」と矛盾したまま残ります。",
+      "件数で切ると、残る3件が本物のバグである保証がありません。誤検知が生まれる原因（基準の曖昧さ）に手を付けていない対症療法です。",
+      "正解。報告する対象（ロジックの誤り、セキュリティ問題など）と対象外（スタイル、命名、CI が検査する内容）を明示し、根拠の引用を必須にすると、推測による指摘が減ります。",
+      "「厳しく」読ませると指摘はむしろ増えます。何を報告するかの基準がない点は変わりません。"
+    ],
+    "explanation": "Claude は明確で具体的な指示によく従います。「慎重に」「確信があるものだけ」といった形容は人によって解釈が違い、しかもこのプロンプトには「問題になりそうなものは何でも挙げよ」という逆向きの指示が同居しています。誤検知を減らすには、報告する種類と報告しない種類を列挙し、Claude Code の Code Review の推奨と同様に「挙動についての主張には file:line の引用を必須にする」など証拠の要件を課すのが効果的です。件数の上限や強調表現は症状を隠すだけで、どの指摘が残るかを制御できません。",
+    "takeaway": "精度を上げるには「慎重に」ではなく、報告する／しない基準と根拠の要件を明文化する。",
+    "refs": [
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" },
+      { "t": "Customize Code Review", "u": "https://code.claude.com/docs/en/code-review-customize" }
+    ]
+  },
+  {
+    "id": "d4-002",
+    "domain": "D4",
+    "topic": "強い言葉より条件と理由を書く",
+    "type": "single",
+    "scenario": "決済代行会社が、不正の疑いがある取引にフラグを付ける判定プロンプトを旧世代のモデルから `claude-sonnet-5-5` に移行した。旧モデルでは見逃しが多かったため、プロンプトには「IMPORTANT: You MUST ALWAYS flag ANY transaction that COULD be fraudulent.」と書いてある。移行後、正当な取引へのフラグが急増し、カードの一時停止で顧客からの苦情が相次いでいる。",
+    "question": "フラグの誤検知を減らす変更として最も適切なものはどれか。",
+    "choices": [
+      "強調表現を外し、不正とみなす条件と、誤検知が顧客に与える影響を理由として書く。",
+      "「ANY」を「明らかな」に置き換えるだけにし、プロンプトのほかの部分は変えずに運用する。",
+      "旧モデルに戻して運用を続け、新しいモデルへの移行はプロンプトを変えない限り見送る。",
+      "フラグ付きの取引を同じプロンプトでもう一度判定させ、2回とも該当したものを確定とする。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。新しいモデルは強い指示に過剰に反応しやすいため、強調を外して判定条件を具体的に書きます。誤検知でカードが止まるという理由を添えると、Claude はその意図から判断を一般化できます。",
+      "「明らかな」も解釈の幅が大きい形容で、何が不正の兆候かという条件は示されません。",
+      "問題の原因は旧モデル向けに強めたプロンプトにあり、モデルを戻しても新モデルの利点を捨てるだけです。",
+      "同じ偏ったプロンプトで2回判定しても、過剰に反応する傾向は両方に同じように出ます。費用が倍になるだけです。"
+    ],
+    "explanation": "公式の移行ガイドは、旧モデルで必要だった「もっと徹底的に」「積極的に」という指示は新しいモデルでは過剰に効く場合があるので弱めるよう勧めています。また、指示の背景や理由を伝えると Claude は目的に沿って判断を一般化できます（例:「読み上げエンジンが発音できないので省略記号を使わない」）。この事例では、不正とみなす具体的な条件（短時間での高額連続決済など）と、誤検知がカード停止という顧客被害につながる理由を書くのが根本対策です。言葉を少し和らげるだけ、同じ判定を繰り返すだけでは基準の曖昧さが残ります。",
+    "takeaway": "MUST・ALWAYS の強調は新しいモデルで過剰反応を招く。条件と理由を書いて判断させる。",
+    "refs": [
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+    ]
+  },
+  {
+    "id": "d4-003",
+    "domain": "D4",
+    "topic": "誤検知を減らす判定基準の書き方",
+    "type": "multi",
+    "scenario": "フリマアプリで、出品が禁止品に当たるかを Claude で一次判定している。プロンプトは「禁止品（武器、危険物など）に該当する出品を検出せよ」の1行だけである。包丁、モデルガン、園芸用の肥料などの正当な出品が多数「違反」と判定され、出品者からの問い合わせ対応に追われている。",
+    "question": "誤検知を減らすためのプロンプトの変更として適切なものを2つ選べ。",
+    "choices": [
+      "禁止品の定義を具体的な条件で書き、包丁や玩具の銃など許可される紛らわしい例も明記する。",
+      "判断に足る情報がない出品は「判定保留」として返してよいと明示し、人の確認に回す。",
+      "「禁止品の見逃しは重大な損害になる」と強調し、少しでも疑わしければ違反と判定させる。",
+      "出品の説明文をすべて英語に翻訳してから渡し、判定に使う言語をそろえて精度を上げる。",
+      "「誤検知をしないこと」とだけ追記し、具体的な基準は Claude の常識的な判断に任せる。"
+    ],
+    "answer": [0, 1],
+    "why": [
+      "正解。何が違反で何が許可されるかを条件と具体例で示すと、「武器」「危険物」という曖昧な語の広すぎる解釈を防げます。",
+      "正解。不確かなときに答えなくてよいと明示的に許可すると、根拠の薄い断定が減ります。保留を人の確認に回せば見逃しも防げます。",
+      "疑わしければ違反とする方針は、誤検知をさらに増やします。今回の問題と逆向きの変更です。",
+      "誤判定の原因は言語ではなく基準の曖昧さです。翻訳は手間とニュアンスの損失を増やすだけです。",
+      "「しないこと」と結果だけを求めても、どこに線を引くかは示されません。基準が曖昧なままなので効果は限られます。"
+    ],
+    "explanation": "誤検知の多くは、判定基準が曖昧なまま広く解釈されることから生まれます。公式のベストプラクティスは、出力に求める条件を具体的に書くこと、そして Claude に「分からない」と言う許可を明示的に与えると誤った断定が大きく減ることを示しています。禁止品の定義を条件と境界の例（許可される包丁、玩具の銃など）で示し、情報不足のときは「判定保留」を選べるようにするのが直接の対策です。危険性を煽る強調や「誤検知しないこと」という結果だけの指示では、判断の線引きは変わりません。",
+    "takeaway": "基準は条件と境界の例で示し、「判断できない」という逃げ道を明示的に用意する。",
+    "refs": [
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" },
+      { "t": "Reduce hallucinations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations" }
+    ]
+  },
+  {
+    "id": "d4-004",
+    "domain": "D4",
+    "topic": "形式の揺れを few-shot の例で抑える",
+    "type": "single",
+    "scenario": "サポート部門で、問い合わせチケットを担当者向けに要約して Slack に投稿する仕組みを作った。指示文には「要件・試したこと・次の一手の3行で簡潔に要約せよ」と書いてある。ところが出力は、箇条書きのときもあれば段落の文章のときもあり、行の順番や長さ、語調も毎回ばらばらで、担当者が読み比べにくいと不満が出ている。",
+    "code": "<instructions>\n問い合わせを担当者向けに要約する。\n要件・試したこと・次の一手の3行で簡潔に書くこと。\n</instructions>\n<ticket>{{TICKET}}</ticket>",
+    "question": "出力の形式と語調をそろえる方法として最も適切なものはどれか。",
+    "choices": [
+      "指示文に「必ず毎回同じ形式で書くこと」を追記し、形式の揺れをやめるよう明確に求める。",
+      "実際に近いチケットと理想の要約の組を3〜5件、<example> タグで囲んで添える。",
+      "理想的な要約を1件だけ例として示し、すべての出力をその1件と同じ長さと語調にそろえさせる。",
+      "出力を後処理で3行に切り詰め、4行目以降や前置きの文はプログラムで機械的に削除する。"
+    ],
+    "answer": [1],
+    "why": [
+      "「同じ形式で」と頼んでも、どんな形式かが具体的に見えないので揺れは残ります。",
+      "正解。例は出力の形式・語調・構造をそろえる最も確実な手段の1つです。実際の用途に近く、内容に幅のある例を3〜5件、指示と区別できるようタグで囲んで示します。",
+      "例が1件だけだと、その例の長さや話題といった意図しない特徴まで真似されやすくなります。",
+      "切り詰めは見た目をそろえるだけで、行の順番や語調の揺れは直りません。必要な情報が4行目にあれば失われます。"
+    ],
+    "explanation": "公式のベストプラクティスは、例（few-shot、multishot）を出力の形式・語調・構造を誘導する最も確実な方法の1つとしています。例は「関連性（実際の用途に近い）」「多様性（端のケースも含み、意図しないパターンを拾わせない）」「構造（<example> で囲み、複数なら <examples> にまとめて指示と区別する）」を満たすようにし、3〜5件が目安です。言葉で「同じ形式で」と求めるより、望む出力そのものを見せたほうが揺れは確実に減ります。後処理での切り詰めは症状を隠すだけです。",
+    "takeaway": "形式や語調をそろえたいなら、関連性と多様性のある例を3〜5件、<example> タグで示す。",
+    "diagram": {
+      "caption": "指示・タグで囲んだ例・入力を分けて渡すと、例に沿った形式で出力がそろう。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='指示と例と入力をタグで分けると出力の形式がそろう'><defs><marker id='m-rf-d4-004' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='20' width='400' height='160' rx='8' class='frame'/><rect x='40' y='34' width='360' height='30' rx='6' class='box'/><text x='220' y='54' text-anchor='middle'>instructions（3行で要約）</text><rect x='40' y='74' width='360' height='58' rx='6' class='hlb'/><text x='220' y='92' text-anchor='middle' class='b'>examples</text><text x='100' y='118' text-anchor='middle' class='s'>例1 請求</text><text x='220' y='118' text-anchor='middle' class='s'>例2 障害</text><text x='340' y='118' text-anchor='middle' class='s'>例3 要望</text><rect x='40' y='142' width='360' height='30' rx='6' class='box'/><text x='220' y='162' text-anchor='middle'>ticket（今回の入力）</text><line x1='420' y1='100' x2='466' y2='100' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-004)'/><rect x='470' y='70' width='150' height='60' rx='8' class='okb'/><text x='545' y='96' text-anchor='middle'>例と同じ</text><text x='545' y='116' text-anchor='middle'>形式・語調</text></svg>"
+    },
+    "refs": [
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+    ]
+  },
+  {
+    "id": "d4-005",
+    "domain": "D4",
+    "topic": "偏った例は意図しないパターンを学ばせる",
+    "type": "single",
+    "scenario": "問い合わせチケットに種類と優先度を付ける分類プロンプトに、few-shot の例を4件入れている。4件とも請求関連の苦情で、優先度はすべて「高」である。運用を始めると、機能の要望や使い方の質問まで「高」と判定されることが多く、請求関連でない問い合わせにも返金の話題を持ち出す要約が目立つようになった。",
+    "question": "この問題に対して最も適切な対応はどれか。",
+    "choices": [
+      "同じ請求関連の例をさらに5件追加し、例の数を増やして出力の安定性を高める。",
+      "例をすべて削除して指示文だけにし、例の内容に判定が引きずられないようにする。",
+      "例を指示文の後ろからユーザーメッセージの末尾に移し、例が目立たないようにする。",
+      "種類や優先度が異なる例と、判断が分かれる境界の例を混ぜ、偏りのない組にする。"
+    ],
+    "answer": [3],
+    "why": [
+      "偏った例を増やすと、「優先度は高」「返金に触れる」という意図しないパターンがさらに強く学ばれます。",
+      "例をなくすと偏りは消えますが、例による形式や判断の一貫性という利点も失います。",
+      "置き場所を変えても例の中身の偏りは同じで、Claude は同じパターンを拾います。",
+      "正解。例には多様性が必要です。種類・優先度・端のケースに幅を持たせると、Claude は例の共通点ではなく判断の基準を読み取ります。"
+    ],
+    "explanation": "公式のベストプラクティスは、例を「多様（端のケースをカバーし、Claude が意図しないパターンを拾わないよう変化をつける）」にするよう求めています。例がすべて同じ種類・同じラベルだと、Claude はそれを「この課題ではこう答える」という暗黙の規則として受け取ります。対策は例を捨てることではなく、ラベルや話題がばらけた例と、判断が分かれる境界の例を含めることです。Claude 自身に例の関連性と多様性を評価させたり、追加の例を作らせたりする方法も公式で紹介されています。",
+    "takeaway": "例は多様にする。同じラベル・同じ話題の例ばかりだと、その偏りまで真似される。",
+    "refs": [
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+    ]
+  },
+  {
+    "id": "d4-006",
+    "domain": "D4",
+    "topic": "境界のケースは例と決め手で示す",
+    "type": "single",
+    "scenario": "通信会社が、顧客からのメールを「解約希望」と「不満の表明」に分類し、解約希望だけを引き留め担当に回している。指示文には両ラベルの定義を段落で詳しく書いてあるが、誤分類は「このままなら解約も考えます」「他社のほうが安いですよね」のような曖昧なメールに集中している。",
+    "question": "曖昧なメールの分類精度を上げる方法として最も適切なものはどれか。",
+    "choices": [
+      "境界の文面の例に正しいラベルと決め手を1行添え、<example> タグで示す。",
+      "定義の段落をさらに書き足し、想定される言い回しを文章でできる限り細かく列挙しておく。",
+      "迷うメールはすべて「解約希望」として扱う規則を加え、引き留めの取りこぼしをなくす。",
+      "モデルを上位のものに替え、定義文はそのままで読解力によって境界を判断させる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。誤りが集中する境界のケースこそ例で示す価値があります。決め手（解約の意思表示か、条件付きの示唆か）を短く添えると、Claude は似た文面にも同じ基準を当てはめられます。",
+      "定義を長くしても、どちらに倒すかの判断の実例は示されません。言い回しの列挙は無限に続きます。",
+      "迷うものを一方に倒すと、不満の表明が大量に引き留め担当へ流れ、別の誤検知を生みます。",
+      "定義が同じなら、境界のどこに線を引くかの曖昧さはモデルを替えても残ります。費用も上がります。"
+    ],
+    "explanation": "定義文は典型的なケースには効きますが、誤分類は定義の境目で起きます。公式のベストプラクティスは、例を実際の用途に近く、端のケースを含むものにするよう勧めています。境界にあたる実際の文面に正しいラベルと判断の決め手を1行添えて <example> タグで示すと、Claude は「何を手がかりに分けるか」を具体的に学べます。なお、出力に判断の理由を書かせる場合は、思考過程そのものではなく短い説明を求めるのが公式の推奨です。",
+    "takeaway": "誤りが集中する境界のケースは、正解ラベルと短い決め手を付けた例で示す。",
+    "refs": [
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" },
+      { "t": "Define tools", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools" }
+    ]
+  },
+  {
+    "id": "d4-007",
+    "domain": "D4",
+    "topic": "プロンプトでの JSON 依頼から structured outputs へ",
+    "type": "single",
+    "scenario": "見積書から品目・数量・単価を抜き出すパイプラインを `claude-sonnet-5-5` で動かしている。プロンプトで「JSON だけを返せ」と指示しているが、約2%の応答で ```json のコードフェンスや「以下が抽出結果です」という前置きが付いたり、必須の項目が欠けたりして、後段の `json.loads` が失敗している。",
+    "code": "resp = client.messages.create(\n    model=\"claude-sonnet-5-5\",\n    max_tokens=4096,\n    system=\"見積書から items を抽出し、JSON だけを返すこと。\",\n    messages=[{\"role\": \"user\", \"content\": doc_text}],\n)\ndata = json.loads(resp.content[0].text)  # ← 約2%で例外",
+    "question": "解析の失敗をなくす方法として最も適切なものはどれか。",
+    "choices": [
+      "assistant メッセージの先頭に「{」を入れて応答を続けさせ、前置きや装飾の文が出ないようにする。",
+      "応答の最初の「{」から最後の「}」までを正規表現で切り出し、それを JSON として読む。",
+      "output_config.format で JSON Schema を渡し、応答をスキーマに制約する。",
+      "JSON の解析に失敗したら同じリクエストを送り直し、成功するまで最大5回まで繰り返す。"
+    ],
+    "answer": [2],
+    "why": [
+      "最後の assistant ターンへのプレフィルは Claude 4.6 以降のモデルではサポートされず、400 エラーになります。JSON 出力とも併用できません。",
+      "前置きは取り除けても、必須項目の欠落や型の誤りは直りません。テキストを解析する脆さが残ります。",
+      "正解。structured outputs は制約付きデコーディングで応答をスキーマに合わせるため、解析エラーや必須項目の欠落が起きなくなります。",
+      "再送で通ることはあっても、失敗の原因はそのままで、費用と遅延が増えるだけです。"
+    ],
+    "explanation": "structured outputs（`output_config.format` に `type: \"json_schema\"` とスキーマを指定）は、制約付きデコーディングによって応答を常に有効な JSON にし、型と必須項目を保証します。プロンプトでの依頼は大半の場合うまくいきますが、確率的な出力なので一部で形式が崩れます。以前は応答の先頭を `{` でプレフィルする手法が使われましたが、Claude 4.6 以降のモデルでは最後の assistant ターンへのプレフィルが 400 エラーになり、公式は structured outputs への移行を勧めています。なお、拒否（`stop_reason: \"refusal\"`）や `max_tokens` での打ち切りではスキーマに合わない場合があるので、`stop_reason` の確認は残します。",
+    "takeaway": "JSON の形式を確実にしたいなら、プロンプトでの依頼やプレフィルでなく output_config.format を使う。",
+    "diagram": {
+      "caption": "プロンプトでの依頼は形式が崩れることがあり、output_config.format は生成そのものをスキーマに制約する。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='プロンプトでの依頼は崩れることがあり、structured outputs は常に有効な JSON になる'><defs><marker id='m-rf-d4-007' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='30' width='180' height='40' rx='6' class='box'/><text x='110' y='55' text-anchor='middle'>「JSON で返せ」</text><line x1='200' y1='50' x2='256' y2='50' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-007)'/><rect x='260' y='30' width='160' height='40' rx='6' class='box'/><text x='340' y='55' text-anchor='middle'>通常の生成</text><line x1='420' y1='50' x2='456' y2='50' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-007)'/><rect x='460' y='30' width='160' height='40' rx='6' class='ngb'/><text x='540' y='55' text-anchor='middle'>ときどき崩れる</text><rect x='20' y='110' width='180' height='40' rx='6' class='hlb'/><text x='110' y='135' text-anchor='middle'>output_config.format</text><line x1='200' y1='130' x2='256' y2='130' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-007)'/><rect x='260' y='110' width='160' height='40' rx='6' class='hlb'/><text x='340' y='135' text-anchor='middle'>制約付きデコーディング</text><line x1='420' y1='130' x2='456' y2='130' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-007)'/><rect x='460' y='110' width='160' height='40' rx='6' class='okb'/><text x='540' y='135' text-anchor='middle'>常に有効な JSON</text><text x='320' y='178' text-anchor='middle' class='s'>例外: refusal と max_tokens の打ち切り</text></svg>"
+    },
+    "refs": [
+      { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" },
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+    ]
+  },
+  {
+    "id": "d4-008",
+    "domain": "D4",
+    "topic": "記載がない項目は null を許して捏造を防ぐ",
+    "type": "single",
+    "scenario": "請求書の抽出に structured outputs を使っている。スキーマでは `po_number`（発注番号）を必須の文字列にしている。発注番号の記載がない請求書が全体の3割ほどあるが、それらの出力にも「PO-0000」のような架空の番号や、請求書番号をそのまま写した値が入っており、経理システムの照合で誤一致が起きている。",
+    "code": "\"po_number\": {\n  \"type\": \"string\",\n  \"description\": \"発注番号\"\n},\n...\n\"required\": [\"invoice_number\", \"po_number\", \"total\"],\n\"additionalProperties\": false",
+    "question": "架空の値が入るのを防ぐ変更として最も適切なものはどれか。",
+    "choices": [
+      "スキーマはそのままで description に「推測で埋めない」と書き、文字列で必ず返させる。",
+      "型を [\"string\", \"null\"] にし、請求書に記載がなければ null を返すよう指示する。",
+      "スキーマの additionalProperties を false にしたまま、enum で番号の形式を限定する。",
+      "po_number をスキーマから外し、記載の有無が揺れる項目は抽出の対象にしない。"
+    ],
+    "answer": [1],
+    "why": [
+      "必須の文字列である限り、記載がなくても何かの文字列を出すしかありません。指示と型が矛盾したままです。",
+      "正解。「記載なし」を表す正当な値（null）をスキーマで用意すると、必須を満たすために値を作り出す必要がなくなります。",
+      "発注番号は取りうる値を列挙できず、enum で限定しても「記載なし」を表す手段は生まれません。",
+      "発注番号が必要な照合そのものができなくなります。問題を解決せず、要件を削っています。"
+    ],
+    "explanation": "structured outputs はスキーマへの適合を保証するため、必須の文字列項目には必ず何らかの文字列が入ります。原文に該当する情報がないとき、Claude は型を満たすためにもっともらしい値を作ってしまいがちです。`\"type\": [\"string\", \"null\"]` のように null を許し、記載がなければ null を返すよう指示すると、「不明」をそのまま表現できます。なお、型の配列や `anyOf` を使う項目は、1リクエストのすべての strict なスキーマを通じて16個までという複雑さの上限に数えられる点に注意します。",
+    "takeaway": "原文にない項目があり得るなら、スキーマで null を許して「不明」を表せるようにする。",
+    "refs": [
+      { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" },
+      { "t": "Reduce hallucinations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations" }
+    ]
+  },
+  {
+    "id": "d4-009",
+    "domain": "D4",
+    "topic": "structured outputs が保証すること・しないこと",
+    "type": "multi",
+    "scenario": "保険金請求書の項目抽出に `output_config.format` を採用する設計書をレビューしている。設計書には「スキーマ準拠が保証されるため、受け取った JSON は検証なしで後段の支払いシステムへ渡す」と書かれている。レビュー担当として、設計に反映すべき事実を指摘したい。",
+    "question": "structured outputs についての説明として正しいものを2つ選べ。",
+    "choices": [
+      "refusal や max_tokens で終わった応答は、スキーマに合わない出力になり得る。",
+      "enum の文字列は大文字小文字が違って返ることがあり、比較は大小を区別せずに行う。",
+      "スキーマ準拠が保証されるため、抽出した値が原文と合っているかの確認も不要になる。",
+      "スキーマに minimum や maximum を書けば、範囲外の数値が生成されないよう API 側で制約する。",
+      "citations を併用すると、各値の根拠を付けたまま JSON の出力として受け取れる。"
+    ],
+    "answer": [0, 1],
+    "why": [
+      "正解。安全上の理由で拒否した場合は拒否のメッセージがスキーマより優先され、上限で打ち切られた場合は出力が不完全になります。どちらも `stop_reason` で判別します。",
+      "正解。`enum` や `const` の文字列は大文字小文字の違いまでは保証されず、エラーも特別な `stop_reason` も出ません。大小を区別しない比較が推奨されています。",
+      "保証されるのは形式（型・必須項目）であり、値の正しさではありません。原文と違う値でもスキーマには適合します。",
+      "`minimum` や `maximum` などの数値の制約はサポートされていません。そのまま送ると 400 エラーになり、SDK のヘルパーは説明文に移して送ります。",
+      "citations と `output_config.format` は併用できず、400 エラーになります。"
+    ],
+    "explanation": "structured outputs は制約付きデコーディングで、有効な JSON・正しい型・必須項目の存在を保証します。ただし公式は、拒否（`stop_reason: \"refusal\"`）や `max_tokens` での打ち切りではスキーマに合わない場合があること、`enum` の大文字小文字は保証されないことを明記しています。また保証は形式に関するもので、抽出した値が原文どおりかという意味の正しさは別に検証が必要です。支払いのような重要な後段に渡すなら、`stop_reason` の確認、値の業務ルール検証、原文との照合を設計に残すべきです。",
+    "takeaway": "structured outputs が保証するのは形式だけ。stop_reason・enum の大小・値の正しさは自分で確かめる。",
+    "refs": [
+      { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+    ]
+  },
+  {
+    "id": "d4-010",
+    "domain": "D4",
+    "topic": "思考オフと JSON 出力でツール呼び出しが飛ぶ",
+    "type": "single",
+    "scenario": "顧客情報を調べて回答案を JSON で返す処理を `claude-haiku-5-5` で作った。費用を抑えるため思考を無効にし、顧客検索ツール `lookup_customer` と `output_config.format` を同じリクエストで渡している。ログを見ると、ツールを呼ばずにそのまま JSON を返す応答が多く、契約プランの欄に推測の値や「unknown」が入っている。",
+    "code": "{\n  \"model\": \"claude-haiku-5-5\",\n  \"thinking\": {\"type\": \"disabled\"},\n  \"tools\": [{\"name\": \"lookup_customer\", ...}],\n  \"output_config\": {\"format\": {\"type\": \"json_schema\", \"schema\": {...}}}\n}\n// 応答: stop_reason=end_turn, content=[text: {\"plan\": \"unknown\", ...}]",
+    "question": "必要なツール呼び出しを行わせる対応として最も適切なものはどれか。",
+    "choices": [
+      "lookup_customer の説明文を長く書き直し、ツールが選ばれやすくなるようにしておく。",
+      "thinking は disabled のまま effort を xhigh に上げ、考える量を増やして呼び出させる。",
+      "max_tokens を倍にして、ツール呼び出しと JSON の両方を書き切れる余裕を持たせる。",
+      "thinking の指定を外して適応型思考にし、ツールの結果を得てから JSON を書かせる。"
+    ],
+    "answer": [3],
+    "why": [
+      "説明文の充実は一般には有効ですが、この症状は思考オフと JSON 出力の組み合わせで起きると公式に記載されており、原因に直接効きません。",
+      "Claude Haiku 5.5 では、思考を無効にできるのは effort が low・medium・high のときだけで、xhigh と組み合わせると 400 エラーになります。",
+      "応答は打ち切られておらず（`end_turn`）、出力の長さは原因ではありません。",
+      "正解。公式のガイドは、この症状への第一の対策として適応型思考（`thinking` を省略するか `adaptive` を指定）を挙げています。"
+    ],
+    "explanation": "Claude Haiku 5.5 のプロンプトガイドによると、思考を無効にした状態で structured outputs の JSON 出力を求めると、必要なツール呼び出しを飛ばすことがあります。対策は、適応型思考を使う、ツールを呼ぶ必要があるリクエストでは `output_config.format` を外す、`tool_choice` で呼び出しを強制する、の3つです。思考をどうしても無効にしたい場合は、「JSON 形式は最終回答にだけ適用され、ツールが必要なら先に呼んでから JSON を書く」とシステムプロンプトに書くと改善したと報告されています。モデル固有の挙動は、各モデルのプロンプトガイドで確認するのが確実です。",
+    "takeaway": "Haiku 5.5 で思考オフ＋JSON 出力だとツール呼び出しが飛ぶことがある。適応型思考に戻すのが第一の対策。",
+    "refs": [
+      { "t": "Prompting Claude Haiku 5.5", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5" }
+    ]
+  },
+  {
+    "id": "d4-011",
+    "domain": "D4",
+    "topic": "スキーマで表せない制約はアプリ側で検証する",
+    "type": "single",
+    "scenario": "販促メールから割引条件を抽出する処理で、割引率を0〜100の数値に限定したい。生の JSON Schema に `minimum` と `maximum` を書いて `output_config.format` に渡したところ、リクエストが 400 エラーで失敗するようになった。",
+    "code": "\"discount_rate\": {\n  \"type\": \"number\",\n  \"minimum\": 0,\n  \"maximum\": 100\n}\n// → 400 invalid_request_error",
+    "question": "割引率の範囲を守らせる方法として最も適切なものはどれか。",
+    "choices": [
+      "範囲の制約はスキーマから外して description に書き、受け取った値をアプリ側で検証する。",
+      "同じスキーマを strict: true のツール定義に移し、ツールの入力として範囲を強制させる。",
+      "discount_rate を文字列型に変え、数値の範囲チェックが API で行われないようにしておく。",
+      "構造化出力をやめてプロンプトで範囲を指示し、JSON の形式もプロンプトだけで守らせる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。数値の制約は structured outputs ではサポートされないため、範囲は説明文で伝えつつ、受け取った後にコードで検証します。SDK のヘルパーも同じ変換を行います。",
+      "strict tool use も structured outputs と同じ JSON Schema のサブセットを使うため、`minimum` や `maximum` は使えません。",
+      "エラーは消えても範囲はまったく守られず、後段で文字列を数値に変換する手間と失敗も増えます。",
+      "形式の保証まで手放すことになり、範囲もプロンプト頼みのままで検証がありません。"
+    ],
+    "explanation": "structured outputs と strict tool use は、JSON Schema のサブセットだけをサポートします。`minimum`・`maximum`・`multipleOf` などの数値の制約や、`minLength`・`maxLength` などの文字列の制約は使えず、生のスキーマで送ると 400 エラーになります。Python や TypeScript の SDK ヘルパーは、こうした制約をスキーマから外して項目の説明文に追記し、検証できるヘルパーは受け取った応答を元の制約で検証します。生のスキーマを使うなら同じことを自分で行い、範囲外の値は再リクエストや人の確認に回す検証層をアプリ側に置きます。",
+    "takeaway": "数値や文字数の制約はスキーマでは強制できない。説明文で伝え、受け取った後にコードで検証する。",
+    "refs": [
+      { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" },
+      { "t": "Strict tool use", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use" }
+    ]
+  },
+  {
+    "id": "d4-012",
+    "domain": "D4",
+    "topic": "検証エラーの内容を返して再試行させる",
+    "type": "single",
+    "scenario": "経費精算アプリで、領収書の画像から明細と合計金額を structured outputs で抽出している。形式は常に正しいが、約4%の領収書で明細の金額の和が合計欄と一致しない。現在のコードは、不一致なら同じリクエストをそのまま最大3回送り直しているが、同じ誤りが繰り返されることが多い。",
+    "code": "for attempt in range(3):\n    data = extract(receipt_image)          # 毎回同じリクエスト\n    if sum(i[\"amount\"] for i in data[\"items\"]) == data[\"total\"]:\n        break\nelse:\n    save_anyway(data)                      # 不一致のまま保存",
+    "question": "抽出の品質を上げる再試行の設計として最も適切なものはどれか。",
+    "choices": [
+      "不一致のときは合計欄を明細の和で上書きし、再リクエストせずに処理を先へ進める。",
+      "指示文に「合計と明細の和を必ず一致させること」を加え、再試行は今のまま続ける。",
+      "不一致が出た領収書はすべて最初から人手で入力する運用にし、モデルの再試行はやめる。",
+      "前回の出力と不一致の具体的な内容を会話に返して直させ、回数に上限を設けて人に回す。"
+    ],
+    "answer": [3],
+    "why": [
+      "合計欄と明細のどちらが誤っているかは分からず、黙って上書きすると誤ったデータを正しいものとして保存してしまいます。",
+      "同じ入力をそのまま送り直す限り、Claude はどこが間違っていたかを知らないまま同じ読み方を繰り返しがちです。",
+      "再試行で直る誤りまで人手に回すことになり、費用がかさみます。人に回すのは直らなかったものだけで十分です。",
+      "正解。「明細の和は4,980円、合計欄は5,280円」のように何が合わないかを返すと、Claude は該当箇所を見直せます。上限を超えたら人の確認に回します。"
+    ],
+    "explanation": "スキーマで保証できるのは形式までで、「明細の和＝合計」のような業務ルールはコードで検証する必要があります。検証に失敗したとき、同じリクエストを送り直すだけでは誤りの情報が Claude に伝わりません。前回の出力と検証エラーの具体的な内容をフィードバックとして渡し、どこを見直すべきかを示すのが効果的です（公式も、草稿→基準に照らしたレビュー→修正という自己修正のチェーンを紹介しています）。再試行には上限を設け、それでも直らないものは保存せずに人の確認へ回します。",
+    "takeaway": "再試行では何が合わなかったかを具体的に返す。上限を決め、直らなければ人に回す。",
+    "diagram": {
+      "caption": "コードで検証し、不一致なら誤りの内容を返して再抽出、上限を超えたら人の確認に回す。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='検証エラーを返して再抽出し、上限を超えたら人に回す'><defs><marker id='m-rf-d4-012' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='60' width='130' height='44' rx='6' class='box'/><text x='85' y='87' text-anchor='middle'>抽出</text><line x1='150' y1='82' x2='206' y2='82' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-012)'/><rect x='210' y='60' width='150' height='44' rx='6' class='hlb'/><text x='285' y='87' text-anchor='middle'>コードで検証</text><line x1='360' y1='82' x2='466' y2='82' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-012)'/><text x='413' y='72' text-anchor='middle' class='ok-t'>一致</text><rect x='470' y='60' width='150' height='44' rx='6' class='okb'/><text x='545' y='87' text-anchor='middle'>保存</text><path d='M285,104 L285,150 L85,150 L85,108' fill='none' stroke='currentColor' stroke-width='2' class='hl' marker-end='url(#m-rf-d4-012)'/><text x='185' y='140' text-anchor='middle' class='hl-t'>不一致の内容を返す</text><line x1='360' y1='96' x2='466' y2='160' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-012)'/><rect x='470' y='145' width='150' height='40' rx='6' class='ghost'/><text x='545' y='170' text-anchor='middle'>人の確認</text><text x='400' y='150' text-anchor='middle' class='s'>上限超過</text><text x='320' y='30' text-anchor='middle' class='s'>同じリクエストの再送ではなく、誤りを伝えて直させる</text></svg>"
+    },
+    "refs": [
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" },
+      { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+    ]
+  },
+  {
+    "id": "d4-013",
+    "domain": "D4",
+    "topic": "max_tokens での打ち切りは再送では直らない",
+    "type": "single",
+    "scenario": "長い業務委託契約書から全条項を JSON の配列で抽出している。条項の多い契約書では JSON が途中で切れて解析エラーになる。エラー処理では解析エラーをすべて「形式の崩れ」とみなし、同じパラメーターで再送しているが、同じ契約書は毎回同じ位置で切れてしまう。",
+    "question": "この問題への対応として最も適切なものはどれか。",
+    "choices": [
+      "途切れた JSON の末尾に閉じ括弧を補って解析し、読めた範囲の条項だけを登録する。",
+      "stop_reason を先に確かめ、max_tokens なら上限を上げるか文書を分けて再実行する。",
+      "strict: true のツール定義に切り替え、出力が途中で切れないように生成を制約する。",
+      "解析エラーを refusal と同じ扱いにし、該当の契約書を処理の対象から外して記録する。"
+    ],
+    "answer": [1],
+    "why": [
+      "後半の条項が欠けたまま、完全な抽出結果のように登録されます。欠落に誰も気付けません。",
+      "正解。`stop_reason: \"max_tokens\"` は出力が上限で切れたことを示します。原因が分かれば、上限を上げるか分割して処理するという正しい対処を選べます。",
+      "スキーマへの制約は出力の長さの上限を変えません。上限に達すれば strict でも途中で切れます。",
+      "打ち切りは拒否ではなく、対処すれば抽出できる文書を捨てることになります。"
+    ],
+    "explanation": "structured outputs でも、`max_tokens` に達して打ち切られた応答は不完全でスキーマに合わない場合があり、公式はより大きな `max_tokens` で再試行するよう案内しています。解析エラーをひとまとめに扱うと、原因の違う失敗に同じ再送を繰り返すことになります。まず `stop_reason` を確認し、`max_tokens` なら上限を上げる（または文書を分割する）、`refusal` なら別の扱いにする、というように原因ごとに分岐させます。思考を使うモデルでは思考も `max_tokens` に数えられるため、上限には余裕を持たせます。",
+    "takeaway": "解析エラーの前に stop_reason を見る。max_tokens なら上限を上げるか分割し、同じ再送はしない。",
+    "diagram": {
+      "caption": "応答の stop_reason で原因を分け、打ち切りと拒否に別々の対処をする。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='stop_reason で end_turn、max_tokens、refusal を分けて処理する'><defs><marker id='m-rf-d4-013' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='80' width='160' height='44' rx='6' class='hlb'/><text x='100' y='107' text-anchor='middle'>stop_reason</text><line x1='180' y1='96' x2='286' y2='40' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-013)'/><line x1='180' y1='102' x2='286' y2='102' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-013)'/><line x1='180' y1='108' x2='286' y2='164' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-013)'/><rect x='290' y='20' width='130' height='40' rx='6' class='box'/><text x='355' y='45' text-anchor='middle'>end_turn</text><rect x='290' y='82' width='130' height='40' rx='6' class='box'/><text x='355' y='107' text-anchor='middle'>max_tokens</text><rect x='290' y='144' width='130' height='40' rx='6' class='box'/><text x='355' y='169' text-anchor='middle'>refusal</text><line x1='420' y1='40' x2='446' y2='40' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-013)'/><line x1='420' y1='102' x2='446' y2='102' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-013)'/><line x1='420' y1='164' x2='446' y2='164' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-013)'/><rect x='450' y='20' width='170' height='40' rx='6' class='okb'/><text x='535' y='45' text-anchor='middle'>解析して検証</text><rect x='450' y='82' width='170' height='40' rx='6' class='hlb'/><text x='535' y='107' text-anchor='middle'>上限を上げる・分割</text><rect x='450' y='144' width='170' height='40' rx='6' class='ghost'/><text x='535' y='169' text-anchor='middle'>拒否として扱う</text></svg>"
+    },
+    "refs": [
+      { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" },
+      { "t": "Prompting Claude Haiku 5.5", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5" }
+    ]
+  },
+  {
+    "id": "d4-014",
+    "domain": "D4",
+    "topic": "引用を添えさせて原文と照合する",
+    "type": "single",
+    "scenario": "投資調査チームが、80ページほどの決算資料から売上高や営業利益などの数値を抽出している。形式は structured outputs で保証されているが、抜き取り検査で、資料のどこにも載っていない数値や前年の数値が当年の欄に入っているものが見つかった。",
+    "question": "原文にない値が登録されるのを防ぐ方法として最も適切なものはどれか。",
+    "choices": [
+      "「原文にない数値を書かないこと」と強調して指示し、出力の値はそのまま信頼して登録する。",
+      "抽出の前に資料全体を要約させ、その要約から数値を抜き出して読む量を短くしておく。",
+      "各値に根拠となる原文の引用を付けさせ、引用が原文に実在するかをコードで照合する。",
+      "max_tokens を増やして出力に余裕を持たせ、長い資料でも数値を落とさず抜き出させる。"
+    ],
+    "answer": [2],
+    "why": [
+      "指示は誤りを減らしても無くしはしません。検証がなければ、誤った値はそのまま登録されます。",
+      "要約の段階で数値や期間の情報が変形・脱落しやすく、原文との対応がさらに追えなくなります。",
+      "正解。値ごとに原文の引用を求めると、回答が原文に根ざすようになります。引用が原文に実在するかは文字列照合で機械的に確かめられ、照合できない値は再抽出や人の確認に回せます。",
+      "問題は出力の長さではなく、値が原文に基づいていないことです。上限を増やしても防げません。"
+    ],
+    "explanation": "公式のハルシネーション対策は、長い文書（2万トークン超）では先に原文の逐語的な引用を抜き出させて回答をそれに基づかせること、各主張に引用を付けさせて裏付けのない主張を撤回させることを挙げています。抽出のパイプラインでは、各値に `source_quote` のような項目を設け、その文字列が原文に実在するかをコードで照合すると、検証が自動化できます。structured outputs が保証するのは形式だけなので、値の正しさはこうした別の仕組みで確かめる必要があります。重要な判断に使う値は、最終的に人が確認できる形で根拠を残します。",
+    "takeaway": "値には原文の引用を添えさせ、その引用が原文に実在するかをコードで照合する。",
+    "diagram": {
+      "caption": "抽出した値と引用を受け取り、引用が原文にあるかをコードで照合して採否を決める。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='値と引用を抽出し、引用を原文と照合して採否を決める'><defs><marker id='m-rf-d4-014' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='70' width='120' height='44' rx='6' class='box'/><text x='80' y='97' text-anchor='middle'>決算資料</text><line x1='140' y1='92' x2='176' y2='92' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-014)'/><rect x='180' y='70' width='150' height='44' rx='6' class='box'/><text x='255' y='97' text-anchor='middle'>値＋原文の引用</text><line x1='330' y1='92' x2='366' y2='92' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-014)'/><rect x='370' y='70' width='120' height='44' rx='6' class='hlb'/><text x='430' y='97' text-anchor='middle'>原文と照合</text><line x1='490' y1='84' x2='516' y2='45' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-014)'/><line x1='490' y1='100' x2='516' y2='139' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-014)'/><rect x='520' y='20' width='100' height='40' rx='6' class='okb'/><text x='570' y='45' text-anchor='middle'>採用</text><rect x='520' y='124' width='100' height='40' rx='6' class='ngb'/><text x='570' y='149' text-anchor='middle'>差し戻し</text><text x='430' y='150' text-anchor='middle' class='s'>引用が見つからない</text></svg>"
+    },
+    "refs": [
+      { "t": "Reduce hallucinations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations" },
+      { "t": "Structured outputs", "u": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs" }
+    ]
+  },
+  {
+    "id": "d4-015",
+    "domain": "D4",
+    "topic": "Message Batches API に向く処理を見分ける",
+    "type": "multi",
+    "scenario": "ある SaaS 企業で、Claude API の費用を減らすために Message Batches API の採用を検討している。候補の処理が5つ挙がっている。Batches API は料金が50%安く、多くのバッチは1時間以内に終わるが、処理には最大24時間かかることがある。",
+    "question": "Message Batches API に移すのに適した処理を2つ選べ。",
+    "choices": [
+      "毎晩、前日分のサポート履歴3万件を分類し、翌朝の集計レポートの材料にする処理。",
+      "モデルの移行前に、評価用データ5千件で旧プロンプトと新プロンプトを比べる処理。",
+      "PR が作られるたびに走り、結果が出るまでマージを止めておく自動レビューの処理。",
+      "チャット画面で顧客の質問に答え、数秒以内に返答を表示するサポートアシスタント。",
+      "利用者の直前の回答を見て次の質問を決める、対話型のヒアリングフォームの処理。"
+    ],
+    "answer": [0, 1],
+    "why": [
+      "正解。結果が翌朝までにあればよく、大量で即時性が要りません。費用の半減がそのまま効きます。",
+      "正解。大規模な評価は公式が挙げる代表的な用途で、すぐに結果が要らない大量の処理です。",
+      "結果が出るまでマージが止まるため、最大24時間かかり得るバッチでは開発の流れが止まります。",
+      "数秒以内の応答が必要な対話には、非同期のバッチ処理は使えません。",
+      "毎回の応答を待って次の質問を決めるので、即時の応答が必要です。バッチの待ち時間は利用者を待たせます。"
+    ],
+    "explanation": "Message Batches API は、大量のリクエストを非同期で処理し、すべての利用料が通常の50%になります。多くのバッチは1時間以内に終わりますが、最大24時間かかることがあり、24時間以内に終わらなければ期限切れになります。そのため、夜間の集計、大規模な評価、コンテンツの一括審査など、すぐに結果が要らない大量処理に向きます。一方、人やパイプラインが結果を待って止まる処理（対話、マージ前の必須チェックなど）には向きません。",
+    "takeaway": "Batches API は「待てる大量処理」に使う。誰かが結果を待って止まる処理には使わない。",
+    "diagram": {
+      "caption": "即時の応答が要る処理は通常の Messages API、待てる大量処理は Batches API に振り分ける。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='待てる大量処理は Batches API、即時応答は Messages API'><rect x='20' y='20' width='290' height='140' rx='8' class='frame'/><text x='165' y='46' text-anchor='middle' class='b'>Messages API（同期）</text><rect x='40' y='62' width='250' height='36' rx='6' class='box'/><text x='165' y='85' text-anchor='middle'>チャットの応答</text><rect x='40' y='108' width='250' height='36' rx='6' class='box'/><text x='165' y='131' text-anchor='middle'>マージ前の必須チェック</text><rect x='330' y='20' width='290' height='140' rx='8' class='frame'/><text x='475' y='46' text-anchor='middle' class='b'>Batches API（50%安い）</text><rect x='350' y='62' width='250' height='36' rx='6' class='okb'/><text x='475' y='85' text-anchor='middle'>夜間の一括分類</text><rect x='350' y='108' width='250' height='36' rx='6' class='okb'/><text x='475' y='131' text-anchor='middle'>大規模な評価</text></svg>"
+    },
+    "refs": [
+      { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" }
+    ]
+  },
+  {
+    "id": "d4-016",
+    "domain": "D4",
+    "topic": "バッチの結果は custom_id で入力に対応付ける",
+    "type": "single",
+    "scenario": "EC サイトの商品レビュー2万件を、Message Batches API で「肯定・否定・要対応」に分類した。結果をレビューに書き戻したところ、明らかに肯定的なレビューに「要対応」が付くなど、ラベルと本文が食い違う例が多数見つかった。一部のリクエストは `errored` や `expired` で返っている。",
+    "code": "requests = [\n    {\"custom_id\": f\"req-{i}\", \"params\": build_params(r.text)}\n    for i, r in enumerate(reviews)\n]\n# ...バッチ終了後\nresults = list(client.messages.batches.results(batch_id))\nfor review, result in zip(reviews, results):   # 添字で対応付け\n    review.label = parse_label(result)",
+    "question": "この処理の直し方として最も適切なものはどれか。",
+    "choices": [
+      "結果の件数が入力の件数と一致することを確かめてから、添字の順番で入力と対応付ける。",
+      "custom_id にレビュー ID を入れ、結果はその ID で引いて入力に対応付ける。",
+      "バッチを使わずに1件ずつ同期で送り直し、結果の順序が入力の順と崩れないようにする。",
+      "結果を一括でダウンロードせずにストリームで読み、届いた順番のまま入力と対応付ける。"
+    ],
+    "answer": [1],
+    "why": [
+      "件数が合っていても順序は保証されません。`errored` や `expired` の結果も混ざり、添字の対応はずれます。",
+      "正解。バッチの結果は入力と同じ順で返るとは限らないため、意味のある `custom_id` を付けてそれで照合します。失敗した ID だけを再投入するのも容易になります。",
+      "順序の問題は解決しますが、50%の割引とスループットを捨てることになり、やりすぎです。",
+      "ストリームで読んでも届く順は入力順と一致しません。読み方を変えても順序の保証は生まれません。"
+    ],
+    "explanation": "Message Batches API の結果は任意の順で返り、バッチを作ったときのリクエストの順と一致するとは限りません。公式は、結果を正しく対応付けるために必ず `custom_id` を使うよう求めています（1〜64文字の英数字・ハイフン・アンダースコア）。各結果は `succeeded`・`errored`・`canceled`・`expired` のいずれかで、`errored` などは課金されないため、失敗した `custom_id` だけを集めて新しいバッチで再投入できます。レビュー ID のような業務上のキーを `custom_id` に使うと、再投入や調査も簡単になります。",
+    "takeaway": "バッチの結果の順序は保証されない。業務キーを custom_id に入れて照合し、失敗分だけ再投入する。",
+    "diagram": {
+      "caption": "結果は入力と違う順で返るので、custom_id をキーにして入力と照合する。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='バッチの結果は順不同で返るため custom_id で照合する'><defs><marker id='m-rf-d4-016' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='110' y='24' text-anchor='middle' class='b'>入力の順</text><rect x='40' y='36' width='140' height='34' rx='6' class='box'/><text x='110' y='58' text-anchor='middle'>rev-101</text><rect x='40' y='80' width='140' height='34' rx='6' class='box'/><text x='110' y='102' text-anchor='middle'>rev-102</text><rect x='40' y='124' width='140' height='34' rx='6' class='box'/><text x='110' y='146' text-anchor='middle'>rev-103</text><text x='530' y='24' text-anchor='middle' class='b'>結果の順</text><rect x='460' y='36' width='140' height='34' rx='6' class='box'/><text x='530' y='58' text-anchor='middle'>rev-103</text><rect x='460' y='80' width='140' height='34' rx='6' class='box'/><text x='530' y='102' text-anchor='middle'>rev-101</text><rect x='460' y='124' width='140' height='34' rx='6' class='ngb'/><text x='530' y='146' text-anchor='middle'>rev-102 errored</text><line x1='180' y1='53' x2='456' y2='97' stroke='currentColor' stroke-width='2' class='hl' marker-end='url(#m-rf-d4-016)'/><line x1='180' y1='141' x2='456' y2='53' stroke='currentColor' stroke-width='2' class='hl' marker-end='url(#m-rf-d4-016)'/><text x='320' y='180' text-anchor='middle' class='s'>custom_id で照合し、errored は再投入する</text></svg>"
+    },
+    "refs": [
+      { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" }
+    ]
+  },
+  {
+    "id": "d4-017",
+    "domain": "D4",
+    "topic": "バッチでプロンプトキャッシュを効かせる",
+    "type": "multi",
+    "scenario": "保険会社が、約50ページの審査ガイドラインを system に入れた査定リクエスト1万件を Message Batches API で処理している。プロンプトキャッシュも使っているが、キャッシュのヒット率が低く、期待したほど費用が下がっていない。",
+    "question": "バッチでキャッシュのヒット率を上げる対応として適切なものを2つ選べ。",
+    "choices": [
+      "全リクエストに同一の cache_control ブロックを付け、共有するガイドラインを先頭にそろえる。",
+      "キャッシュの有効期間を1時間にし、非同期の処理の間に期限切れになりにくくしておく。",
+      "バッチ内に max_tokens: 0 のリクエストを1件入れ、先にキャッシュを温めておく。",
+      "リクエストごとにガイドラインの末尾へ査定 ID を足し、各リクエストを区別できるようにする。",
+      "stream: true を指定して結果を逐次受け取り、キャッシュの書き込みを早めて再利用させる。"
+    ],
+    "answer": [0, 1],
+    "why": [
+      "正解。公式は、バッチ内のすべてのリクエストに同一の `cache_control` ブロックを含め、共有部分をできるだけ多くそろえるよう勧めています。",
+      "正解。バッチの処理は5分を超えることがあるため、共有の文脈があるバッチでは1時間のキャッシュ期間を使うとヒット率が上がりやすいと公式に記載されています。",
+      "`max_tokens: 0` によるキャッシュの事前ウォームはバッチ内ではサポートされず、検証エラーになります。",
+      "キャッシュ対象の部分に個別の値を混ぜると、リクエストごとに内容が変わり、共有できなくなります。",
+      "`stream: true` はバッチではサポートされず、検証エラーになります。結果は1つのファイルで返ります。"
+    ],
+    "explanation": "Message Batches API はプロンプトキャッシュと併用でき、両方の割引が重なります。ただしバッチのリクエストは非同期かつ並行に処理されるため、キャッシュのヒットはベストエフォートです。ヒットの可能性を高めるには、すべてのリクエストに同一の `cache_control` ブロックを含めて共有部分をそろえること、既定の5分の期間で切れないようリクエストを絶え間なく流すか1時間のキャッシュ期間を使うことが公式に挙げられています。`stream: true` や `max_tokens: 0` はバッチ内では使えません。",
+    "takeaway": "バッチでのキャッシュは、同一の cache_control で共有部分をそろえ、1時間の期間を使う。",
+    "refs": [
+      { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" }
+    ]
+  },
+  {
+    "id": "d4-018",
+    "domain": "D4",
+    "topic": "書いた本人ではなく独立したインスタンスにレビューさせる",
+    "type": "single",
+    "scenario": "開発者が Claude Code のセッションで、課金テーブルのデータ移行スクリプトを書かせた。同じセッションで続けて「今書いたコードをレビューして」と頼むと「問題は見当たりません」と返ってきたが、本番前の確認で、タイムゾーンの扱いを誤って月末の請求が二重に計上される不具合が見つかった。",
+    "question": "今後、同様の見落としを減らすレビューの進め方として最も適切なものはどれか。",
+    "choices": [
+      "同じセッションで「もっと厳しく見直して」と再度頼み、自己レビューを2周させる。",
+      "生成時の会話を要約して別セッションに渡し、経緯を理解した上でレビューさせる。",
+      "生成の経緯を見ていない別のインスタンスに、差分と仕様だけを渡してレビューさせる。",
+      "生成時の effort を最大まで上げ、最初から見直しの要らない品質のコードを書かせる。"
+    ],
+    "answer": [2],
+    "why": [
+      "同じ文脈では、コードを書いたときの推論や前提をそのまま引き継いで見直すため、同じ見落としを繰り返しがちです。",
+      "経緯の要約を渡すと、書いたときの推論に引きずられるという同じ偏りを持ち込むことになります。",
+      "正解。会話を見ていない新しいコンテキストのレビュアーは、コードを生んだ推論に左右されません。仕様と差分だけを根拠に判断させます。",
+      "effort を上げても、生成と検証を同じ視点で行う構造は変わりません。独立した確認の代わりにはなりません。"
+    ],
+    "explanation": "Claude Code のベストプラクティスは、「コードを書いていない者」によるチェックを勧めています。`/code-review` は会話を見ていない新しいサブエージェントで差分をレビューするため、コードを生んだ推論に左右されません。2つ目のセッションに、書かれる過程を見せずにファイルをレビューさせるのも同じ考え方です。独立したレビュアーには仕様（SPEC.md など）と差分を渡し、正しさに関わる不足だけを報告させると効果的です。",
+    "takeaway": "レビューは生成の経緯を知らない独立したインスタンスに、仕様と差分だけを渡して行わせる。",
+    "diagram": {
+      "caption": "書いたセッションとは別の、新しいコンテキストのレビュアーに仕様と差分だけを渡す。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='書いたセッションと独立したレビュアーに仕様と差分だけを渡す'><defs><marker id='m-rf-d4-018' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='30' width='240' height='120' rx='8' class='frame'/><text x='140' y='54' text-anchor='middle' class='b'>書いたセッション</text><rect x='40' y='68' width='200' height='30' rx='6' class='box'/><text x='140' y='88' text-anchor='middle' class='s'>会話・推論・前提</text><rect x='40' y='106' width='200' height='30' rx='6' class='box'/><text x='140' y='126' text-anchor='middle'>差分</text><line x1='260' y1='121' x2='376' y2='121' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-018)'/><text x='318' y='111' text-anchor='middle' class='s'>差分＋仕様</text><rect x='380' y='30' width='240' height='120' rx='8' class='okb'/><text x='500' y='70' text-anchor='middle' class='b'>独立したレビュアー</text><text x='500' y='98' text-anchor='middle'>新しいコンテキスト</text><text x='500' y='124' text-anchor='middle' class='s'>経緯を知らない</text><text x='140' y='176' text-anchor='middle' class='ng-t'>推論は渡さない</text></svg>"
+    },
+    "refs": [
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" },
+      { "t": "Review locally with /code-review", "u": "https://code.claude.com/docs/en/code-review-local" }
+    ]
+  },
+  {
+    "id": "d4-019",
+    "domain": "D4",
+    "topic": "大きな差分はファイル単位の段と横断の段に分ける",
+    "type": "single",
+    "scenario": "社内のレビューエージェントに、45ファイルにわたる認証基盤の改修 PR をまとめて1回のプロンプトでレビューさせた。前半のファイルには細かい指摘が付く一方、後半のファイルはほとんど触れられず、関数のシグネチャ変更に呼び出し側が追従していない不具合（ファイルをまたぐ問題）も見逃された。",
+    "question": "レビューの構成として最も適切なものはどれか。",
+    "choices": [
+      "ファイルごとに局所的な問題を見る段と、ファイル間の整合を見る段に分けて実行する。",
+      "より大きなコンテキストのモデルに替え、45ファイルを1回のレビューでまとめて見させる。",
+      "ファイルごとの独立したレビューを並列に回し、出てきた指摘をそのまま連結して投稿する。",
+      "変更行数の多い上位10ファイルだけをレビューの対象にし、残りは目視の確認に任せる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。ファイル単位の段で各ファイルに同じ深さの注意を向け、別の段で変更されたインターフェースと呼び出し側の整合を確かめると、両方の種類の問題を拾えます。",
+      "入る量が増えても、1回の処理で多数のファイルに均等な注意を払う難しさは残ります。深さのむらは解消しません。",
+      "ファイル単位の深さは得られますが、ファイルをまたぐ問題を見る段がないため、今回のような不具合は見逃されます。",
+      "残りのファイルに不具合があれば見逃され、ファイルをまたぐ問題も確認されません。"
+    ],
+    "explanation": "一度に大量のファイルを読ませると、注意が前半に偏って後半が浅くなり、指摘の深さにむらが出ます。ファイルごとに分けると各ファイルを同じ深さで見られますが、分けただけではファイルをまたぐ問題（シグネチャ変更と呼び出し側の不整合など）が見えなくなります。そこで、ファイル単位の局所的な段と、変更されたインターフェースや各段の結果をもとにファイル間の整合を見る段を組み合わせます。Claude Code の Code Review も、差分だけでなく周辺のコードを読む複数のエージェントで探索し、結果を統合する構成をとっています。",
+    "takeaway": "大きな差分は、ファイル単位で深く見る段と、ファイルをまたぐ整合を見る段に分ける。",
+    "diagram": {
+      "caption": "ファイル単位の段で各ファイルを深く見て、横断の段でファイル間の整合を確かめる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='ファイル単位の段と横断の段の2段でレビューする'><defs><marker id='m-rf-d4-019' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='130' y='24' text-anchor='middle' class='b'>段1: ファイル単位</text><rect x='40' y='36' width='180' height='32' rx='6' class='box'/><text x='130' y='57' text-anchor='middle'>auth/token.ts</text><rect x='40' y='78' width='180' height='32' rx='6' class='box'/><text x='130' y='99' text-anchor='middle'>auth/session.ts</text><rect x='40' y='120' width='180' height='32' rx='6' class='box'/><text x='130' y='141' text-anchor='middle'>api/login.ts …</text><line x1='220' y1='52' x2='336' y2='88' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-019)'/><line x1='220' y1='94' x2='336' y2='94' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-019)'/><line x1='220' y1='136' x2='336' y2='100' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-019)'/><text x='460' y='24' text-anchor='middle' class='b'>段2: 横断</text><rect x='340' y='70' width='240' height='48' rx='6' class='hlb'/><text x='460' y='92' text-anchor='middle'>インターフェースと</text><text x='460' y='110' text-anchor='middle'>呼び出し側の整合</text><text x='320' y='186' text-anchor='middle' class='s'>局所の深さと、ファイルをまたぐ問題の両方を拾う</text></svg>"
+    },
+    "refs": [
+      { "t": "Code Review", "u": "https://code.claude.com/docs/en/code-review" },
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+    ]
+  },
+  {
+    "id": "d4-020",
+    "domain": "D4",
+    "topic": "検出の後に独立した検証の段を置いて誤検知を落とす",
+    "type": "single",
+    "scenario": "セキュリティチームが自作のレビューパイプラインを運用している。観点の異なる3つの検出エージェントが PR を並列に調べ、候補をそのまま PR にコメントしている。検出漏れは少ないが、候補の約4割は実際のコードでは起こり得ない指摘で、開発者が「また誤検知か」と読み飛ばすようになってきた。",
+    "code": "pipeline:\n  - stage: find\n    agents: [injection-finder, authz-finder, secrets-finder]\n    parallel: true\n  - stage: post\n    action: comment_all_candidates   # 候補をすべて投稿",
+    "question": "検出漏れを増やさずに誤検知を減らす変更として最も適切なものはどれか。",
+    "choices": [
+      "検出エージェントの数を増やし、より多くの観点から候補を集めて見落としを減らす。",
+      "候補をすべて投稿し、開発者が「誤り」と返した指摘を次回以降のための例として蓄える。",
+      "検出エージェントを1つに減らし、重複した指摘が出ないようにして件数そのものを抑える。",
+      "投稿の前に、各候補をコードと突き合わせて確かめる検証の段を別のインスタンスで置く。"
+    ],
+    "answer": [3],
+    "why": [
+      "候補が増えるだけで、誤検知を落とす仕組みがないままです。読み飛ばしはさらに進みます。",
+      "誤検知は投稿され続け、開発者の信頼が下がる問題はすぐには解消しません。",
+      "観点が減って検出漏れが増えます。誤検知の割合が下がる保証もありません。",
+      "正解。検出と検証を分け、候補ごとにコードの上で本当に起こり得るかを確かめてから投稿すると、検出の網羅性を保ったまま誤検知を落とせます。"
+    ],
+    "explanation": "Claude Code の Code Review は、複数のエージェントが並列に差分と周辺のコードを調べる「検出」、候補をコードと突き合わせて誤検知を取り除く「検証」、重複を除いて重大度順に並べる「順位付け」、結果の「投稿」という段階で動きます。検出の段は網羅性を、検証の段は精度を担うように役割を分けるのがポイントです。検証役には、挙動についての主張には file:line の根拠を求めるなど、証拠の要件を課すとさらに効果的です。",
+    "takeaway": "検出は網羅、検証は精度。候補を投稿する前に独立した検証の段で誤検知を落とす。",
+    "diagram": {
+      "caption": "並列の検出で候補を集め、検証の段で誤検知を落としてから重複を除き、重大度順に投稿する。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='検出、検証、順位付け、投稿の4段で誤検知を落とす'><defs><marker id='m-rf-d4-020' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='50' width='120' height='50' rx='6' class='box'/><text x='80' y='72' text-anchor='middle' class='b'>検出</text><text x='80' y='90' text-anchor='middle' class='s'>並列で網羅</text><line x1='140' y1='75' x2='176' y2='75' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-020)'/><rect x='180' y='50' width='130' height='50' rx='6' class='hlb'/><text x='245' y='72' text-anchor='middle' class='b'>検証</text><text x='245' y='90' text-anchor='middle' class='s'>誤検知を落とす</text><line x1='310' y1='75' x2='346' y2='75' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-020)'/><rect x='350' y='50' width='130' height='50' rx='6' class='box'/><text x='415' y='72' text-anchor='middle' class='b'>順位付け</text><text x='415' y='90' text-anchor='middle' class='s'>重複除去・重大度</text><line x1='480' y1='75' x2='516' y2='75' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d4-020)'/><rect x='520' y='50' width='100' height='50' rx='6' class='okb'/><text x='570' y='80' text-anchor='middle'>投稿</text><line x1='245' y1='100' x2='245' y2='136' stroke='currentColor' stroke-width='2' class='life' marker-end='url(#m-rf-d4-020)'/><text x='245' y='156' text-anchor='middle' class='ng-t'>起こり得ない候補</text></svg>"
+    },
+    "refs": [
+      { "t": "Code Review", "u": "https://code.claude.com/docs/en/code-review" },
+      { "t": "Customize Code Review", "u": "https://code.claude.com/docs/en/code-review-customize" }
+    ]
+  }
+]
