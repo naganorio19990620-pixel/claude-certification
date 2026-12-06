@@ -1,1 +1,439 @@
-[]
+[
+  {
+    "id": "d3-001",
+    "domain": "D3",
+    "topic": "操作できる成果物は Artifact で作る",
+    "type": "single",
+    "scenario": "人事部の研修担当・佐藤さんは、新入社員が初週にこなすタスク20項目を Claude と整理しました。結果はチャットの回答本文に箇条書きで出ています。佐藤さんはこれを、新入社員がチェックを付けながら進められる簡単なツールにし、部内のメンバーにも見てもらって改善意見を集めたいと考えています。",
+    "question": "最も適切な機能の使い方はどれか。",
+    "choices": [
+      "箇条書きを Project のナレッジに保存し、新入社員にはその Project で質問して確認してもらう",
+      "Research で他社のオンボーディング事例を集めさせ、項目の網羅性を高めてから本文のまま配る",
+      "チェックできる小さなツールを Artifact で作らせ、共有設定で部内に見せる",
+      "memory に20項目を覚えさせ、各メンバーが自分のチャットから手順を呼び出せるようにする"
+    ],
+    "answer": [2],
+    "why": [
+      "ナレッジは Claude が参照する資料置き場で、新入社員がチェックを付けて進める操作画面にはなりません。",
+      "網羅性を高めるのは別の課題への対策で、チェックできるツールにして共有するという目的は満たされません。",
+      "正解。Artifact は会話の横に開く独立した成果物で、小さな対話型ツールも作れ、共有設定で他の人に見せられます。",
+      "memory は佐藤さん個人の会話を補う仕組みで、他のメンバーのチャットに手順が出てくるわけではありません。"
+    ],
+    "explanation": "Artifact は、文書・図・ダッシュボード・小さなツールなど、会話から独立して使い回せる成果物を会話の横に作る機能です。チェックを付けられるといった操作性が必要で、他の人にも見せたい成果物は、回答本文よりも Artifact が向いています。Artifact は最初は作成者だけに見える状態で作られ、共有設定で見せる相手を決めます。Project のナレッジや memory は Claude が参照する文脈を整える機能で、人が操作する成果物を作る機能ではありません。機能を選ぶときは「誰が・どう使う成果物か」から逆算すると取り違えを防げます。",
+    "takeaway": "人が操作したり共有したりする独立した成果物は Artifact、Claude に読ませる文脈は Project や memory。",
+    "refs": [
+      { "t": "What are artifacts and how do I use them?", "u": "https://support.claude.com/en/articles/9487310-what-are-artifacts-and-how-do-i-use-them" }
+    ]
+  },
+  {
+    "id": "d3-002",
+    "domain": "D3",
+    "topic": "多角的な調査は Research とコネクタ",
+    "type": "single",
+    "scenario": "マーケティング部の木村さんは、来期に参入を検討しているペット用品のサブスクリプション市場について、市場の推移・主要な競合・規制の動きをまとめた社内向けの調査メモを作りたいと考えています。過去に営業部と Gmail で交わした議論も踏まえる必要があります。通常のチャットで聞いたところ、少数の検索結果に基づく浅い回答で、観点も足りませんでした。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "Gmail のコネクタを有効にしたうえで Research を使い、検索を重ねた多角的な調査を任せる",
+      "通常のチャットのまま同じ質問を何度か繰り返し、回答に共通して出た内容だけを採用する",
+      "effort を Max に上げ、web 検索を使わずに Claude の知識だけで深く考えて書かせる",
+      "回答を Project のナレッジに保存し、以後のチャットで内容が自動的に最新化されるようにする"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。Research は前の検索結果を踏まえて検索を重ね、有効なコネクタ（Gmail など）も使って多角的に調べます。",
+      "同じ浅い検索を繰り返しても観点は増えず、社内の Gmail の議論も取り込まれません。",
+      "市場や規制の動きは新しい情報が要るため、web を使わず考える量だけ増やしても情報の古さは補えません。",
+      "ナレッジに保存した内容は保存した時点のままで、自動的に最新の市場情報へ更新されることはありません。"
+    ],
+    "explanation": "Research は、前の検索で分かったことを踏まえて次に調べることを決め、検索を重ねて問いをさまざまな角度から調べる機能です。web だけでなく、チャットで有効にしたコネクタ（Gmail、Google Calendar、Google Docs など）も使うため、社外の情報と社内のやり取りを1つの調査にまとめられます。Research は有料プランで使え、web 検索をオンにしておく必要があり、通常のチャットより使用量を早く消費します。そのため、1つの事実を確かめるだけの質問には通常のチャットで足ります。effort を上げるのは考える深さを増やす手段で、情報源を増やす手段ではない点も区別しておきましょう。",
+    "takeaway": "観点の多い調査は Research、社内の文脈が要るなら関係するコネクタを有効にして組み合わせる。",
+    "diagram": {
+      "caption": "通常チャットは少ない検索から答えるが、Research は観点を変えて検索を重ね、Gmail の社内情報も合わせてまとめる。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='Research は検索を重ね社内メールも参照して調査メモにまとめる'><defs><marker id='m-af-d3-002' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='20' y='46' class='b'>通常チャット</text><rect x='120' y='25' width='100' height='32' rx='6' class='box'/><text x='170' y='46' text-anchor='middle'>質問</text><line x1='220' y1='41' x2='258' y2='41' stroke='currentColor' marker-end='url(#m-af-d3-002)'/><rect x='260' y='25' width='120' height='32' rx='6' class='box'/><text x='320' y='46' text-anchor='middle'>少ない検索</text><line x1='380' y1='41' x2='418' y2='41' stroke='currentColor' marker-end='url(#m-af-d3-002)'/><rect x='420' y='25' width='120' height='32' rx='6' class='ngb'/><text x='480' y='46' text-anchor='middle' class='ng-t'>浅い回答</text><text x='320' y='96' text-anchor='middle' class='s'>観点を変えて再検索</text><text x='20' y='131' class='b'>Research</text><rect x='120' y='110' width='100' height='32' rx='6' class='box'/><text x='170' y='131' text-anchor='middle'>質問</text><line x1='220' y1='126' x2='258' y2='126' stroke='currentColor' marker-end='url(#m-af-d3-002)'/><rect x='260' y='110' width='120' height='32' rx='6' class='hlb'/><text x='320' y='131' text-anchor='middle' class='hl-t'>検索を重ねる</text><line x1='380' y1='126' x2='418' y2='126' stroke='currentColor' marker-end='url(#m-af-d3-002)'/><rect x='420' y='110' width='120' height='32' rx='6' class='okb'/><text x='480' y='131' text-anchor='middle' class='ok-t'>調査メモ</text><rect x='260' y='165' width='120' height='32' rx='6' class='ghost'/><text x='320' y='186' text-anchor='middle'>Gmail（社内）</text><line x1='320' y1='165' x2='320' y2='144' stroke='currentColor' marker-end='url(#m-af-d3-002)'/></svg>"
+    },
+    "refs": [
+      { "t": "Using Research on Claude", "u": "https://support.claude.com/en/articles/11088861-using-research-on-claude" },
+      { "t": "How do usage and length limits work?", "u": "https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work" }
+    ]
+  },
+  {
+    "id": "d3-003",
+    "domain": "D3",
+    "topic": "正確な集計はコード実行で",
+    "type": "single",
+    "scenario": "物流部の運用担当・林さんは、12か月分の出荷実績 CSV（約8,000行）をアップロードし、地域別の年間合計を月例報告に載せようとしています。林さんの設定では「Code execution and file creation」がオフになっていました。返ってきた回答を見ると、数字の辻つまが合いません。",
+    "code": "林さんのプロンプト：\n添付の CSV から地域別の年間出荷件数と、その合計を出して。\n\nClaude の回答（抜粋）：\n東日本 41,280件 / 西日本 38,905件 / 九州 12,410件\n3地域の合計 93,595件",
+    "question": "月例報告に使う数字を得るために最も適切な対応はどれか。",
+    "choices": [
+      "合計の合わない箇所だけを Claude に再計算させ、回答本文の数字を手で直して月例報告に載せる",
+      "より上位のモデルに切り替えて同じ質問をし、本文の数字が整合したらそのまま報告に使う",
+      "CSV を地域ごとに3つへ分けて送り直し、各回答の件数を自分で電卓で足し合わせて使う",
+      "Code execution を有効にして全行を Python で集計させ、計算過程も確かめる"
+    ],
+    "answer": [3],
+    "why": [
+      "3地域の値自体も正しい保証がなく、合計だけ直しても元の件数の誤りは残ります。",
+      "本文の数字が整合して見えても、8,000行を実際に数えた結果である保証にはなりません。",
+      "分けて送っても各地域の件数は本文で答えたままで、集計の正確さは確かめられません。",
+      "正解。コード実行で Python がファイル全体を処理すれば、件数は実際の計算結果になり、処理内容も確認できます。"
+    ],
+    "explanation": "この回答では 41,280＋38,905＋12,410＝92,595 で、示された合計 93,595 と食い違っており、本文の数字は計算の結果ではないと分かります。claude.ai で「Code execution and file creation」を有効にすると、Claude は Python を書いて実行し、CSV などのデータを分析したり、グラフや数式入りのスプレッドシートを作ったりできます。報告に載せる件数のように正確さが必要な計算は、コード実行で出させ、どの列をどう集計したかを確かめるのが確実です。モデルを上位に変えても、本文で答えさせる限り正確さの保証にはなりません。Team / Enterprise では Owner が組織設定でこの機能を管理しているため、使えない場合は管理者に確認します。",
+    "takeaway": "報告に使う正確な数字は、本文の回答ではなくコード実行の計算結果から取る。",
+    "refs": [
+      { "t": "Create and edit files with Claude", "u": "https://support.claude.com/en/articles/12111783-create-and-edit-files-with-claude" }
+    ]
+  },
+  {
+    "id": "d3-004",
+    "domain": "D3",
+    "topic": "チーム共通の手順は Skill で配る",
+    "type": "multi",
+    "scenario": "広報チームのリーダー・森さんは、会社の Team プランの Owner です。チームは毎週プレスリリースを作っており、社名の表記、見出しの型、使わない表現、公開前のチェック手順を毎回守らせたいと考えています。手順は社内で承認済みです。ただしメンバーは Project を使わず、普段のチャットからリリースを書き始めることがよくあります。",
+    "question": "この状況で行うべきことを2つ選べ。",
+    "choices": [
+      "手順と型をまとめた custom Skill を作り、組織の全メンバーに provision する",
+      "手順を森さん自身の memory に覚えさせ、メンバーのチャットにもその内容が反映されるようにする",
+      "手順書を広報用 Project のナレッジに入れ、普段のチャットでも自動的に参照されるようにする",
+      "組織の設定で code execution を有効にし、Skill が動く前提を満たしておく",
+      "Research を有効にし、毎回他社のリリースを調べさせて、その都度表記のルールを決めさせる"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。Skill は必要な作業のときに読み込まれる手順のまとまりで、Owner が provision すると全メンバーの一覧に入ります。",
+      "memory は森さん個人の会話を補うもので、他のメンバーのチャットには反映されません。",
+      "Project のナレッジはその Project 内のチャットで使われるもので、普段のチャットからは参照されません。",
+      "正解。Skills は code execution が有効であることが前提のため、組織で有効にしておく必要があります。",
+      "承認済みの表記ルールがあるのに毎回他社に合わせて決めさせると、表記がぶれて手順も守られません。"
+    ],
+    "explanation": "Skills は、指示・スクリプト・資料をまとめたフォルダで、作業に必要と Claude が判断したときに読み込まれます。Project が中に入ったときに常に読み込まれる背景知識を与えるのに対し、Skill は特定の作業の手順を、場所を問わず必要なときだけ呼び出せる点が違います。Team / Enterprise では Owner が Skill を provision でき、全メンバーの Skill 一覧に自動で表示され、既定でオンかオフかも決められます。Skills は code execution が有効でないと使えないため、組織設定も合わせて確認します。memory や Project ナレッジは範囲が個人や Project に限られ、「どのチャットでも同じ手順を」という要件には合いません。",
+    "takeaway": "チームで繰り返す決まった手順は custom Skill にして provision し、前提の code execution も有効にしておく。",
+    "refs": [
+      { "t": "What are Skills?", "u": "https://support.claude.com/en/articles/12512176-what-are-skills" },
+      { "t": "Understanding Claude's personalization features", "u": "https://support.claude.com/en/articles/10185728-understanding-claude-s-personalization-features" }
+    ]
+  },
+  {
+    "id": "d3-005",
+    "domain": "D3",
+    "topic": "定型の形式＋最新データは Project とコネクタ",
+    "type": "single",
+    "scenario": "プロジェクトマネージャーの石田さんは、毎週月曜に「先週の会議と、更新された仕様書」をまとめた週次ステータスを作っています。毎回 Google Calendar から会議の一覧をコピーし、Google Drive から仕様書をダウンロードしてチャットにアップロードしており、準備だけで30分かかります。ステータスの形式は毎週同じです。会社では Google Workspace のコネクタが利用を許可されています。",
+    "question": "最も適切な機能の組み合わせはどれか。",
+    "choices": [
+      "仕様書を一度 Project のナレッジに入れておき、毎週そのファイルを参照して書かせる",
+      "形式を Project 指示に書き、Calendar と Drive のコネクタで最新情報を取らせる",
+      "形式と会議の一覧を memory に覚えさせ、翌週以降はその記憶を基にステータスを書かせる",
+      "毎週 Research を実行し、web とカレンダーから幅広く情報を集めてステータスを書かせる"
+    ],
+    "answer": [1],
+    "why": [
+      "ナレッジに入れたファイルは入れた時点の版のままで、毎週更新される仕様書の変更を取り込めません。",
+      "正解。毎週同じ形式は Project 指示で固定し、変わる会議と仕様書はコネクタで毎回取りに行くのが合います。",
+      "memory は会議の一覧のような毎週変わるデータの置き場ではなく、古い一覧で書かれる恐れがあります。",
+      "社内の決まった情報をまとめるだけなので web 調査は不要で、使用量も余計に消費します。"
+    ],
+    "explanation": "繰り返す作業では「毎回同じもの」と「毎回変わるもの」を分けて機能を選びます。毎回同じ出力形式は Project 指示に書けば、その Project のすべてのチャットで使われます。毎回変わる会議予定や仕様書は、Google Calendar や Google Drive のコネクタを有効にすれば、Claude が石田さんの権限の範囲で検索・取得できます。コネクタはチャットごとに「+」メニューから有効にし、Team / Enterprise では Owner が組織で有効にしている必要があります。ナレッジや memory に毎週変わるデータを入れると、古い情報のまま書かれる原因になります。",
+    "takeaway": "変わらない型は Project 指示、毎回変わる社内データはコネクタで取りに行かせる。",
+    "diagram": {
+      "caption": "Project 指示が形式を固定し、Calendar と Drive のコネクタが毎週の最新情報を供給して週次ステータスができる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='形式は Project 指示、最新の会議と仕様書はコネクタから取得する'><defs><marker id='m-af-d3-005' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='35' width='160' height='34' rx='6' class='box'/><text x='100' y='57' text-anchor='middle'>Calendar（会議）</text><rect x='20' y='131' width='160' height='34' rx='6' class='box'/><text x='100' y='153' text-anchor='middle'>Drive（仕様書）</text><text x='100' y='100' text-anchor='middle' class='s'>コネクタで取得</text><rect x='230' y='15' width='220' height='170' rx='8' class='frame'/><text x='340' y='40' text-anchor='middle' class='b'>Project</text><rect x='250' y='80' width='180' height='50' rx='6' class='hlb'/><text x='340' y='110' text-anchor='middle' class='hl-t'>指示：毎週の形式</text><line x1='180' y1='52' x2='248' y2='95' stroke='currentColor' marker-end='url(#m-af-d3-005)'/><line x1='180' y1='148' x2='248' y2='115' stroke='currentColor' marker-end='url(#m-af-d3-005)'/><line x1='430' y1='105' x2='488' y2='105' stroke='currentColor' marker-end='url(#m-af-d3-005)'/><rect x='490' y='80' width='130' height='50' rx='6' class='okb'/><text x='555' y='110' text-anchor='middle' class='ok-t'>週次ステータス</text></svg>"
+    },
+    "refs": [
+      { "t": "Use Google Workspace connectors", "u": "https://support.claude.com/en/articles/10166901-use-google-workspace-connectors" },
+      { "t": "Use connectors to extend Claude's capabilities", "u": "https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities" },
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" }
+    ]
+  },
+  {
+    "id": "d3-006",
+    "domain": "D3",
+    "topic": "定型作業は低い effort で十分",
+    "type": "single",
+    "scenario": "イベント運営担当の小野さんは、参加申込フォームに届いた自由記述40件を「氏名・所属・希望セッション」の表に整える作業を Claude に頼んでいます。Opus 5.5 を effort Max で使っているため、1回ごとの応答に時間がかかり、週の途中で使用量の上限が近いという表示も出ました。表の出来には特に問題はありません。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "Max のまま40件を1件ずつ別のチャットに分けて送り、1回あたりの待ち時間を短くする",
+      "effort を Low か Medium に下げて同じ作業を頼み、できた表は目で点検する",
+      "正確さを優先して Research をオンにし、参加者の所属が正しいかを web で裏取りさせる",
+      "使用量を節約するため Claude に頼むのをやめ、表計算ソフトで40件を手作業で入力する"
+    ],
+    "answer": [1],
+    "why": [
+      "回数が増えるだけで、Max の深い推論が不要な作業に使用量を使い続ける点は変わりません。",
+      "正解。Low と Medium は定型作業に向き、使用量を長持ちさせます。整形結果の点検は人が行えば十分です。",
+      "申込内容を表に整える作業に web での裏取りは不要で、使用量の消費がさらに増えます。",
+      "設定を変えれば解決する問題で、Claude を使う価値まで捨てる慎重すぎる判断です。"
+    ],
+    "explanation": "claude.ai のモデルメニューでは、モデルに加えて effort（考える量）を選べます。effort を上げるほど回答は丁寧になりますが、時間がかかり、使用量も多く消費します。公式ヘルプでは、Low と Medium は定型作業に向き使用量を長持ちさせ、Max は最も深い推論が必要な作業向けとされています。今回のように表の出来に問題がない定型の整形作業では、effort を下げても品質は落ちにくく、速さと使用量の面で得をします。変更は次の応答から反映されるため、会話の途中でも切り替えられます。",
+    "takeaway": "定型作業に Max は過剰。effort を下げて速さと使用量を取り、点検は人が行う。",
+    "refs": [
+      { "t": "Change the model, effort, and thinking settings", "u": "https://support.claude.com/en/articles/8664678-change-the-model-effort-and-thinking-settings" },
+      { "t": "How do usage and length limits work?", "u": "https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work" }
+    ]
+  },
+  {
+    "id": "d3-007",
+    "domain": "D3",
+    "topic": "重要で複雑な判断には上位モデルと高い effort",
+    "type": "single",
+    "scenario": "経営企画部のコンサルタント・中川さんは、来週の取締役会に出す「2つの物流拠点のどちらに投資するか」の推奨メモを Claude と作っています。長い調査報告書3本とコスト試算を突き合わせ、リスクのトレードオフも比べる必要があります。中川さんは普段のメール整形で使っている Haiku 5.5・effort Low の設定のまま作業を始め、浅い比較しか返ってきませんでした。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "Haiku 5.5 と Low のまま回答を3回作らせ、その中から最も説得力のあるものを採用する",
+      "設定はそのままにし、プロンプトに「よく考えて正確に」と書き足して同じ依頼を出し直す",
+      "どの設定でも結論は大きく変わらないと考え、速さを優先して浮いた時間を体裁に回す",
+      "Opus 5.5 などの上位モデルにして effort を High 以上にし、深く比較させる"
+    ],
+    "answer": [3],
+    "why": [
+      "浅い比較を何度作っても、深い比較が出てくる保証はなく、選ぶ基準もあいまいなままです。",
+      "指示を足しても、考える量を決める effort とモデルの能力が低いままでは改善が限られます。",
+      "誤りの影響が大きい取締役会向けの判断で、品質より速さを優先するのは逆です。",
+      "正解。複雑で影響の大きい作業は、上位のモデルと高い effort で深く考えさせるのが合っています。"
+    ],
+    "explanation": "モデルと effort は、作業の難しさと、誤ったときの影響の大きさに合わせて選びます。公式ヘルプでは、文書の分析や計画づくりのような複雑な作業では effort を上げるよう勧めており、High は品質と速さのバランスが最もよい段階、Max は最も深い推論が必要な作業向けとされています。また、複雑な推論や細かな理解が必要で、正確さがコストより重要な作業は、上位モデルから始めるのが基本です。メール整形に合う設定を、そのまま取締役会向けの判断に使い回すのが今回の原因です。上位の設定でも出力は人が検証し、根拠となる数字は原資料と照合します。",
+    "takeaway": "設定は作業ごとに選ぶ。複雑で影響の大きい判断は上位モデル＋高い effort。",
+    "diagram": {
+      "caption": "作業の複雑さと誤りの影響で設定を選び、両方が大きい取締役会メモは上位モデルと高い effort を使う。",
+      "svg": "<svg viewBox='0 0 640 240' role='img' aria-label='複雑で影響の大きい作業ほど上位モデルと高い effort を選ぶ'><rect x='145' y='20' width='210' height='85' rx='6' class='box'/><text x='250' y='58' text-anchor='middle'>既定から調整</text><rect x='365' y='20' width='210' height='85' rx='6' class='hlb'/><text x='470' y='58' text-anchor='middle' class='hl-t'>上位モデル・高 effort</text><text x='470' y='82' text-anchor='middle' class='s'>取締役会メモ</text><rect x='145' y='115' width='210' height='85' rx='6' class='okb'/><text x='250' y='153' text-anchor='middle' class='ok-t'>速いモデル・低 effort</text><text x='250' y='177' text-anchor='middle' class='s'>メール整形</text><rect x='365' y='115' width='210' height='85' rx='6' class='box'/><text x='470' y='160' text-anchor='middle'>既定から調整</text><text x='80' y='67' text-anchor='middle' class='b'>影響が大</text><text x='80' y='162' text-anchor='middle' class='b'>影響が小</text><text x='250' y='225' text-anchor='middle' class='b'>単純</text><text x='470' y='225' text-anchor='middle' class='b'>複雑</text></svg>"
+    },
+    "refs": [
+      { "t": "Change the model, effort, and thinking settings", "u": "https://support.claude.com/en/articles/8664678-change-the-model-effort-and-thinking-settings" },
+      { "t": "Choosing the right model", "u": "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model" }
+    ]
+  },
+  {
+    "id": "d3-008",
+    "domain": "D3",
+    "topic": "使用量を減らす設定の見直し",
+    "type": "multi",
+    "scenario": "総務部の大野さんは、毎週水曜ごろに使用量の上限が近いという表示が出て困っています。自分の使い方をメモにまとめて見直すことにしました。複雑な分析の品質は落としたくありません。",
+    "code": "使い方のメモ（先週）\n・月〜水：Opus 5.5 / effort Max で、社内メールの言い換えを約15回\n・Google Drive、Gmail、Calendar のコネクタを全チャットで常にオン\n・言い換えの依頼でも、Claude が web 検索をすることがあった\n・木曜：effort High で、来期の予算配分の比較分析を1回",
+    "question": "品質を保ちながら使用量を減らすために有効な変更を2つ選べ。",
+    "choices": [
+      "Opus 5.5 の thinking をアプリでオフにし、すべての作業で推論にかける量をなくす",
+      "メールの言い換えのような定型作業では、effort を Low か Medium に下げる",
+      "上限に達しないよう、日々の依頼をまとめて Research で一度に実行させるようにする",
+      "上限の表示が出たら Max effort で長い依頼をまとめて出し、やり取りの回数を減らす",
+      "その作業で使わないコネクタはオフにし、最新情報が不要な依頼では web 検索も控えさせる"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "Opus 5.5 はアプリで thinking を切れないモデルで、考える量を減らしたいときは effort を下げます。",
+      "正解。Low と Medium は定型作業に向き、使用量を長持ちさせます。分析は High のまま残せます。",
+      "Research は複数の情報源を取りに行くため、通常の会話より使用量を早く消費します。",
+      "Max は最も多く使用量を使う段階で、回数を減らしても消費の大きさは改善しません。",
+      "正解。ツールとコネクタはトークンを多く使うため、不要なものを切ると使用量を節約できます。"
+    ],
+    "explanation": "使用量は、会話の長さと複雑さ、使う機能、モデル、effort の段階によって変わります。公式ヘルプは、定型作業では effort を下げること、不要なコネクタを切り、最新情報が要らないときは web 検索をさせないことを、使用量を抑える方法として挙げています。Opus 5.5 などは thinking が常にオンでアプリから切れないため、考える量を減らす手段は effort です。重要な予算分析は High のまま残し、言い換えのような定型作業だけ設定を軽くすれば、品質を保ったまま使用量を減らせます。Research や Max への寄せは、むしろ消費を増やす方向です。",
+    "takeaway": "使用量の節約は、定型作業の effort を下げることと、不要なコネクタと web 検索を止めることから。",
+    "refs": [
+      { "t": "How do usage and length limits work?", "u": "https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work" },
+      { "t": "Change the model, effort, and thinking settings", "u": "https://support.claude.com/en/articles/8664678-change-the-model-effort-and-thinking-settings" }
+    ]
+  },
+  {
+    "id": "d3-009",
+    "domain": "D3",
+    "topic": "thinking を切れないモデルでは effort で調整",
+    "type": "single",
+    "scenario": "営業企画部の西田さんは、Opus 5.5 で「会議室を予約する英語の言い回し」のような短い質問をするたびに、Claude が長く考えてから答えるため待たされると感じています。thinking をオフにしようとモデルメニューを探しましたが、オフにする切り替えが見つかりませんでした。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "モデルメニューの Effort で低めの段階を選び、短い質問で考える量を減らす",
+      "毎回のプロンプトに「考えずにすぐ答えて」と書き、thinking そのものを無効にさせる",
+      "管理者に頼んで組織の設定を変えてもらい、thinking の切り替えを表示させてもらう",
+      "Opus 5.5 は短い質問に使えないと判断し、こうした質問は Claude 以外で調べるようにする"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。thinking が常にオンのモデルでは、effort を下げることが考える量を減らす方法です。",
+      "プロンプトで頼んでも thinking の設定そのものは変わらず、常にオンのモデルである点は同じです。",
+      "切り替えが無いのは組織の制限ではなく、Opus 5.5 が thinking を常に使うモデルだからです。",
+      "設定で解決できる問題で、短い質問に Claude を使う価値まで捨てるのは慎重すぎます。"
+    ],
+    "explanation": "claude.ai のモデルメニューでは、モデル、effort、thinking の3つを設定できます。thinking と effort は別の設定ですが、Opus 5.5、Sonnet 5.5、Haiku 5.5 などはアプリで thinking をオフにできません。こうしたモデルで考える量を減らしたいときは、effort を低い段階に下げるのが公式の方法です。Low や Medium は定型的な作業に向き、応答が速くなり使用量も長持ちします。設定の変更は次の応答から反映されるため、短い質問をする間だけ下げ、難しい作業に戻るときに上げ直す使い方もできます。",
+    "takeaway": "thinking を切れないモデルでは、考える量は effort の段階で調整する。",
+    "refs": [
+      { "t": "Change the model, effort, and thinking settings", "u": "https://support.claude.com/en/articles/8664678-change-the-model-effort-and-thinking-settings" }
+    ]
+  },
+  {
+    "id": "d3-010",
+    "domain": "D3",
+    "topic": "速く安いモデルを選んだ理由を説明する",
+    "type": "single",
+    "scenario": "カスタマーサポートの運用リーダー・吉田さんは、顧客アンケートの自由記述200件を「料金・使い勝手・サポート対応・その他」の4つに分類する作業を Haiku 5.5 で行いました。上司から「大事なデータなのに、いちばん速くて安いモデルで大丈夫なのか」と聞かれています。",
+    "question": "モデルの選択を説明する根拠として最も適切なものはどれか。",
+    "choices": [
+      "最新世代のモデルなので、単純な分類作業であれば上位モデルとの品質差は一切生じない",
+      "上位モデルは使用量を多く使うので、品質に関係なく軽いモデルを使うのが社内の方針である",
+      "先に30件を自分の分類と照合して要件を満たしたので採用し、ずれが増えれば上位に替える",
+      "分類の結果は社内資料にしか使わないため、精度は確かめずに速さを優先してかまわない"
+    ],
+    "answer": [2],
+    "why": [
+      "「一切生じない」は根拠のない言い切りで、実際の品質を確かめた説明になっていません。",
+      "品質を考慮しない選択は、データが大事だという上司の懸念に答えていません。",
+      "正解。実際のデータで品質を確かめた事実と、足りなければ切り替える条件を示しており、選択を裏付けられます。",
+      "社内用でも分類が誤っていれば判断を誤るため、確かめないことの説明にはなりません。"
+    ],
+    "explanation": "単純で量の多い作業では、速くて安いモデルから始め、実際のデータで品質を確かめ、足りない場合だけ上位に切り替えるのが公式の考え方です。軽いモデルを選ぶこと自体は正しい判断になりえますが、その正しさを示すのは「確かめた結果」です。サンプルを人の判断と照合して一致を確かめておけば、上司の懸念に事実で答えられます。また、運用中も抜き取りで確認を続け、ずれが増えたら上位モデルや高い effort に切り替える条件を決めておくと、選択を守れるだけでなく品質も保てます。",
+    "takeaway": "軽いモデルの選択は、サンプルで品質を確かめた結果と、切り替える条件で裏付ける。",
+    "diagram": {
+      "caption": "速いモデルで試し、サンプルで品質を照合して、要件を満たせば採用、満たさなければ上位モデルに切り替える。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='速いモデルで試しサンプルで照合して要件を満たせば採用する流れ'><defs><marker id='m-af-d3-010' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='40' width='150' height='40' rx='6' class='box'/><text x='95' y='65' text-anchor='middle'>速いモデルで試行</text><line x1='170' y1='60' x2='198' y2='60' stroke='currentColor' marker-end='url(#m-af-d3-010)'/><rect x='200' y='40' width='150' height='40' rx='6' class='box'/><text x='275' y='65' text-anchor='middle'>30件を自分と照合</text><line x1='350' y1='60' x2='378' y2='60' stroke='currentColor' marker-end='url(#m-af-d3-010)'/><rect x='380' y='40' width='130' height='40' rx='6' class='hlb'/><text x='445' y='65' text-anchor='middle' class='hl-t'>要件を満たす？</text><line x1='510' y1='60' x2='538' y2='60' stroke='currentColor' marker-end='url(#m-af-d3-010)'/><text x='524' y='36' text-anchor='middle' class='s'>はい</text><rect x='540' y='40' width='90' height='40' rx='6' class='okb'/><text x='585' y='65' text-anchor='middle' class='ok-t'>採用</text><line x1='445' y1='80' x2='445' y2='128' stroke='currentColor' marker-end='url(#m-af-d3-010)'/><text x='455' y='109' class='s'>いいえ</text><rect x='380' y='130' width='130' height='40' rx='6' class='box'/><text x='445' y='155' text-anchor='middle'>上位モデルへ</text><text x='585' y='105' text-anchor='middle' class='s'>抜き取り</text><text x='585' y='125' text-anchor='middle' class='s'>確認を継続</text></svg>"
+    },
+    "refs": [
+      { "t": "Choosing the right model", "u": "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model" },
+      { "t": "Change the model, effort, and thinking settings", "u": "https://support.claude.com/en/articles/8664678-change-the-model-effort-and-thinking-settings" }
+    ]
+  },
+  {
+    "id": "d3-011",
+    "domain": "D3",
+    "topic": "長い会話は要約して Project に移し、新しく始める",
+    "type": "single",
+    "scenario": "採用担当の上田さんは、新卒採用キャンペーンの企画を3週間ずっと同じチャットで Claude と進めてきました。最近は応答が遅く、使用量の減りも早くなっています。序盤に決めたターゲット像の細部を、改めて Claude に確認し直す場面も増えてきました。企画はあと1か月続きます。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "同じチャットに序盤の決定事項をすべて貼り直し、以降もそのチャットで企画を続ける",
+      "決定事項を Claude に要約させて自分で確認し、Project に保存して新しいチャットで続ける",
+      "新しいチャットに切り替え、これまでの経緯は memory がすべて引き継ぐことに任せる",
+      "effort を Max に上げて同じチャットで続け、序盤のやり取りまで深く読み直させる"
+    ],
+    "answer": [1],
+    "why": [
+      "会話がさらに長くなり、遅さと使用量の消費は悪化します。",
+      "正解。確認済みの要約を Project に残せば、決定事項を保ったまま短い会話で再開でき、使用量も抑えられます。",
+      "memory は話題ごとの要点を残す仕組みで、3週間の決定事項がすべて正確に引き継がれる保証はありません。",
+      "長い会話のまま考える量を増やすと、時間も使用量もさらに多くかかります。"
+    ],
+    "explanation": "会話が長くなり、コンテキストの上限に近づくと、Claude は古いやり取りを要約して会話を続けられるようにします。ただし、この自動の要約が起きるような長い会話は使用量を多く消費するため、公式ヘルプでは新しい会話を始めることや、Project を使うことを勧めています。続ける価値のある決定事項は、Claude に要約させたうえで自分が誤りや抜けを確認し、Project のナレッジに保存すれば、その Project のどのチャットからも使えます。memory は便利ですが、何をどう残すかを自分で決める仕組みではないため、確実に引き継ぎたい決定事項の置き場には向きません。",
+    "takeaway": "長い会話は、確認した要約を Project に移して新しいチャットで続ける。",
+    "diagram": {
+      "caption": "長いチャットの決定事項を要約して人が確認し、Project に保存してから新しいチャットで続ける。",
+      "svg": "<svg viewBox='0 0 640 150' role='img' aria-label='長い会話を要約し確認して Project に保存し新しいチャットで再開する'><defs><marker id='m-af-d3-011' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='16' y='40' width='124' height='40' rx='6' class='ngb'/><text x='78' y='65' text-anchor='middle' class='ng-t'>長いチャット</text><line x1='140' y1='60' x2='172' y2='60' stroke='currentColor' marker-end='url(#m-af-d3-011)'/><rect x='174' y='40' width='124' height='40' rx='6' class='hlb'/><text x='236' y='65' text-anchor='middle' class='hl-t'>要約して確認</text><line x1='298' y1='60' x2='330' y2='60' stroke='currentColor' marker-end='url(#m-af-d3-011)'/><rect x='332' y='40' width='124' height='40' rx='6' class='box'/><text x='394' y='65' text-anchor='middle'>Project に保存</text><line x1='456' y1='60' x2='488' y2='60' stroke='currentColor' marker-end='url(#m-af-d3-011)'/><rect x='490' y='40' width='124' height='40' rx='6' class='okb'/><text x='552' y='65' text-anchor='middle' class='ok-t'>新しいチャット</text><text x='78' y='110' text-anchor='middle' class='s'>遅い・消費大</text><text x='236' y='110' text-anchor='middle' class='s'>人が点検</text><text x='394' y='110' text-anchor='middle' class='s'>決定を残す</text><text x='552' y='110' text-anchor='middle' class='s'>身軽に再開</text></svg>"
+    },
+    "refs": [
+      { "t": "How do usage and length limits work?", "u": "https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work" },
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" }
+    ]
+  },
+  {
+    "id": "d3-012",
+    "domain": "D3",
+    "topic": "Project ごとの memory と account memory",
+    "type": "single",
+    "scenario": "独立系コンサルタントの杉山さんは、互いに競合する A 社と B 社の案件を、それぞれ別の Project で進めています。Project の外の普段のチャットでも、両社の案件について雑談的に相談したことがあります。杉山さんは、A 社の Project で B 社に関する記憶が使われないかを心配しています。",
+    "question": "正しい理解にもとづく対応として最も適切なものはどれか。",
+    "choices": [
+      "memory はアカウントに1つだけなので、Project を分けても B 社の Project の記憶が A 社で使われる",
+      "Project を分けた時点で memory は完全に独立するので、追加の設定や確認は何もしなくてよい",
+      "memory を分ける方法は無いので、アカウントの memory を全面的にオフにして使い続ける",
+      "Project の memory は互いに分かれるが、普段のチャットの memory を各 Project で切っておく"
+    ],
+    "answer": [3],
+    "why": [
+      "Project ごとに memory が分かれており、ほかの Project の memory は使われません。",
+      "Project の中でも、Project の外の普段のチャットの memory は使われるため、それだけでは分離できません。",
+      "Project ごとに account memory の利用を切れるため、全面的にオフにするのは不必要に便利さを捨てます。",
+      "正解。各 Project の画面で「Use account memory」をオフにすれば、普段のチャットの記憶も混ざりません。"
+    ],
+    "explanation": "claude.ai の memory は、Project ごとに別々に持たれます。Project の中では、その Project の memory と、Project の外の普段のチャットの memory が使われ、ほかの Project の memory は使われません。杉山さんの場合、B 社の Project の記憶が A 社の Project で使われることはありませんが、普段のチャットで両社の話をしたため、その記憶は両方の Project に入りえます。Project の画面で「Use account memory」をオフにすれば、その Project の memory を完全に分けられます。仕組みを正しく知っていれば、memory を全部止めずに必要な分離だけを行えます。",
+    "takeaway": "Project の memory は互いに分かれるが、普段のチャットの memory は入る。完全に分けるなら Use account memory をオフ。",
+    "diagram": {
+      "caption": "普段のチャットの memory は各 Project に入りうるが、Project 同士の memory は共有されない。",
+      "svg": "<svg viewBox='0 0 640 230' role='img' aria-label='Project 同士の memory は共有されず普段のチャットの memory は各 Project で切れる'><defs><marker id='m-af-d3-012' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='210' y='15' width='220' height='36' rx='6' class='hlb'/><text x='320' y='38' text-anchor='middle' class='hl-t'>普段のチャットの memory</text><line x1='290' y1='51' x2='160' y2='98' class='life' stroke='currentColor' marker-end='url(#m-af-d3-012)'/><line x1='350' y1='51' x2='480' y2='98' class='life' stroke='currentColor' marker-end='url(#m-af-d3-012)'/><text x='320' y='85' text-anchor='middle' class='s'>オフにできる</text><rect x='40' y='100' width='240' height='110' rx='8' class='frame'/><text x='160' y='125' text-anchor='middle' class='b'>Project A</text><rect x='70' y='150' width='180' height='36' rx='6' class='box'/><text x='160' y='173' text-anchor='middle'>A の memory</text><rect x='360' y='100' width='240' height='110' rx='8' class='frame'/><text x='480' y='125' text-anchor='middle' class='b'>Project B</text><rect x='390' y='150' width='180' height='36' rx='6' class='box'/><text x='480' y='173' text-anchor='middle'>B の memory</text><text x='320' y='173' text-anchor='middle' class='ng-t'>共有なし</text></svg>"
+    },
+    "refs": [
+      { "t": "Use Claude's chat search and memory to build on previous context", "u": "https://support.claude.com/en/articles/11817273-using-claude-s-chat-search-and-memory-to-build-on-previous-context" }
+    ]
+  },
+  {
+    "id": "d3-013",
+    "domain": "D3",
+    "topic": "古くなった memory を直す",
+    "type": "multi",
+    "scenario": "山口さんは10月に営業企画部から人事部へ異動しました。異動後も、Claude に資料作りを頼むと、法人向けの提案書を担当している前提の構成や言い回しで返ってきます。Settings の memory の一覧を開くと、次の項目が残っていました。",
+    "code": "Your memory（Topics の抜粋）\n・職務：営業企画部で法人向けの提案書を担当\n・好み：結論を先に書く短い文書\n・よく使う資料：四半期の営業実績レポート",
+    "question": "古い情報による影響をなくすために有効な対応を2つ選べ。",
+    "choices": [
+      "memory の管理画面でこの職務の項目を開き、現在の所属と担当の内容に書き直す",
+      "incognito chat で新しい所属を伝え、その会話の内容で memory を上書きさせる",
+      "通常のチャットで「人事部に異動した。営業企画での担当の情報は忘れて」と頼む",
+      "memory のバックグラウンドの見直しを待ち、新しい所属が自動で書き加わるのに任せる",
+      "新しい Project を作れば古い memory はまったく使われないので、以後はそこで作業する"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。Settings の memory の一覧では、各項目を読んで編集・削除でき、次の会話から反映されます。",
+      "incognito chat の内容は memory に保存されないため、古い項目は書き換わりません。",
+      "正解。チャットで覚える・変える・忘れることを頼むこともでき、次の会話から反映されます。",
+      "バックグラウンドの見直しは重複の整理などを行うもので、新しい事実を書き加えることはしません。",
+      "Project の中でも普段のチャットの memory は使われるため、古い職務の情報は残ります。"
+    ],
+    "explanation": "memory は会話の中で話題ごとに保存され、Settings の memory 管理画面から一覧を読んで、編集や削除ができます。チャットで Claude に「これを覚えて」「これは忘れて」と頼むこともでき、どちらの変更も次の会話から反映されます。有料の個人プランではバックグラウンドで memory の見直しが行われますが、関連づけや重複の整理、古い行の移動をするだけで、新しい事実を加えることはありません。incognito chat は memory に保存されないため、memory を直す手段にはなりません。異動や担当の変更があったときは、memory を自分で見直す習慣を持つと、出力の前提がずれるのを防げます。",
+    "takeaway": "古い memory は、管理画面で編集・削除するか、チャットで変更を頼んで直す。",
+    "refs": [
+      { "t": "Use Claude's chat search and memory to build on previous context", "u": "https://support.claude.com/en/articles/11817273-using-claude-s-chat-search-and-memory-to-build-on-previous-context" }
+    ]
+  },
+  {
+    "id": "d3-014",
+    "domain": "D3",
+    "topic": "incognito chat と memory オフの違い",
+    "type": "single",
+    "scenario": "人事部マネージャーの高橋さんは、個人で契約している Pro アカウントで、家族の介護と仕事の両立について Claude に相談したいと考えています。この相談は一度きりで、memory に残したくないうえ、チャットの履歴にも残したくありません。",
+    "question": "最も適切な方法はどれか。",
+    "choices": [
+      "incognito chat で相談し、memory にも履歴にも残らない形で会話する",
+      "「+」メニューで memory をオフにしたチャットを使い、履歴にも検索にも残らない形にする",
+      "通常のチャットで相談し、終わったら memory の管理画面から関係する項目を消しておく",
+      "新しい Project を作って相談し、その会話をほかのチャットや memory から切り離す"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。incognito chat は memory にもチャット履歴にも保存されず、後で検索されることもありません。",
+      "memory をオフにしたチャットは memory を使わず加えませんが、履歴には残り、ほかのチャットから検索されえます。",
+      "memory の項目を消しても、会話そのものはチャット履歴に残り、要件を満たしません。",
+      "Project の会話も履歴に残り、Project には普段のチャットの memory も使われます。"
+    ],
+    "explanation": "claude.ai には、会話を記録に残さないための方法が2つあります。incognito chat（おばけのアイコン）は、memory にもチャット履歴にも保存されず、ほかの会話から検索されることもありません。一方、最初のメッセージの前に「+」メニューで memory をオフにしたチャットは、memory を使わず加えもしませんが、履歴には残り、ほかのチャットからの検索の対象にもなります。「memory に残さない」だけでよいのか、「履歴にも残さない」必要があるのかで選び分けるのが要点です。仕事のアカウントで扱うべきでない私的な相談かどうかも、別途考えておきましょう。",
+    "takeaway": "履歴にも memory にも残さないなら incognito chat。memory オフのチャットは履歴に残る。",
+    "diagram": {
+      "caption": "通常チャット、memory オフのチャット、incognito chat で、履歴と memory に残るかどうかが異なる。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='incognito chat だけが履歴にも memory にも残らない'><rect x='495' y='12' width='130' height='146' rx='8' class='frame'/><text x='280' y='40' text-anchor='middle' class='b'>通常チャット</text><text x='420' y='40' text-anchor='middle' class='b'>memory オフ</text><text x='560' y='40' text-anchor='middle' class='hl-t'>incognito</text><line x1='20' y1='58' x2='625' y2='58' stroke='currentColor'/><text x='20' y='92'>履歴・検索に残る</text><text x='280' y='92' text-anchor='middle' class='b'>○</text><text x='420' y='92' text-anchor='middle' class='b'>○</text><text x='560' y='92' text-anchor='middle' class='ok-t'>×</text><text x='20' y='137'>memory に保存</text><text x='280' y='137' text-anchor='middle' class='b'>○</text><text x='420' y='137' text-anchor='middle' class='b'>×</text><text x='560' y='137' text-anchor='middle' class='ok-t'>×</text></svg>"
+    },
+    "refs": [
+      { "t": "Use Claude's chat search and memory to build on previous context", "u": "https://support.claude.com/en/articles/11817273-using-claude-s-chat-search-and-memory-to-build-on-previous-context" }
+    ]
+  },
+  {
+    "id": "d3-015",
+    "domain": "D3",
+    "topic": "Project 内のチャット間で文脈は共有されない",
+    "type": "single",
+    "scenario": "研修チームは、Team プランの共有 Project「新任管理職研修」で教材を作っています。先週、メンバーの一人が Project 内のチャットで「ケーススタディは製造業の事例に統一する」と決め、Claude もそれに沿って教材を作りました。ところが今週、別のメンバーが同じ Project の別のチャットで作らせた教材は、小売業の事例になっていました。",
+    "question": "今後の教材で方針を守らせるために最も適切な対応はどれか。",
+    "choices": [
+      "決めたメンバーの memory に方針を記録させ、同じ Project のほかのメンバーにも伝わるようにする",
+      "先週のチャットのリンクを全員に配り、教材は今後すべてそのチャットの続きで作ることにする",
+      "方針を Project の指示に書き加え、その Project のすべてのチャットで適用されるようにする",
+      "別のメンバーのチャットで effort を上げ、先週の別のチャットの決定まで参照させるようにする"
+    ],
+    "answer": [2],
+    "why": [
+      "memory は個人の会話を補うもので、ほかのメンバーのチャットには反映されません。",
+      "1つのチャットに作業を集めると会話が長くなり続け、遅さや使用量の消費が増えていきます。",
+      "正解。Project 指示はその Project のすべてのチャットで使われるため、誰がどのチャットで作っても方針が適用されます。",
+      "effort は考える量の設定で、別のチャットの内容を参照させる機能ではありません。"
+    ],
+    "explanation": "Project の中でも、チャット同士で文脈は共有されません。公式ヘルプでも、情報を Project のナレッジに加えない限り、Project 内のチャット間で文脈は共有されないと説明されています。チャットの中で決めた方針は、そのチャットの中でしか効かないため、チームで守る方針は Project 指示（または方針をまとめた文書をナレッジ）に入れて、全チャットに行き渡らせます。共有 Project では、指示やナレッジを変えられるのは編集権限を持つメンバーなので、誰が更新するかも決めておくとよいでしょう。memory や effort は、この問題を解決する機能ではありません。",
+    "takeaway": "チャットで決めた方針はそのチャットにしか効かない。チームの方針は Project 指示に書く。",
+    "refs": [
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" },
+      { "t": "Understanding Claude's personalization features", "u": "https://support.claude.com/en/articles/10185728-understanding-claude-s-personalization-features" }
+    ]
+  }
+]

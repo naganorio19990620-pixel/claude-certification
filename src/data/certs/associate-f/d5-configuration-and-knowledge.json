@@ -1,1 +1,442 @@
-[]
+[
+  {
+    "id": "d5-001",
+    "domain": "D5",
+    "topic": "指示・ナレッジ・Skill の振り分け",
+    "type": "single",
+    "scenario": "人事部の研修担当者が、新入社員からの質問に答える「オンボーディング支援」Project を作ろうとしている。要件は3つある。(1) 回答は常に丁寧語で、根拠にした社員ハンドブックの章番号を添える。(2) 回答の根拠は最新の社員ハンドブック（PDF、約80ページ）とする。(3) 説明会用に、会社で決まった手順と体裁のスライド骨子を作れるようにする（この手順は他部署でも使い回したい）。",
+    "question": "3つの要件の置き場所として最も適切な組み合わせはどれか。",
+    "choices": [
+      "口調と章番号のルールはナレッジに規則ファイルとして入れ、ハンドブック本文は指示欄に貼り付ける",
+      "口調と章番号のルールは Project 指示、ハンドブックはナレッジ、スライド骨子の手順は Skill にする",
+      "3つの要件をすべて Project 指示に書き、ハンドブックの全文も指示欄に貼って常に読ませる",
+      "3つの要件をすべて1つの Skill にまとめ、ハンドブック本文も同梱して他部署にもそのまま配る"
+    ],
+    "answer": [1],
+    "why": [
+      "振る舞いのルールと参照資料が逆になっています。ルールは毎回守らせたい振る舞いなので指示に、80ページの資料は参照用のナレッジに置くのが筋です。",
+      "正解。毎回の振る舞いは Project 指示、参照する資料はナレッジ、部署をまたいで再利用する定型の手順は Skill と、それぞれの役割に合っています。",
+      "指示欄が資料で埋まり、肝心のルールが埋もれます。スライドの手順も Project の中に閉じてしまい、他部署で使い回せません。",
+      "社内限定のハンドブックまで他部署に配ることになり、Q&A の口調ルールも関係のない作業に持ち込まれます。役割の異なる要件を1か所に詰め込みすぎです。"
+    ],
+    "explanation": "Project 指示はその Project のすべてのチャットに適用される振る舞いの指定で、ナレッジは Claude が参照する資料の置き場です。Skill は特定の作業を決まったやり方で繰り返すための手順をまとめたもので、必要なときにだけ読み込まれ、Project の外でも使えます。したがって「毎回どう振る舞うか」は指示、「何を根拠にするか」はナレッジ、「どの手順で作るか（再利用したい）」は Skill に分けます。資料を指示欄に貼る、ルールをナレッジに混ぜる、全部を1か所に詰めるといった置き方は、守らせたいことが埋もれたり、再利用できなくなったりします。",
+    "takeaway": "振る舞いは Project 指示、参照資料はナレッジ、再利用する定型手順は Skill。",
+    "diagram": {
+      "caption": "3つの要件を、役割に合う3つの置き場所にそれぞれ振り分ける。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='口調ルールはProject指示、ハンドブックはナレッジ、スライド手順はSkillに置く'><defs><marker id='m-af-d5-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='20' y='20' width='190' height='44' rx='6'/><text class='b' x='115' y='47' text-anchor='middle'>Project 指示</text><rect class='hlb' x='225' y='20' width='190' height='44' rx='6'/><text class='b' x='320' y='47' text-anchor='middle'>ナレッジ</text><rect class='hlb' x='430' y='20' width='190' height='44' rx='6'/><text class='b' x='525' y='47' text-anchor='middle'>Skill</text><rect class='box' x='20' y='120' width='190' height='50' rx='6'/><text x='115' y='150' text-anchor='middle'>口調・章番号ルール</text><rect class='box' x='225' y='120' width='190' height='50' rx='6'/><text x='320' y='150' text-anchor='middle'>社員ハンドブック</text><rect class='box' x='430' y='120' width='190' height='50' rx='6'/><text x='525' y='150' text-anchor='middle'>スライド骨子の手順</text><line x1='115' y1='120' x2='115' y2='68' stroke='currentColor' marker-end='url(#m-af-d5-001)'/><line x1='320' y1='120' x2='320' y2='68' stroke='currentColor' marker-end='url(#m-af-d5-001)'/><line x1='525' y1='120' x2='525' y2='68' stroke='currentColor' marker-end='url(#m-af-d5-001)'/><text class='s' x='115' y='96' text-anchor='end' dx='-8'>毎回の振る舞い</text><text class='s' x='320' y='96' text-anchor='end' dx='-8'>参照資料</text><text class='s' x='525' y='96' text-anchor='end' dx='-8'>再利用する手順</text></svg>"
+    },
+    "refs": [
+      { "t": "What are projects?", "u": "https://support.claude.com/en/articles/9517075-what-are-projects" },
+      { "t": "What are Skills?", "u": "https://support.claude.com/en/articles/12512176-what-are-skills" },
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" }
+    ]
+  },
+  {
+    "id": "d5-002",
+    "domain": "D5",
+    "topic": "無関係な仕事の流れを Project で分ける",
+    "type": "single",
+    "scenario": "広告代理店のプランナーが、飲料メーカーA社と保険会社B社の2社のキャンペーン案を、1つの「キャンペーン企画」Project で作っている。ナレッジには両社のブランドガイドと過去の企画書が入っている。最近、A社向けの案にB社の堅いトーンや、B社のキャッチコピーの言い回しが紛れ込むことが増えた。",
+    "question": "今後、2社の案が混ざらないようにするために最も適切な対応はどれか。",
+    "choices": [
+      "同じ Project のまま、毎回の依頼文の冒頭に「今回はA社の件」と書き、混ざったら手で直す",
+      "Project のメモリを一時停止したうえで、同じ Project とナレッジのまま両社の作業を続ける",
+      "クライアントごとに別の Project を作り、それぞれの指示とナレッジを1社分だけにする",
+      "両社のブランドガイドを1つのファイルに統合し、見出しで会社名を区別してナレッジに入れ直す"
+    ],
+    "answer": [2],
+    "why": [
+      "書き忘れや言い回しの混入は防げず、両社の資料が同じナレッジにある状態も変わりません。症状を毎回手で抑えるだけです。",
+      "メモリを止めても、両社の資料が同じナレッジに並んでいることが混入の主因なので解決しません。過去の作業から学んだ有用な文脈も使えなくなります。",
+      "正解。Project ごとにチャット履歴・ナレッジ・メモリが分かれるため、A社の作業でB社の資料や記憶が参照されなくなります。",
+      "同じナレッジにさらに密に混ぜることになり、混入しやすさは変わりません。統合ファイルの管理も重くなります。"
+    ],
+    "explanation": "Project は独自のチャット履歴とナレッジを持つ自己完結した作業場で、メモリも Project ごとに保存され、ほかの Project のメモリは使われません。無関係な仕事の流れ（ここではクライアント）を1つの Project に同居させると、ナレッジにある別の顧客の資料が参照されて表現が混ざります。顧客ごとに Project を分けるのが、混入を構造的に防ぐ方法です。依頼文の書き方の工夫やメモリの停止は、資料が同じ場所にあるという原因を残したままの対処です。",
+    "takeaway": "無関係な仕事の流れは Project を分けて、ナレッジとメモリの混入を構造的に防ぐ。",
+    "diagram": {
+      "caption": "1つの Project に2社を入れると混ざり、Project を分けると互いに参照されない。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='2社を1つのProjectに入れると混ざるが、別々のProjectに分けると混ざらない'><rect class='ngb' x='20' y='30' width='260' height='140' rx='8'/><text class='b ng-t' x='150' y='56' text-anchor='middle'>1つの Project</text><rect class='box' x='40' y='80' width='100' height='40' rx='6'/><text x='90' y='105' text-anchor='middle'>A社資料</text><rect class='box' x='160' y='80' width='100' height='40' rx='6'/><text x='210' y='105' text-anchor='middle'>B社資料</text><text class='ng-t' x='150' y='150' text-anchor='middle'>表現が混ざる</text><rect class='okb' x='340' y='30' width='130' height='140' rx='8'/><text class='b ok-t' x='405' y='56' text-anchor='middle'>A社 Project</text><rect class='box' x='355' y='80' width='100' height='40' rx='6'/><text x='405' y='105' text-anchor='middle'>A社資料</text><rect class='okb' x='490' y='30' width='130' height='140' rx='8'/><text class='b ok-t' x='555' y='56' text-anchor='middle'>B社 Project</text><rect class='box' x='505' y='80' width='100' height='40' rx='6'/><text x='555' y='105' text-anchor='middle'>B社資料</text><text class='ok-t' x='480' y='150' text-anchor='middle'>互いに参照しない</text></svg>"
+    },
+    "refs": [
+      { "t": "What are projects?", "u": "https://support.claude.com/en/articles/9517075-what-are-projects" },
+      { "t": "Using Claude's chat search and memory to build on previous context", "u": "https://support.claude.com/en/articles/11817273-using-claude-s-chat-search-and-memory-to-build-on-previous-context" }
+    ]
+  },
+  {
+    "id": "d5-003",
+    "domain": "D5",
+    "topic": "チームで使う Project の初期設定",
+    "type": "single",
+    "scenario": "社内教育チームのリーダーが、毎週配信する社内向けニュースレターの下書きを5人のメンバーが交代で作れるよう、Team プランで共有 Project を用意する。これまでは各自が自由にチャットで依頼していたため、号によって見出しの立て方や長さ、敬語の度合いがばらついていた。",
+    "question": "誰が作っても体裁がそろうようにするための初期設定として最も適切なものはどれか。",
+    "choices": [
+      "読者・構成・字数・表記ルールを Project 指示に書き、好評だった号を数本ナレッジに入れる",
+      "各メンバーが自分の Instructions for Claude に好みの体裁を書き、各自の判断で作り分ける",
+      "Project 指示は空のままにし、使い続けるうちにメモリが体裁を覚えるのを待って運用する",
+      "過去3年分の全号をナレッジに入れ、例が多いほど体裁が自然にそろうことに期待して運用する"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。Project 指示は共有 Project の全チャットに適用されるので、担当者が変わっても同じ条件で書かれます。良い手本をナレッジに少数入れると、指示だけでは伝わりにくい文体も伝わります。",
+      "Instructions for Claude はアカウント単位の設定なので、人ごとに体裁が変わり、ばらつきがむしろ固定化します。",
+      "メモリは各ユーザーのやり取りから作られるため、メンバー間でそろう保証がありません。何を守らせたいかを明示していないことも問題です。",
+      "体裁が変わる前の古い号まで混ざり、手本としてのノイズが増えます。条件を明示しないまま例の量に頼る方法です。"
+    ],
+    "explanation": "繰り返し使う作業で出力をそろえるには、守らせたい条件（読者、構成、字数、表記）を Project 指示として明文化するのが基本です。Project 指示はその Project のすべてのチャットに適用されるため、誰が依頼しても同じ前提から書き始められます。ナレッジには、目指す姿を示す厳選した手本だけを入れると効果的です。アカウント単位の設定やメモリは人によって中身が違い、チームの統一には向きません。",
+    "takeaway": "チームでそろえたい条件は Project 指示に明文化し、手本は厳選してナレッジに入れる。",
+    "refs": [
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" },
+      { "t": "Understanding Claude's personalization features", "u": "https://support.claude.com/en/articles/10185728-understanding-claude-s-personalization-features" },
+      { "t": "Using Claude's chat search and memory to build on previous context", "u": "https://support.claude.com/en/articles/11817273-using-claude-s-chat-search-and-memory-to-build-on-previous-context" }
+    ]
+  },
+  {
+    "id": "d5-004",
+    "domain": "D5",
+    "topic": "Project のメモリの範囲を絞る",
+    "type": "single",
+    "scenario": "経営コンサルタントが、ある製造業クライアントの事業再編を支援する Project を使っている。最近、この Project の回答に、普段 Project の外のチャットで話している趣味のランニングの話題や、私的なメモで使うくだけた口調が混ざるようになった。ほかの Project の内容が混ざった形跡はない。",
+    "question": "この Project を私的な文脈から切り離すために最も適切な対応はどれか。",
+    "choices": [
+      "設定からメモリをリセットし、すべての記憶を消してから、この Project の作業を一からやり直す",
+      "この Project の作業をすべて incognito チャットに移し、履歴と記憶を残さないで進める",
+      "Project 指示に「私的な話題には触れないこと」と書き足し、混ざったら都度削除を頼む",
+      "Project の設定で「Use account memory」をオフにし、外部の記憶を切り離す"
+    ],
+    "answer": [3],
+    "why": [
+      "リセットはほかの Project の記憶も含めてすべてを取り消せない形で消します。必要な記憶まで失う、やりすぎの対応です。",
+      "incognito チャットは記憶にも履歴にも残らないため、継続案件で積み上げた文脈が使えなくなります。慎重すぎて価値を捨てる対応です。",
+      "記憶が読み込まれる仕組みはそのままなので、指示で抑えても混入は続きます。症状への対処にとどまります。",
+      "正解。Project 内では Project の記憶に加えて Project 外のチャットの記憶も使われます。この設定をオフにすると Project の記憶だけに切り離せます。"
+    ],
+    "explanation": "claude.ai のメモリは Project ごとに分かれており、Project 内のチャットではその Project の記憶と Project 外のチャットの記憶が使われ、ほかの Project の記憶は使われません。今回混ざっているのは Project 外の私的な文脈なので、Project の設定で「Use account memory」をオフにすれば、その Project を完全に切り離せます。メモリのリセットはすべての記憶を取り消せない形で消すため、局所的な問題には大きすぎます。原因の層（どの記憶が読み込まれているか）に合わせて、最小限の設定変更で直すのが実務的です。",
+    "takeaway": "Project に私的な文脈が混ざるなら「Use account memory」をオフにして Project の記憶だけにする。",
+    "refs": [
+      { "t": "Using Claude's chat search and memory to build on previous context", "u": "https://support.claude.com/en/articles/11817273-using-claude-s-chat-search-and-memory-to-build-on-previous-context" }
+    ]
+  },
+  {
+    "id": "d5-005",
+    "domain": "D5",
+    "topic": "毎週変わる資料はアップロードより同期",
+    "type": "single",
+    "scenario": "営業企画の担当者が、自分専用の（共有していない）Project で見積もり文面の下書きを作っている。根拠となる価格表は Google ドキュメントで管理され、毎週月曜に経理が更新する。担当者は毎週その文書を PDF に書き出してナレッジに上げ直しているが、忘れた週には先週の価格で下書きが作られてしまった。",
+    "question": "価格の古さを防ぐために最も適切な対応はどれか。",
+    "choices": [
+      "価格表の内容を Project 指示に貼り付け、更新のたびに指示欄の価格を手で書き換えて使う",
+      "最新の価格を一度チャットで伝え、メモリに覚えさせて次回以降も自動で使われるようにする",
+      "PDF のファイル名に日付を入れて毎週追加し、最新の日付のものを使うよう Claude に頼む",
+      "ナレッジの追加で Google Drive を選んでその文書を加え、常に最新版が同期されるようにする"
+    ],
+    "answer": [3],
+    "why": [
+      "手作業の更新が残るので、忘れた週に古くなる問題は解決しません。指示欄が資料で膨らみ、振る舞いのルールも埋もれます。",
+      "メモリは毎週の価格改定を追う仕組みではなく、古い価格を記憶として持ち続ける原因にもなります。",
+      "古い版がナレッジに積み上がり、どれを使うかの判断を Claude に任せることになります。手作業も減りません。",
+      "正解。Google Drive から加えた Google ドキュメントはナレッジ上で Drive の最新版と同期されるため、上げ直しの手間と忘れが同時になくなります。"
+    ],
+    "explanation": "ファイルをアップロードすると、その時点の内容がナレッジに入るだけで、元の文書が更新されても自動では変わりません。Google ドキュメントを Google Drive 経由で Project のナレッジに加えると、Drive 上の最新版と同期されます。頻繁に更新される資料は同期できる形でつなぎ、変わらない資料はアップロードする、という使い分けが基本です。なお、Drive からの追加は非公開（自分専用）の Project で使える方法で、共有 Project では使えない点に注意します。",
+    "takeaway": "頻繁に更新される Google ドキュメントはアップロードせず Drive から加えて同期させる。",
+    "diagram": {
+      "caption": "アップロードはその時点の写しで止まり、Drive から加えた文書は最新版と同期し続ける。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='アップロードした写しは古くなるが、Driveから加えた文書は最新版に同期される'><defs><marker id='m-af-d5-005' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='20' y='75' width='170' height='50' rx='6'/><text class='b' x='105' y='105' text-anchor='middle'>価格表（Drive）</text><rect class='ngb' x='400' y='20' width='220' height='60' rx='6'/><text class='ng-t' x='510' y='46' text-anchor='middle'>アップロードした写し</text><text class='s' x='510' y='66' text-anchor='middle'>更新されず古くなる</text><rect class='okb' x='400' y='120' width='220' height='60' rx='6'/><text class='ok-t' x='510' y='146' text-anchor='middle'>Drive から追加</text><text class='s' x='510' y='166' text-anchor='middle'>最新版と同期</text><line x1='190' y1='90' x2='396' y2='50' class='life' stroke='currentColor' marker-end='url(#m-af-d5-005)'/><line x1='190' y1='110' x2='396' y2='150' class='hl' stroke='currentColor' marker-end='url(#m-af-d5-005)'/><text class='s' x='290' y='55' text-anchor='middle'>毎週手で上げ直す</text><text class='s' x='290' y='160' text-anchor='middle'>自動で同期</text></svg>"
+    },
+    "refs": [
+      { "t": "Use Google Workspace connectors", "u": "https://support.claude.com/en/articles/10166901-use-google-workspace-connectors" },
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" }
+    ]
+  },
+  {
+    "id": "d5-006",
+    "domain": "D5",
+    "topic": "共有 Project での資料更新の運用",
+    "type": "single",
+    "scenario": "カスタマーサクセス部の主任が、部の8人で使う共有 Project（Team プラン）に、Google ドキュメントで管理している「よくある問い合わせと回答」を加えようとした。個人のチャットでは Google Drive の connector を問題なく使えているが、この共有 Project のナレッジ追加画面では Drive からの追加が選べない。文書は月に2回ほど更新される。",
+    "question": "主任がとるべき対応として最も適切なものはどれか。",
+    "choices": [
+      "文書を書き出してアップロードし、更新の担当者と差し替えのタイミングを決めて運用する",
+      "管理者に connector を組織で有効にするよう依頼し、有効になるまでこの Project を使わない",
+      "Project を非公開に戻して Drive から文書を加え、部のメンバーには回答を転送して共有する",
+      "文書の全文を Project 指示に貼り付け、常に指示として読ませることで更新の問題を避ける"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。共有 Project では Drive からの追加が使えないので、アップロードで入れたうえで、誰がいつ差し替えるかを決めて鮮度を保つのが現実的です。",
+      "個人のチャットで connector がすでに使えているので、組織での有効化は原因ではありません。待っても状況は変わりません。",
+      "部の8人が直接使える共有 Project の価値を捨てることになり、主任が回答の中継役になって作業が滞ります。",
+      "指示欄が資料で膨らみ、振る舞いのルールが埋もれます。指示に貼った内容も更新されないので、鮮度の問題は残ります。"
+    ],
+    "explanation": "Google Drive からナレッジに加える方法は非公開の Project で使えるもので、共有 Project では無効になっています。そのため共有 Project では、文書をアップロードして入れ、更新の担当者と差し替えのタイミングを決めて鮮度を管理します。個人のチャットで connector が動いている以上、管理者による有効化が原因ではないと判断できます。共有をやめる、資料を指示欄に貼るといった対応は、チームでの利用やルールの明確さという別の価値を損ないます。",
+    "takeaway": "同期できない場所ではアップロードし、差し替えの担当とタイミングを決めて鮮度を保つ。",
+    "refs": [
+      { "t": "Use Google Workspace connectors", "u": "https://support.claude.com/en/articles/10166901-use-google-workspace-connectors" },
+      { "t": "What are projects?", "u": "https://support.claude.com/en/articles/9517075-what-are-projects" }
+    ]
+  },
+  {
+    "id": "d5-007",
+    "domain": "D5",
+    "topic": "ナレッジの整理とノイズの除去",
+    "type": "multi",
+    "scenario": "広報担当者がプレスリリースの下書き用 Project を1年使ってきた。ナレッジには約40ファイルがあり、表記ルール集は改訂のたびに v1〜v4 の4版を追加してきた。ほかに、試しに入れた経費精算マニュアルや社内イベントの議事録も残っている。最近、下書きが v2 で廃止した表記を使うことがある。",
+    "question": "ナレッジを整えて下書きの質を戻すための対応として適切なものを2つ選べ。",
+    "choices": [
+      "より高性能なモデルに切り替え、矛盾する版があっても正しい方を選び取れるようにする",
+      "表記ルール集の v1〜v3 をナレッジから外し、現行の v4 だけを残して矛盾をなくす",
+      "40ファイルを1つの PDF に結合して上げ直し、ナレッジのファイル数を減らして整理する",
+      "メモリに「表記ルールは v4 が最新」と覚えさせ、古い版はそのまま参照用に残しておく",
+      "経費精算マニュアルなど、プレスリリース作成に関係のないファイルをナレッジから外す"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "矛盾する資料が残る限り、どのモデルでも古い版を拾う可能性があります。原因の資料を放置したままの対処です。",
+      "正解。廃止された表記を含む旧版がなくなれば、参照される表記ルールは現行版だけになります。",
+      "中身は変わらないため、旧版も無関係な資料も残ったままです。かえって不要部分を外しにくくなります。",
+      "古い版がナレッジに残る以上、参照される可能性は消えません。記憶に頼った回避は確実ではありません。",
+      "正解。用途に関係のない資料はノイズになり、関係のある資料の参照を妨げます。目的に合う資料だけに絞ります。"
+    ],
+    "explanation": "ナレッジに入れたものは、その Project のすべてのチャットで参照されうる資料になります。改訂前の版を残したままにすると、新旧の矛盾する記述が並び、古い表記が使われる原因になります。また、目的と無関係な資料はノイズとなり、必要な資料が参照されにくくなります。対策は、置き換えた版を外して現行版だけを残すことと、用途に関係のない資料を取り除くことです。モデルの変更や記憶での補正は、ナレッジ自体の問題を残したままの対処です。",
+    "takeaway": "ナレッジは「現行版だけ・用途に関係するものだけ」に保ち、旧版と無関係な資料は外す。",
+    "refs": [
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" },
+      { "t": "What are projects?", "u": "https://support.claude.com/en/articles/9517075-what-are-projects" }
+    ]
+  },
+  {
+    "id": "d5-008",
+    "domain": "D5",
+    "topic": "メールは connector で都度取りに行く",
+    "type": "single",
+    "scenario": "採用チームのコーディネーターが、毎週金曜に「今週届いた応募者からの問い合わせメールの論点まとめ」を作りたいと考えている。問い合わせは専用の Gmail アドレスに届き、件名には必ず「【応募問い合わせ】」が付く。組織では Gmail の connector が有効になっており、本人も認証済みである。",
+    "question": "この週次作業の進め方として最も適切なものはどれか。",
+    "choices": [
+      "毎週メールを PDF に書き出して Project のナレッジに追加し、累積した全件から論点をまとめさせる",
+      "Gmail の connector を使い、件名と今週の期間で絞って検索させてから論点をまとめさせる",
+      "メール本文を毎週チャットに手で貼り付け、貼り付けた分だけを対象に論点をまとめさせる",
+      "受信箱の全メールを一度だけナレッジに上げ、以後はその資料から毎週の論点をまとめさせる"
+    ],
+    "answer": [1],
+    "why": [
+      "書き出しの手間が毎週かかり、過去の週のメールがナレッジに積み上がってノイズになります。「今週分」の範囲もぼやけます。",
+      "正解。Gmail の connector は自然言語でメールを検索して読めるので、件名と期間で絞ればその週の分だけを最新の状態で扱えます。",
+      "手作業の転記で漏れや重複が起きやすく、connector がすでに使える状況で手間だけを増やす方法です。",
+      "一度上げた資料は以後のメールを含まないため、翌週以降は古い情報でまとめることになります。"
+    ],
+    "explanation": "アップロードはその時点の写しを固定する方法で、変わらない資料に向いています。毎週新しく届くメールのように、作業のたびに最新の範囲を取りたい情報は、connector で依頼時に検索して読むほうが鮮度と手間の両面で有利です。Gmail の connector は自然言語でメールを検索して読めるため、件名や期間などの条件を依頼文に含めると、対象を正確に絞れます。なお、高度な検索条件の一部は使えないことがあるため、結果の件数が想定どおりかを確認する習慣も持ちます。",
+    "takeaway": "毎回最新の範囲が必要な情報は、アップロードせず connector で条件を絞って取りに行く。",
+    "refs": [
+      { "t": "Use Google Workspace connectors", "u": "https://support.claude.com/en/articles/10166901-use-google-workspace-connectors" }
+    ]
+  },
+  {
+    "id": "d5-009",
+    "domain": "D5",
+    "topic": "一回限りの情報を持続的な指示に書かない",
+    "type": "single",
+    "scenario": "食品メーカーのマーケティング担当者が、SNS 投稿文を作る Project を10月に作った。11月になり、12月の年末キャンペーンの告知文を依頼したところ、出力に10月の新商品発表イベントの日付や会場が繰り返し混ざる。Project 指示は次のとおりで、作成以来変えていない。",
+    "code": "あなたは当社マーケティング部の SNS 担当アシスタントです。\n・投稿文は140字以内、絵文字は1つまで\n・ハッシュタグ #〇〇フーズ を必ず付ける\n・今回は10月12日の新商品発表イベントの告知を作る\n・会場は横浜、参加無料と明記する",
+    "question": "この Project を今後も使い続けるために最も適切な修正はどれか。",
+    "choices": [
+      "指示の末尾に「依頼文と食い違うときは依頼文を優先」と足し、イベントの行はそのまま残す",
+      "告知のたびに新しい Project を作り、その回のイベント情報を指示に書いて使い捨てにする",
+      "その回限りのイベント情報は指示から外して依頼文で渡し、毎回の決まりだけを指示に残す",
+      "指示はそのままにし、依頼のたびに「10月のイベントには触れない」と添えて出力を抑える"
+    ],
+    "answer": [2],
+    "why": [
+      "古いイベント情報が毎回読み込まれる状態は変わらず、食い違いがないと Claude が判断すれば混入は続きます。原因を残したままの対処です。",
+      "毎回 Project を作り直す手間がかかり、字数やタグといった共通の決まりも毎回書き写すことになります。やりすぎです。",
+      "正解。Project 指示は全チャットに適用されるため、毎回守る決まりだけを置き、その回の内容は依頼文で渡すのが正しい役割分担です。",
+      "依頼のたびに打ち消しの一言が必要になり、書き忘れれば混入します。症状をそのつど抑えるだけです。"
+    ],
+    "explanation": "Project 指示はその Project のすべてのチャットに適用される持続的な設定です。そこに「今回は〜」のような一回限りの情報を書くと、以後のすべての依頼にその情報が持ち込まれます。持続的な指示には字数・絵文字・タグなど毎回変わらない決まりだけを置き、日付や会場などその回の内容は依頼文（per-request のプロンプト）で渡します。打ち消しの一言を足す方法は、原因を残したまま症状を抑えるだけです。",
+    "takeaway": "Project 指示には毎回変わらない決まりだけを書き、その回の内容は依頼文で渡す。",
+    "diagram": {
+      "caption": "毎回の決まりは Project 指示に、その回の内容は依頼文に置く。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='毎回変わらない決まりはProject指示、その回の内容は依頼文に置き、両方が合わさって出力になる'><defs><marker id='m-af-d5-009' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='20' y='20' width='260' height='70' rx='6'/><text class='b' x='150' y='48' text-anchor='middle'>Project 指示（持続）</text><text class='s' x='150' y='72' text-anchor='middle'>字数・絵文字・タグ</text><rect class='box' x='20' y='110' width='260' height='70' rx='6'/><text class='b' x='150' y='138' text-anchor='middle'>依頼文（その回だけ）</text><text class='s' x='150' y='162' text-anchor='middle'>日付・会場・企画の中身</text><rect class='okb' x='420' y='65' width='200' height='70' rx='6'/><text class='ok-t' x='520' y='105' text-anchor='middle'>その回の投稿文</text><line x1='280' y1='55' x2='416' y2='88' stroke='currentColor' marker-end='url(#m-af-d5-009)'/><line x1='280' y1='145' x2='416' y2='112' stroke='currentColor' marker-end='url(#m-af-d5-009)'/></svg>"
+    },
+    "refs": [
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" },
+      { "t": "Understanding Claude's personalization features", "u": "https://support.claude.com/en/articles/10185728-understanding-claude-s-personalization-features" }
+    ]
+  },
+  {
+    "id": "d5-010",
+    "domain": "D5",
+    "topic": "想定外の質問への振る舞いを指示で決める",
+    "type": "single",
+    "scenario": "総務部が、社員からの福利厚生の質問に答える共有 Project を運用している。ナレッジには福利厚生規程と申請マニュアルを入れている。ある社員が規程に記載のない「副業先での事故は労災の対象か」と尋ねたところ、Claude は一般論をもとに、もっともらしい断定的な回答を返した。",
+    "question": "同様の質問への対応を誰が使っても安定させるために最も適切な変更はどれか。",
+    "choices": [
+      "資料に答えがない質問には推測で答えずその旨を伝え、総務窓口へ案内するよう指示に書く",
+      "想定される質問をすべて網羅できるよう、関連する法令集や他社の規程もナレッジに追加する",
+      "質問する社員に、依頼文の末尾へ「推測では答えないで」と毎回書くよう社内で周知する",
+      "より高性能なモデルと高い effort に切り替え、規程にない質問にも正確に答えられるようにする"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。資料で答えられない場合の振る舞いを持続的な指示で決めておけば、誰がどう尋ねても同じ扱いになり、判断が必要な質問は人へ渡ります。",
+      "質問の範囲は網羅しきれず、隙間ではやはり推測が起きます。無関係な資料が増えてノイズにもなります。",
+      "書くかどうかが人によってばらつき、書き忘れた質問では同じことが起きます。持続的な指示に置くべき決まりです。",
+      "労災の判断のように社内の判断が要る質問は、モデルを変えても規程から答えられるものではありません。"
+    ],
+    "explanation": "持続的な指示を設計するときは、通常の使い方だけでなく、資料にない質問や判断が必要な質問など想定外の場面での振る舞いも先に決めておきます。「資料にない場合は推測せずにその旨を伝え、担当窓口へ案内する」と Project 指示に書けば、利用者の書き方に左右されず一貫した扱いになります。利用者ごとの書き添えに頼る方法は、人によって結果が変わります。ナレッジを広げたりモデルを変えたりしても、社内の判断が必要な質問を AI が断定してよいことにはなりません。",
+    "takeaway": "資料にない質問や判断が要る質問への振る舞いは、Project 指示で先に決めておく。",
+    "refs": [
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" }
+    ]
+  },
+  {
+    "id": "d5-011",
+    "domain": "D5",
+    "topic": "出力をそろえる持続的な指示の書き方",
+    "type": "multi",
+    "scenario": "経営企画室では、各部の月次業務報告を部長会向けの1ページ要約にする共有 Project を4人で使っている。Project 指示は「わかりやすく、いい感じにまとめてください。」の1文だけである。担当者によって要約の長さや構成がまちまちで、数値の出典が書かれていない報告では、もっともらしい推計値を補って書かれたこともあった。",
+    "question": "Project 指示の改善として適切なものを2つ選べ。",
+    "choices": [
+      "読み手が部長層であることと、見出しの構成・全体の字数・箇条書きの使い方を具体的に書く",
+      "指示の冒頭に「必ず一貫した品質で書くこと」と強調して書き、重要性を Claude に伝える",
+      "各担当者が自分の Instructions for Claude に好みの書き方を書き、それに従って作らせる",
+      "出典のない数値は補わずに「要確認」と記すなど、例外時の扱いと禁止事項を明記しておく",
+      "指示を削除し、毎回の依頼文に全条件を書き込むことで、その場に合わせて柔軟に調整する"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。読み手と出力の形を具体的に決めると、誰が依頼しても同じ構成・長さで出力されます。",
+      "何をそろえるのかが書かれていないため、強調しても出力の形は定まりません。",
+      "アカウント単位の設定は人ごとに違うので、担当者によるばらつきをそのまま固定してしまいます。",
+      "正解。情報が欠けているときにどうするかを先に決めておくと、推計値の補完のような危うい出力を防げます。",
+      "条件の書き方が人によって変わり、ばらつきの原因である「共通の指示がない」状態に戻ります。"
+    ],
+    "explanation": "持続的な指示で出力をそろえるには、抽象的な形容ではなく、読み手、構成、字数、書式といった具体的な条件を書きます。さらに、情報が欠けている、資料と食い違うといった起こりうる例外への扱いを先に決めておくと、担当者や報告の内容が変わっても振る舞いが安定します。強調語を足しても条件が増えるわけではありません。各自の設定や毎回の依頼文に頼る方法は、チーム内のばらつきを残します。",
+    "takeaway": "持続的な指示には形容ではなく、読み手・出力の形・例外時の扱いを具体的に書く。",
+    "refs": [
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" },
+      { "t": "Understanding Claude's personalization features", "u": "https://support.claude.com/en/articles/10185728-understanding-claude-s-personalization-features" }
+    ]
+  },
+  {
+    "id": "d5-012",
+    "domain": "D5",
+    "topic": "アカウント全体の指示と Project 指示の範囲",
+    "type": "single",
+    "scenario": "IR 担当のマネージャーが、投資家向け資料づくりのために、設定の Instructions for Claude に「回答は常に英語で、Executive Summary から始まる投資家向け資料の体裁にすること」と書いた。投資家向けの作業は IR 用の Project で行っている。その後、Project の外で社内の歓送迎会の案内文を頼んだところ、英語の投資家向け体裁で返ってきた。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "Instructions for Claude に「IR 以外の話題では日本語で」と例外を書き足し、条件で使い分ける",
+      "IR 以外の依頼では毎回、文末に「今回は日本語の普通の文章で」と添えてそのつど上書きする",
+      "メモリをリセットして英語で書く癖を忘れさせ、そのうえで同じ設定のまま使い直してみる",
+      "その記述を Instructions for Claude から消し、IR 用 Project の指示に移す"
+    ],
+    "answer": [3],
+    "why": [
+      "例外を書き足すたびにアカウント全体の指示が複雑になり、境界のあいまいな依頼で誤って適用されます。置き場所の誤りが残ります。",
+      "毎回の打ち消しが必要になり、書き忘れれば同じ結果になります。症状をそのつど抑えるだけです。",
+      "原因はメモリではなくアカウント全体の指示なので、リセットしても変わりません。ほかの記憶まで失います。",
+      "正解。Instructions for Claude はすべての会話に、Project 指示はその Project のチャットだけに適用されるため、範囲が合う場所に移すのが根本対応です。"
+    ],
+    "explanation": "Instructions for Claude はアカウント全体の設定で、すべての会話に適用されます。一方、Project 指示はその Project 内のチャットにだけ適用されます。特定の業務にだけ必要な決まりをアカウント全体に書くと、無関係な会話にまで持ち込まれます。アカウント全体には誰との会話でも変わらない好みだけを置き、業務固有の決まりはその業務の Project 指示に置くのが基本の役割分担です。",
+    "takeaway": "業務固有の決まりは Project 指示に、すべての会話に効かせたい好みだけをアカウント全体の指示に置く。",
+    "diagram": {
+      "caption": "アカウント全体の指示はすべての会話に、Project 指示はその Project の中だけに効く。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='Instructions for Claudeは全会話に、Project指示はそのProject内のチャットだけに適用される'><rect class='frame' x='20' y='20' width='600' height='170' rx='8'/><text class='b' x='40' y='46'>Instructions for Claude（すべての会話）</text><rect class='hlb' x='40' y='70' width='280' height='100' rx='8'/><text class='b hl-t' x='180' y='96' text-anchor='middle'>IR 用 Project</text><text class='s' x='180' y='120' text-anchor='middle'>Project 指示はここだけ</text><text class='s' x='180' y='144' text-anchor='middle'>英語・投資家向け体裁</text><rect class='box' x='350' y='70' width='250' height='100' rx='8'/><text class='b' x='475' y='106' text-anchor='middle'>Project 外のチャット</text><text class='s' x='475' y='134' text-anchor='middle'>歓送迎会の案内など</text></svg>"
+    },
+    "refs": [
+      { "t": "Understanding Claude's personalization features", "u": "https://support.claude.com/en/articles/10185728-understanding-claude-s-personalization-features" },
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" }
+    ]
+  },
+  {
+    "id": "d5-013",
+    "domain": "D5",
+    "topic": "出力の変化を Skill の更新に結びつける",
+    "type": "single",
+    "scenario": "品質保証部の担当者が、毎週の不具合週報を作る Project を半年使っている。週報の体裁は、別チームの同僚が作って共有してくれた「週報フォーマット」Skill に任せている。今週から、これまで表だった集計が箇条書きになり、見覚えのない「リスク評価」の節が加わった。担当者は各層の状況を次のようにメモした。",
+    "code": "Project 指示：8月以降編集なし\nナレッジ：先週から変更なし（追加・削除なし）\nメモリ：体裁に関する記憶は見当たらない\n「週報フォーマット」Skill：作成者が今週月曜に内容を更新（共有元で編集）",
+    "question": "体裁を元に戻すために、担当者が最初にとるべき対応はどれか。",
+    "choices": [
+      "Project 指示に表の体裁を細かく書き足し、Skill の出力を指示で上書きして元の形に戻す",
+      "Skill の作成者に月曜の更新内容を確かめ、意図しない変更なら直してもらうよう相談する",
+      "Project のメモリを開き、表を使わない書き方を覚えた記憶がないか探して削除しておく",
+      "過去の週報をナレッジにすべて上げ直し、表形式の手本を増やして元の体裁に寄せていく"
+    ],
+    "answer": [1],
+    "why": [
+      "Skill と指示が食い違う状態を作るだけで、原因の Skill の変更は放置されます。どちらが優先されるかも不安定になります。",
+      "正解。変化と時期が一致しているのは Skill の更新だけです。共有された Skill は更新が次の利用から自動で反映されるため、作成者に確かめるのが原因への直接の対応です。",
+      "メモには体裁に関する記憶がないとあり、変化の時期とも結びつきません。原因ではない層を触る対応です。",
+      "ナレッジは変わっておらず、原因ではありません。手本を増やしても Skill の手順が変わったままでは戻りません。"
+    ],
+    "explanation": "設定済みの Project の出力が変わったときは、指示・ナレッジ・Skill・メモリのどの層が、変化と同じ時期に変わったかを切り分けます。共有された Skill は、作成者が更新すると受け取った側にも次の利用から新しい版が自動で反映されるため、自分では何も変えていなくても出力が変わることがあります。今回は Skill の更新だけが時期と一致しているので、作成者に変更の意図を確かめ、必要なら修正してもらうのが最初の一手です。ほかの層で上書きする対応は、原因を残したまま設定を複雑にします。",
+    "takeaway": "出力が変わったら、変化と同じ時期に変わった層（共有 Skill の更新を含む）を特定してそこを直す。",
+    "diagram": {
+      "caption": "4つの層のうち、変化と時期が一致して変わったのは Skill だけである。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='指示・ナレッジ・メモリは変化なし、Skillだけが月曜に更新されている'><rect class='box' x='20' y='30' width='140' height='50' rx='6'/><text class='b' x='90' y='60' text-anchor='middle'>Project 指示</text><rect class='box' x='173' y='30' width='140' height='50' rx='6'/><text class='b' x='243' y='60' text-anchor='middle'>ナレッジ</text><rect class='box' x='326' y='30' width='140' height='50' rx='6'/><text class='b' x='396' y='60' text-anchor='middle'>メモリ</text><rect class='ngb' x='479' y='30' width='141' height='50' rx='6'/><text class='b ng-t' x='549' y='60' text-anchor='middle'>Skill</text><text class='s' x='90' y='115' text-anchor='middle'>変更なし</text><text class='s' x='243' y='115' text-anchor='middle'>変更なし</text><text class='s' x='396' y='115' text-anchor='middle'>関係なし</text><text class='ng-t' x='549' y='115' text-anchor='middle'>月曜に更新</text><text class='ng-t' x='549' y='140' text-anchor='middle'>ここを確認</text></svg>"
+    },
+    "refs": [
+      { "t": "Using Skills in Claude", "u": "https://support.claude.com/en/articles/12512180-using-skills-in-claude" },
+      { "t": "What are Skills?", "u": "https://support.claude.com/en/articles/12512176-what-are-skills" }
+    ]
+  },
+  {
+    "id": "d5-014",
+    "domain": "D5",
+    "topic": "古くなった記憶を直す",
+    "type": "single",
+    "scenario": "商品企画の担当者が、自分専用の「新ブランド立ち上げ」Project を使っている。初期のチャットで「予算は500万円で検討中」と話したが、その後300万円に決まり、ナレッジの企画書も300万円の版に差し替えた。それでも Claude は500万円を前提にした施策を提案してくる。担当者は500万円の話をした古いチャットを削除したが、状況は変わらない。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "500万円に触れた残りのチャットもすべて削除し、それらから生まれた記憶が消えるのを待つ",
+      "設定からメモリ全体をリセットし、ほかの Project の記憶も含めて一度すべてを白紙に戻す",
+      "メモリの管理画面で予算500万円を含む記憶を開き、内容を300万円に直すか削除する",
+      "企画書を「予算は300万円」と強調した版にしてナレッジに上げ直し、記憶より優先させる"
+    ],
+    "answer": [2],
+    "why": [
+      "会話を削除しても、その会話から作られた記憶は消えません。待っても前提は変わらず、必要な過去のやり取りまで失います。",
+      "リセットは全 Project の記憶を取り消せない形で消します。1つの古い記憶を直すには大きすぎる対応です。",
+      "正解。記憶はトピックごとに確認して編集・削除でき、直した内容は以後の会話に反映されます。原因の層を直接直す方法です。",
+      "ナレッジはすでに正しく、原因は記憶の側にあります。資料を強調しても古い記憶は残り、食い違いが続きます。"
+    ],
+    "explanation": "claude.ai のメモリは会話から作られて蓄積され、設定のメモリ管理画面でトピックごとに確認・編集・削除できます。重要なのは、会話を削除してもその会話から作られた記憶は自動では消えないことです。ナレッジは正しいのに古い前提が出続けるなら、原因は蓄積した記憶にあると判断し、その記憶を直すか削除します。メモリ全体のリセットはすべての記憶を取り消せない形で消すため、局所的な問題には使いません。",
+    "takeaway": "古い前提が出続けるときは、会話の削除ではなく、メモリの該当する記憶を編集・削除する。",
+    "diagram": {
+      "caption": "会話を削除しても、そこから作られた記憶は残り続ける。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='古いチャットを削除しても、そこから作られた記憶は残るので、記憶を直接編集する'><defs><marker id='m-af-d5-014' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='ghost' x='20' y='60' width='170' height='60' rx='6'/><text x='105' y='86' text-anchor='middle'>古いチャット</text><text class='s' x='105' y='106' text-anchor='middle'>削除済み</text><rect class='ngb' x='240' y='60' width='170' height='60' rx='6'/><text class='ng-t' x='325' y='86' text-anchor='middle'>記憶：予算500万</text><text class='s' x='325' y='106' text-anchor='middle'>残っている</text><rect class='okb' x='460' y='60' width='160' height='60' rx='6'/><text class='ok-t' x='540' y='86' text-anchor='middle'>記憶を編集</text><text class='s' x='540' y='106' text-anchor='middle'>300万に直す</text><line x1='190' y1='90' x2='236' y2='90' class='life' stroke='currentColor' marker-end='url(#m-af-d5-014)'/><line x1='410' y1='90' x2='456' y2='90' class='hl' stroke='currentColor' marker-end='url(#m-af-d5-014)'/><text class='s' x='213' y='150' text-anchor='middle'>作られた記憶</text><text class='s' x='433' y='150' text-anchor='middle'>直す</text></svg>"
+    },
+    "refs": [
+      { "t": "Using Claude's chat search and memory to build on previous context", "u": "https://support.claude.com/en/articles/11817273-using-claude-s-chat-search-and-memory-to-build-on-previous-context" }
+    ]
+  },
+  {
+    "id": "d5-015",
+    "domain": "D5",
+    "topic": "古い版が混ざる原因の層を特定する",
+    "type": "multi",
+    "scenario": "テクニカルサポートのリーダーが、問い合わせ回答の下書きを作る自分専用の Project を使っている。先月製品が v3.0 に上がり、Drive から加えた製品マニュアル（Google ドキュメント）も v3.0 の内容に更新された。しかし下書きは今も v2.4 の機能を「最新版の機能」として案内する。Project の構成は次のとおり。",
+    "code": "【Project 指示（抜粋）】\n当社製品の最新版は v2.4 です。最新版の機能を前提に回答してください。\n\n【ナレッジ】\n・製品マニュアル（Google ドキュメント／Drive から追加・同期）\n・製品マニュアル_v2.4.pdf（昨年アップロード）\n・よくある質問.docx",
+    "question": "回答を v3.0 に合わせるための対応として適切なものを2つ選べ。",
+    "choices": [
+      "より高性能なモデルと高い effort に切り替え、新旧の資料から正しい版を判断させる",
+      "メモリをリセットして、v2.4 を最新とした過去のやり取りの記憶をすべて消し去る",
+      "指示にある「最新版は v2.4」の記述を削除し、版の情報は同期される文書に任せる",
+      "アップロードした v2.4 の PDF をナレッジから外し、同期される現行版だけを残す",
+      "v3.0 のマニュアルを PDF にしてさらにアップロードし、新しい情報の量を増やす"
+    ],
+    "answer": [2, 3],
+    "why": [
+      "指示が「最新版は v2.4」と明言している限り、どのモデルでもその前提に従います。原因の層を残したままです。",
+      "記述は指示とナレッジにあり、記憶の問題を示す手がかりはありません。リセットは必要な記憶まで失うやりすぎの対応です。",
+      "正解。持続的な指示に書いた版番号は製品の更新で古くなり、すべてのチャットに誤った前提を与えます。変わる情報は指示に固定しないようにします。",
+      "正解。旧版の PDF は同期されず残り続け、現行版と矛盾します。外せば参照される資料が現行版だけになります。",
+      "同じ内容の資料が重複するうえ、旧版の PDF と指示の記述は残るので矛盾は解消しません。"
+    ],
+    "explanation": "設定済みの Project の出力が古くなったときは、指示・ナレッジ・Skill・メモリのどの層に古い情報があるかを確かめます。この例では、Project 指示に版番号が固定で書かれていることと、同期されない旧版の PDF がナレッジに残っていることの2つが原因です。Drive から加えた文書は最新版と同期されますが、アップロードしたファイルは更新されません。変わりうる事実は指示に書き込まず同期される資料に任せ、置き換えた資料はナレッジから外します。モデルの変更やメモリのリセットは、原因の層に触れない対応です。",
+    "takeaway": "古い情報は「指示に固定した事実」と「同期されない旧資料」の両方を疑い、その層を直す。",
+    "refs": [
+      { "t": "Use Google Workspace connectors", "u": "https://support.claude.com/en/articles/10166901-use-google-workspace-connectors" },
+      { "t": "How can I create and manage projects?", "u": "https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" }
+    ]
+  }
+]
