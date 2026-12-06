@@ -1,1 +1,300 @@
-[]
+[
+  {
+    "id": "d2-001",
+    "domain": "D2",
+    "topic": "支出上限の 429 はレート制限と区別して再試行を止める",
+    "type": "single",
+    "scenario": "SRE チームが Messages API を呼ぶ夜間の集計ジョブを運用している。月初の深夜からジョブが 429 を受け続け、ワーカーが同じジョブを何十回も再投入しているとアラートが上がった。ワーカーのログは次のとおり。",
+    "code": "2026-11-30T02:10:03Z POST /v1/messages -> 429\n  retry-after: (なし)\n  {\"type\":\"error\",\n   \"error\":{\"type\":\"rate_limit_error\",\n            \"message\":\"You have reached your API usage limits: ...\",\n            \"details\":{\"error_code\":\"enforced_spend_limit_reached\"}},\n   \"request_id\":\"req_018Ee...\"}\n[worker] RateLimitError -> requeue (attempt 37) backoff=8s",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "指数バックオフの上限を延ばして再試行の間隔を広げ、制限が回復するのを待ちながらジョブを続行させる。",
+      "支出上限を示すエラーコードなら再試行をやめてジョブを止め、上限の引き上げを依頼する。",
+      "ワークスペースのレート制限を下げて毎分の送信量を抑え、レート制限に当たらない速度で処理を流し続ける。",
+      "要求を Message Batches API に移し、Messages API のレート制限とは別の枠で処理を続けさせる。"
+    ],
+    "answer": [1],
+    "why": [
+      "支出上限による 429 は時間がたっても回復せず、アクセスが再開するまで失敗し続けるため、待ち時間を延ばしても無駄な再試行が続くだけです。",
+      "正解。月次の支出上限に達した 429 は `retry-after` を持たず、`error.details.error_code` が `enforced_spend_limit_reached` になります。再試行を止めて通知し、上限の引き上げなどで対処します。",
+      "原因は毎分の量ではなく月の支出上限なので、送信速度を落としても 429 は解消しません。",
+      "支出上限に達すると API の利用そのものが止まるため、Batches API に移しても処理は再開できません。"
+    ],
+    "explanation": "429 の `rate_limit_error` には、レート制限、急増を抑えるランプ制限、利用ティアの月次支出上限など複数の原因があります。Messages API では `error.details.error_code` で原因を区別でき、支出上限なら `enforced_spend_limit_reached`、ランプ制限なら `ramp_limit_exceeded` です。支出上限の 429 には `retry-after` ヘッダーがなく、SDK の自動再試行も含めて、翌月のアクセス再開か上限の引き上げまで失敗し続けます。したがって 429 を一律に「待てば直る」と扱う再試行ロジックは危険で、エラーコードで分岐し、回復しない原因では早く止めて人に知らせる設計にします。送信速度の調整や別 API への移行は、原因がレート制限のときの対策です。",
+    "takeaway": "429 は `error_code` で原因を分け、支出上限なら再試行せず止めて知らせる。",
+    "diagram": {
+      "caption": "429 を受けたら error_code で原因を分け、原因ごとに再試行するか止めるかを決める。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='429 は error_code で支出上限・ランプ制限・通常のレート制限に分け、それぞれ別の対応をとる'><defs><marker id='m-dp-d2-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='87' width='130' height='36' rx='8'/><text x='85' y='110' text-anchor='middle'>429 を受信</text><rect class='hlb' x='190' y='87' width='170' height='36' rx='8'/><text x='275' y='110' text-anchor='middle'>error_code を確認</text><line x1='150' y1='105' x2='188' y2='105' stroke='currentColor' marker-end='url(#m-dp-d2-001)'/><rect class='okb' x='400' y='25' width='220' height='36' rx='8'/><text x='510' y='48' text-anchor='middle'>支出上限 → 止めて通知</text><rect class='box' x='400' y='87' width='220' height='36' rx='8'/><text x='510' y='110' text-anchor='middle'>ランプ → 段階的に増やす</text><rect class='box' x='400' y='149' width='220' height='36' rx='8'/><text x='510' y='172' text-anchor='middle'>通常 → retry-after 待ち</text><line x1='360' y1='105' x2='398' y2='43' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-001)'/><line x1='360' y1='105' x2='398' y2='105' stroke='currentColor' marker-end='url(#m-dp-d2-001)'/><line x1='360' y1='105' x2='398' y2='167' stroke='currentColor' marker-end='url(#m-dp-d2-001)'/><text x='510' y='202' text-anchor='middle' class='s'>支出上限の 429 には retry-after が無い</text></svg>"
+    },
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" },
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d2-002",
+    "domain": "D2",
+    "topic": "再試行を何層にも重ねると過負荷時に要求が増幅する",
+    "type": "single",
+    "scenario": "API で回答を生成するサービスで、広い範囲の 529 `overloaded_error` が起きた時間帯に、ユーザーの要求数は平常どおりなのに API への送信数が数十倍に跳ね上がり、復旧後もしばらくキューが詰まった。呼び出し部分のコードは次のとおり。",
+    "code": "client = anthropic.Anthropic(max_retries=5)        # SDK の再試行\n\n@retry(stop=stop_after_attempt(4), wait=wait_fixed(1))  # 自前の再試行\ndef generate(req):\n    return client.messages.create(**req)\n\n# キューワーカー: 例外で終わったジョブを最大 3 回まで再投入",
+    "question": "この問題を最も直接的に直す変更はどれか。",
+    "choices": [
+      "自前の再試行の待ち時間を 1 秒から 0.2 秒に縮め、過負荷が解けた直後に素早く成功させる。",
+      "SDK の `max_retries` を 10 に上げ、自前の再試行を減らしても成功するまで十分に粘れるようにする。",
+      "529 を受けたら別のワークスペースの API キーに切り替え、同じ要求をすぐに送り直させる。",
+      "再試行を SDK の1層にまとめ、回数の上限と `retry-after` などに従う待ちを SDK に任せる。"
+    ],
+    "answer": [3],
+    "why": [
+      "待ち時間を縮めると過負荷のさなかに送信がさらに集中し、増幅を悪化させます。",
+      "SDK の回数を上げても外側の2層の再試行が残る限り掛け算の増幅は続き、むしろ悪化します。",
+      "529 は API 全体の高負荷で起きるもので、ワークスペースを替えても過負荷は避けられず、送信が増えるだけです。",
+      "正解。SDK・関数・キューの3層がそれぞれ再試行すると試行回数が掛け算で増えます。再試行は1層に集約し、上限と待ちの指示に従わせます。"
+    ],
+    "explanation": "SDK は既定で失敗した要求を最大2回まで再試行し、`x-should-retry` ヘッダーがあればそれに従い、`retry-after` があればその秒数だけ待ち、なければ指数バックオフを使います。この例ではその外側に固定間隔の再試行と、キューの再投入が重なっており、1つのユーザー要求が最大で 6×4×3 回の送信になり得ます。過負荷のときに送信を増やすと、自分のサービスの回復も遅れます。再試行は1か所で、回数の上限、指数バックオフ、サーバーの指示（`retry-after`、`x-should-retry`）に従う形にまとめるのが基本です。キュー側は再試行ではなく、失敗したジョブを保留や通知に回す役割に絞ると見通しがよくなります。",
+    "takeaway": "再試行は1層に集約し、回数上限とサーバーの待ち指示に従わせる。",
+    "refs": [
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d2-003",
+    "domain": "D2",
+    "topic": "ストリーム途中のエラーを未完了として扱い再開する",
+    "type": "multi",
+    "scenario": "Python SDK のストリーミングで `claude-opus-5-5` に長いレポートを書かせている。混雑する時間帯に、途中まで届いた文章が「完成したレポート」として保存される事故が起きた。トレースと処理コードは次のとおり。",
+    "code": "HTTP 200  (stream start)\nevent: content_block_delta  ... (約 3,000 字ぶん)\nevent: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n# アプリ側\ntext = \"\"\ntry:\n    with client.messages.stream(**req) as s:\n        for chunk in s.text_stream:\n            text += chunk\nexcept anthropic.APIStatusError:\n    pass\nsave_report(text)   # 例外でも保存してしまう",
+    "question": "この障害への対応として適切なものを2つ選べ。",
+    "choices": [
+      "ストリーム途中のエラーは SDK が自動で再試行しないため、例外を捕まえて未完了として扱い自前で回復させる。",
+      "HTTP 200 で始まった応答は成功が確定しているため、受信済みの部分を完成した回答として保存してよい。",
+      "途中まで受け取った文章を assistant メッセージに置いて送り直し、Opus 5.5 にその続きから書かせる。",
+      "受信済みの文章を user メッセージに入れて続きを書くよう指示し、最後の text ブロックから再開させる。",
+      "途中で切れた tool_use ブロックの入力を保存しておき、再開時にそのブロックの続きから生成させる。"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。ストリームでは 200 の後でもエラーイベントが届くことがあり、SDK はストリーム内のエラーを再試行しません。例外を未完了として扱い、再試行か再開を自分で行います。",
+      "200 の後でも `overloaded_error` などのエラーイベントが届くので、200 は完了の保証になりません。",
+      "Claude 4.6 以降のモデルでは、部分的な応答を assistant メッセージに置く方法ではなく、user メッセージで続きを指示する方法を使います。",
+      "正解。Claude 4.6 以降では、受信済みの部分を user メッセージに入れて続きを指示します。再開できるのは最後の text ブロックからです。",
+      "tool_use と thinking のブロックは途中から回復できないため、切れたブロックの続きを生成させることはできません。"
+    ],
+    "explanation": "ストリーミングでは HTTP 200 を返した後に `event: error` が届くことがあり、通常の HTTP エラー処理には乗りません。SDK を使う場合はストリームが終了して例外になり、SDK はストリーム内のエラーを自動で再試行しません。回復の手順は、受信済みの内容を保存し、続きを求める新しい要求を作り、ストリームを再開する、の3段です。Claude 4.6 以降のモデルでは部分応答を assistant メッセージに置くのではなく、user メッセージに部分応答と「続きから書いて」という指示を入れます。tool_use や thinking のブロックは部分的に回復できないので、再開は最新の text ブロックからになります。",
+    "takeaway": "ストリーム途中のエラーは自前で検知し、4.6 以降は user メッセージで続きを指示して再開する。",
+    "diagram": {
+      "caption": "200 の後に届くエラーを未完了として扱い、受信済みの部分を user メッセージに入れて続きを書かせる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='ストリーム途中のエラーを検知し、受信済みの部分を保存して user メッセージで続きを依頼する'><defs><marker id='m-dp-d2-003' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='30' width='130' height='40' rx='8'/><text x='85' y='55' text-anchor='middle'>HTTP 200</text><rect class='box' x='180' y='30' width='130' height='40' rx='8'/><text x='245' y='55' text-anchor='middle'>text の差分</text><rect class='ngb' x='340' y='30' width='130' height='40' rx='8'/><text x='405' y='55' text-anchor='middle'>error イベント</text><rect class='hlb' x='500' y='30' width='120' height='40' rx='8'/><text x='560' y='55' text-anchor='middle'>未完了と判定</text><line x1='150' y1='50' x2='178' y2='50' stroke='currentColor' marker-end='url(#m-dp-d2-003)'/><line x1='310' y1='50' x2='338' y2='50' stroke='currentColor' marker-end='url(#m-dp-d2-003)'/><line x1='470' y1='50' x2='498' y2='50' stroke='currentColor' marker-end='url(#m-dp-d2-003)'/><rect class='box' x='340' y='120' width='280' height='40' rx='8'/><text x='480' y='145' text-anchor='middle'>受信済みの部分を保存</text><rect class='okb' x='20' y='120' width='290' height='40' rx='8'/><text x='165' y='145' text-anchor='middle'>user メッセージで続きを依頼</text><line x1='560' y1='70' x2='560' y2='118' stroke='currentColor' marker-end='url(#m-dp-d2-003)'/><line x1='340' y1='140' x2='312' y2='140' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-003)'/><text x='320' y='190' text-anchor='middle' class='s'>SDK はストリーム内のエラーを再試行しない</text></svg>"
+    },
+    "refs": [
+      { "t": "Streaming messages", "u": "https://platform.claude.com/docs/en/build-with-claude/streaming" },
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d2-004",
+    "domain": "D2",
+    "topic": "長時間の要求はストリーミングか Batches API で受ける",
+    "type": "single",
+    "scenario": "社内の文書変換サービスが、大きな `max_tokens` を指定した非ストリーミングの要求で長い変換結果を受け取っている。社内プロキシを経由する環境でだけ、十数分後に応答のないまま接続が切れる失敗が散発し、API 側の `request-id` も手元に残っていない。設定は次のとおり。",
+    "code": "client = anthropic.Anthropic()\nresp = client.messages.create(\n    model=\"claude-sonnet-5-5\",\n    max_tokens=64000,\n    messages=[{\"role\": \"user\", \"content\": convert_prompt}],\n)   # stream は使っていない",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "`max_tokens` を小さくして出力を短く切り、OTPM の消費も抑えて応答が早く返るようにする。",
+      "SDK の `max_retries` を増やし、接続が切れた要求を自動で何度も送り直させて成功率を上げる。",
+      "ストリーミングで受け取るか Message Batches API に移し、長く無通信になる接続をなくす。",
+      "クライアント側のタイムアウトを大きく延ばし、プロキシに切られても応答を待ち続けられるようにする。"
+    ],
+    "answer": [2],
+    "why": [
+      "`max_tokens` は OTPM の計算に使われず、小さくすると必要な変換結果が途中で切れるだけです。",
+      "切れる原因は無通信の接続をネットワーク機器が落とすことなので、送り直しても同じ所で切れ、待ち時間と費用が増えます。",
+      "正解。大きな `max_tokens` を使う長い要求は、ストリーミングで少しずつ受け取るか、結果をポーリングで取れる Batches API で処理するのが推奨です。",
+      "プロキシが無通信の接続を切ってしまう以上、クライアントが長く待っても応答は届きません。"
+    ],
+    "explanation": "長い出力を非ストリーミングで待つと、応答が返るまで接続上にデータが流れず、ネットワークによっては一定時間後に無通信の接続が切られます。公式ドキュメントは、ストリーミングか Message Batches API を使わずに大きな `max_tokens` を指定することを避けるよう勧めています。ストリーミングならイベントが継続的に届き、Batches API なら途切れない接続を前提にせず結果をポーリングで取得できます。直接 API を呼ぶ実装では TCP keep-alive の設定も影響を和らげます。なお OTPM は実際に生成されたトークンで数えられ、`max_tokens` は計算に入りません。",
+    "takeaway": "大きな `max_tokens` の長い要求は、ストリーミングか Batches API で受ける。",
+    "refs": [
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" },
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" }
+    ]
+  },
+  {
+    "id": "d2-005",
+    "domain": "D2",
+    "topic": "x-should-retry に従い、request-id を添えて調査する",
+    "type": "single",
+    "scenario": "ある決済チームは SDK を使わず、自前の HTTP クライアントで Messages API を呼んでいる。特定の要求で 500 が返り、自前のゲートウェイが一律に6回まで送り直した結果、遅延が大きく伸びた。ログは次のとおり。",
+    "code": "POST /v1/messages -> 500\n  x-should-retry: false\n  request-id: req_011CTq...\n  {\"type\":\"error\",\n   \"error\":{\"type\":\"api_error\",\"message\":\"Internal server error\"},\n   \"request_id\":\"req_011CTq...\"}\n[gateway-retry] attempt 2/6 -> 500\n[gateway-retry] attempt 3/6 -> 500",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "`x-should-retry` が false なら送り直さず、`request-id` を記録して続くならサポートに伝える。",
+      "500 は一時的な内部エラーなので、再試行回数を増やしてバックオフを短くし、成功するまで何度も送り続ける。",
+      "500 を 529 と同じ過負荷とみなし、別のモデルへ切り替えて同じ要求をすぐに送り直し応答を得る。",
+      "要求の形式に問題があるとみなし、パラメータを1つずつ外しながら原因の項目を絞り込んで要求を直す。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。500 の応答で `x-should-retry` が false なら再試行しません。続く場合は `request-id` を添えてサポートに連絡するのが公式の手順です。",
+      "サーバーが再試行しないよう指示しているので、回数を増やしても失敗が重なり遅延が伸びるだけです。",
+      "500 の `api_error` は内部エラーで、529 の過負荷とは別のものです。モデルを替えて送り直すのは原因に沿った対応ではありません。",
+      "要求の形式の問題は 400 の `invalid_request_error` で返ります。500 から要求の形式を疑うのは筋違いです。"
+    ],
+    "explanation": "500 `api_error` は Anthropic 側の予期しない内部エラーです。公式ドキュメントは、応答の `x-should-retry` ヘッダーが `false` なら再試行しないこと、続く場合は request ID を添えてサポートに連絡することを示しています。SDK は `x-should-retry` があればそれに従いますが、SDK を使わない実装では自分でこのヘッダーと `retry-after` を読み、バックオフと回数上限を実装する必要があります。すべての応答に `request-id` ヘッダーがあり、エラー本文の `request_id` と同じ値なので、成功時も含めてログに残しておくと調査が早くなります。",
+    "takeaway": "自前クライアントでは `x-should-retry` と `retry-after` を読み、`request-id` を必ず記録する。",
+    "refs": [
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d2-006",
+    "domain": "D2",
+    "topic": "ランプ制限の 429 は送信量を段階的に増やして避ける",
+    "type": "single",
+    "scenario": "数週間ほとんど使っていなかったモデルで、新しい定時ジョブが 9:00 に数千件の要求を数秒で一斉に送り始めた。Console の使用量グラフでは ITPM・OTPM とも上限よりかなり下なのに、開始直後から 429 が多発した。ログは次のとおり。",
+    "code": "09:00:04 POST /v1/messages -> 429\n  retry-after: 12\n  {\"type\":\"error\",\n   \"error\":{\"type\":\"rate_limit_error\",\n            \"message\":\"... ramp limit ... step ...\",\n            \"details\":{\"error_code\":\"ramp_limit_exceeded\"}}}\n09:00:04 同様の 429 が 1,240 件",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "Console から上位の利用ティアを申請して ITPM と OTPM の上限を上げ、同じ速度で一斉送信を続ける。",
+      "429 を受けた要求をすぐに並列で送り直し、枠が空いた瞬間に確保して処理の遅れを取り戻させる。",
+      "`retry-after` 以上待ち、成功する量で保ってから1分に1ステップ以内で送信量を段階的に増やす。",
+      "要求を複数のワークスペースに振り分け、ワークスペースごとの枠を使って一斉送信の量を確保する。"
+    ],
+    "answer": [2],
+    "why": [
+      "ランプ制限はレート制限より下でも急な増加に対してかかるため、上限を上げても一斉送信なら同じ 429 が起きます。",
+      "急増が原因なので、すぐに並列で送り直すとさらに急な増加になり、429 が増えるだけです。",
+      "正解。ランプ制限は直近のピークに1ステップを足した量までしか増やせません。`retry-after` を守り、送信を均等にならして段階的に増やします。",
+      "ランプ制限は組織単位で、組織全体の上限も常に適用されるため、ワークスペースを分けても急増の扱いは変わりません。"
+    ],
+    "explanation": "ランプ制限は、組織のモデルごとのトークン使用量が増える速さを抑える仕組みです。上限は最近の1分あたりの最大使用量に1ステップを足した値で、成功した使用量が増えるにつれて上がり、レート制限で頭打ちになります。しばらく使わないと下がるため、久しぶりに一斉送信するとレート制限より下でも 429 になり、`error.details.error_code` は `ramp_limit_exceeded` です。対処は `retry-after` 以上待つこと、成功する水準で保ってから1分に1ステップ以内で増やすこと、定時ジョブやまとめての処理は低い速度で始めて均等に流すことです。上限の引き上げや即時の再送は急増という原因を解消しません。",
+    "takeaway": "ランプ制限の 429 は、送信を均等にならして1分に1ステップずつ増やして避ける。",
+    "diagram": {
+      "caption": "ランプ制限は直近のピークに1ステップずつ足した階段状に上がり、一斉送信はそれを超えて 429 になる。",
+      "svg": "<svg viewBox='0 0 640 215' role='img' aria-label='ランプ制限は階段状に上がり、一斉送信は超えて 429 になるが、段階的に増やせば収まる'><line x1='50' y1='20' x2='50' y2='180' stroke='currentColor'/><line x1='50' y1='180' x2='620' y2='180' stroke='currentColor'/><line x1='50' y1='35' x2='620' y2='35' stroke='currentColor' class='life'/><text x='560' y='28' text-anchor='middle' class='s'>レート制限</text><polyline points='50,150 170,150 170,125 290,125 290,100 410,100 410,75 530,75 530,55 620,55' fill='none' stroke='currentColor' class='hl'/><text x='470' y='95' text-anchor='middle' class='hl-t'>ランプ制限</text><rect class='ngb' x='80' y='70' width='40' height='110'/><text x='100' y='130' text-anchor='middle' class='ng-t'>429</text><text x='100' y='62' text-anchor='middle'>一斉送信</text><rect class='okb' x='190' y='130' width='30' height='50'/><rect class='okb' x='310' y='105' width='30' height='75'/><rect class='okb' x='430' y='80' width='30' height='100'/><rect class='okb' x='550' y='60' width='30' height='120'/><text x='320' y='202' text-anchor='middle' class='ok-t'>1分に1ステップ以内で増やす</text><text x='590' y='202' text-anchor='middle' class='s'>時間</text></svg>"
+    },
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" }
+    ]
+  },
+  {
+    "id": "d2-007",
+    "domain": "D2",
+    "topic": "キャッシュ読み取りは ITPM に数えられない",
+    "type": "single",
+    "scenario": "約 15 万トークンの製品マニュアルを system に入れて質問に答えるサービスが、利用者の増加に伴って ITPM の 429 を頻繁に受けるようになった。要求の組み立てと、ある要求の `usage` は次のとおり。",
+    "code": "system = [\n  {\"type\": \"text\", \"text\": f\"現在時刻: {now_iso()}\"},      # 毎回変わる\n  {\"type\": \"text\", \"text\": MANUAL_150K,\n   \"cache_control\": {\"type\": \"ephemeral\"}},\n]\n\n# usage\n{\"input_tokens\": 64,\n \"cache_creation_input_tokens\": 150210,\n \"cache_read_input_tokens\": 0, ...}   # どの要求でも同様",
+    "question": "スループットを最も効果的に改善する変更はどれか。",
+    "choices": [
+      "マニュアルを Files API に一度だけ上げて `file_id` で参照させ、毎回の入力トークンを数えさせない。",
+      "時刻を cache breakpoint より後ろへ移して前方を毎回同一にし、マニュアルをキャッシュから読ませる。",
+      "`cache_control` に `ttl: \"1h\"` を指定し、キャッシュの寿命を延ばして書き込みの回数を減らさせる。",
+      "system のすべてのブロックに `cache_control` を付け、変化する時刻のブロックもキャッシュさせる。"
+    ],
+    "answer": [1],
+    "why": [
+      "ファイルを参照しても、その内容はモデルへの入力として処理されるので、入力トークンが ITPM から消えるわけではありません。",
+      "正解。毎回変わる時刻が前方にあるため、毎回キャッシュの書き込みになっています。変化する部分を後ろへ移せばキャッシュ読み取りになり、読み取りは ITPM に数えられません。",
+      "前方の時刻が毎回変わる限り一致する前方部分がないので、寿命を延ばしてもキャッシュには当たりません。",
+      "時刻のブロックは毎回内容が違うため、キャッシュしても次の要求では一致せず、後ろのマニュアルも読み取りになりません。"
+    ],
+    "explanation": "キャッシュは `tools` → `system` → `messages` の順の前方一致で、印を付けたブロックまでが 100% 同一でないと当たりません。この例では先頭の時刻が毎回変わるため、毎回 15 万トークンがキャッシュ書き込み（`cache_creation_input_tokens`）になり、書き込みは ITPM に数えられます。既定の ITPM は `input_tokens` と `cache_creation_input_tokens` だけを数え、`cache_read_input_tokens` は数えないので、変化する部分を最後の breakpoint より後ろへ移すとマニュアルが読み取りになり、同じ上限で処理できる量が大きく増えます。読み取りは料金も基本の入力単価より安くなります。キャッシュ率は Console の Usage ページで確認できます。",
+    "takeaway": "変化する内容は breakpoint の後ろへ置き、読み取りにして ITPM の枠を空ける。",
+    "diagram": {
+      "caption": "先頭の時刻が変わると毎回書き込みになり、後ろへ移せばマニュアルが読み取りになって ITPM に数えられない。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='時刻を先頭に置くと毎回キャッシュ書き込みになり、後ろへ移すとマニュアルが読み取りになる'><text x='20' y='35' class='b'>変更前</text><rect class='ngb' x='100' y='15' width='130' height='32' rx='6'/><text x='165' y='36' text-anchor='middle'>時刻（毎回変化）</text><rect class='box' x='240' y='15' width='250' height='32' rx='6'/><text x='365' y='36' text-anchor='middle'>マニュアル 15万トークン</text><text x='560' y='36' text-anchor='middle' class='ng-t'>毎回書き込み</text><text x='20' y='115' class='b'>変更後</text><rect class='okb' x='100' y='95' width='250' height='32' rx='6'/><text x='225' y='116' text-anchor='middle'>マニュアル 15万トークン</text><line x1='355' y1='88' x2='355' y2='134' stroke='currentColor' class='hl'/><rect class='box' x='360' y='95' width='130' height='32' rx='6'/><text x='425' y='116' text-anchor='middle'>時刻・質問</text><text x='560' y='116' text-anchor='middle' class='ok-t'>読み取り</text><text x='355' y='155' text-anchor='middle' class='hl-t'>cache breakpoint</text><text x='320' y='188' text-anchor='middle' class='s'>ITPM に数えるのは書き込みと breakpoint 後の入力だけ</text></svg>"
+    },
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" },
+      { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+    ]
+  },
+  {
+    "id": "d2-008",
+    "domain": "D2",
+    "topic": "レート制限の数え方を容量計画に正しく使う",
+    "type": "multi",
+    "scenario": "容量計画の見直しで、あるサービスの直近1週間の Console の指標を確認した。チームは処理量を倍にする計画を立てている。指標は次のとおり。",
+    "code": "model: claude-sonnet-5-5\nITPM limit                    : 2,000,000\npeak uncached input / min     : 1,950,000\ncache rate (input)            : 12%\nOTPM limit                    : 400,000\npeak output / min             : 210,000\navg max_tokens / avg output   : 32,000 / 900\ninference_geo                 : us と global を併用",
+    "question": "この見直しにおける理解として正しいものを2つ選べ。",
+    "choices": [
+      "制限は毎分の0秒に一斉にリセットされるため、分が切り替わった直後に要求をまとめて送ると効率がよい。",
+      "`cache_read_input_tokens` は ITPM に数えないため、キャッシュ率を上げると多く処理できる。",
+      "`max_tokens` を大きく取るほど OTPM の見積もりが増えるため、出力の上限は最小限まで絞っておくべきである。",
+      "ワークスペースごとの上限の合計が組織の上限を超えるよう設定すれば、組織全体の処理量を増やせる。",
+      "`inference_geo` の us と global は同じ枠を使うため、地域を分けても上限は増えない。"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "API はトークンバケット方式で、容量は固定の時刻に戻るのではなく連続的に補充されます。短い間隔でも制限がかかるため、まとめて送ると 429 になりやすくなります。",
+      "正解。既定の ITPM はキャッシュされていない入力と書き込みだけを数えます。キャッシュ率 12% は改善の余地が大きく、上限に近い ITPM を下げられます。",
+      "OTPM は実際に生成されたトークンで数えられ、`max_tokens` は計算に入りません。上限を絞っても OTPM には効かず、出力が切れる危険だけが増えます。",
+      "ワークスペースの上限は組織の上限の内側で配分するもので、合計が上回っても組織全体の上限は常に適用されます。",
+      "正解。レート制限はすべての `inference_geo` の値で共有され、us と global は同じ枠から消費します。"
+    ],
+    "explanation": "Messages API のレート制限は RPM・ITPM・OTPM で測られ、トークンバケット方式で連続的に補充されます。60 RPM が毎秒1件として適用されるように、短い間隔でも制限がかかります。ITPM はキャッシュされていない入力と書き込みだけを数えるので、この指標ではキャッシュ率を上げることが倍増計画の最初の手段になります。OTPM は実際の出力だけで数え、`max_tokens` を大きくしても不利になりません。ワークスペースの上限や `inference_geo` の使い分けでは組織の枠は増えないため、足りなければ上位の上限を申請します。",
+    "takeaway": "ITPM はキャッシュ読み取りを数えず、OTPM は `max_tokens` を数えない。",
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" }
+    ]
+  },
+  {
+    "id": "d2-009",
+    "domain": "D2",
+    "topic": "バッチの結果は custom_id で要求と突き合わせる",
+    "type": "single",
+    "scenario": "数万件の文書の要約を Message Batches API で処理するようにしたところ、一部の要約が別の文書に紐づいて保存されているという報告が入った。結果を保存するコードは次のとおり。",
+    "code": "reqs = [{\"custom_id\": f\"doc-{d.id}\",\n         \"params\": build_params(d)} for d in docs]\nbatch = client.messages.batches.create(requests=reqs)\n# ... processing_status が ended になるまで待つ ...\nresults = list(client.messages.batches.results(batch.id))\nfor doc, r in zip(docs, results):\n    save_summary(doc.id, r.result.message.content[0].text)",
+    "question": "この問題を最も直接的に直す変更はどれか。",
+    "choices": [
+      "結果を受け取った順のまま保存せず、作成時刻の順に並べ替えてから文書の一覧と順番に対応づける。",
+      "1つのバッチに入れる要求の数を小さく分け、処理の並列度を下げて結果の順序の乱れを起きにくくする。",
+      "`results_url` から結果のファイル全体を一度にダウンロードし、ファイル内の行の順番で対応づける。",
+      "各結果の `custom_id` から文書 ID を取り出して保存先を決め、並び順には頼らない。"
+    ],
+    "answer": [3],
+    "why": [
+      "結果の順序は作成時の要求の順に一致する保証がなく、並べ替えの基準にできる順序もないため、ずれは解消しません。",
+      "バッチを小さくしても結果の順序が保証されるわけではなく、ずれが起きる可能性は残ります。",
+      "ダウンロードの方法を変えても、ファイル内の結果が要求の順に並ぶ保証はありません。",
+      "正解。バッチの結果は任意の順で返り、要求の順とは一致しないことがあります。要求と結果は必ず `custom_id` で突き合わせます。"
+    ],
+    "explanation": "Message Batches API は要求を並行して処理するため、結果は任意の順で返り、作成時の要求の順と一致しないことがあります。公式ドキュメントは、結果と要求を正しく対応づけるには常に `custom_id` を使うよう求めています。`custom_id` は要求ごとに一意で、英数字・ハイフン・アンダースコアの 1〜64 文字です。また結果には `succeeded` 以外に `errored`・`canceled`・`expired` があるので、`content[0].text` を読む前に結果の種類も確認します。結果は大きくなり得るため、一括ダウンロードではなくストリームで読み進めるのが推奨です。",
+    "takeaway": "バッチの結果は順序に頼らず、`custom_id` で要求と対応づける。",
+    "diagram": {
+      "caption": "結果は要求と違う順で返るため、並び順ではなく custom_id で対応づける。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='バッチの結果は要求と違う順で返るので custom_id で対応づける'><defs><marker id='m-dp-d2-009' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='110' y='25' text-anchor='middle' class='b'>要求の順</text><rect class='box' x='40' y='40' width='140' height='34' rx='6'/><text x='110' y='62' text-anchor='middle'>doc-1</text><rect class='box' x='40' y='90' width='140' height='34' rx='6'/><text x='110' y='112' text-anchor='middle'>doc-2</text><rect class='box' x='40' y='140' width='140' height='34' rx='6'/><text x='110' y='162' text-anchor='middle'>doc-3</text><text x='530' y='25' text-anchor='middle' class='b'>結果の順</text><rect class='okb' x='460' y='40' width='140' height='34' rx='6'/><text x='530' y='62' text-anchor='middle'>doc-2</text><rect class='okb' x='460' y='90' width='140' height='34' rx='6'/><text x='530' y='112' text-anchor='middle'>doc-3</text><rect class='okb' x='460' y='140' width='140' height='34' rx='6'/><text x='530' y='162' text-anchor='middle'>doc-1</text><line x1='180' y1='57' x2='458' y2='157' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-009)'/><line x1='180' y1='107' x2='458' y2='57' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-009)'/><line x1='180' y1='157' x2='458' y2='107' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-009)'/><text x='320' y='192' text-anchor='middle' class='hl-t'>custom_id で突き合わせる</text></svg>"
+    },
+    "refs": [
+      { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" }
+    ]
+  },
+  {
+    "id": "d2-010",
+    "domain": "D2",
+    "topic": "バッチの結果の種類ごとに後処理を分ける",
+    "type": "single",
+    "scenario": "8 万件の分類を毎晩 Message Batches API で処理している。ある夜のバッチが終わったとき、`request_counts` と errored の内訳は次のとおりだった。担当者は翌朝までに欠けた分を埋めたい。",
+    "code": "processing_status: ended\nrequest_counts:\n  succeeded: 78900\n  errored:     600   # invalid_request_error 580 / api_error 20\n  canceled:      0\n  expired:     500\n\n# invalid_request_error の例: \"max_tokens: 0 is not supported in a batch\"",
+    "question": "最も適切な後処理はどれか。",
+    "choices": [
+      "期限切れと内部エラーの要求は新しいバッチで送り直し、検証エラーの要求は内容を直してから送る。",
+      "errored と expired の要求もすでに課金されているため、費用を抑えるため送り直さず欠損として記録する。",
+      "8 万件すべてを新しいバッチで送り直し、成功済みの結果も上書きして取りこぼしが無いことを保証する。",
+      "invalid_request_error も一時的な失敗とみなし、同じ内容のまま次のバッチへまとめて送り直させる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。期限切れと内部エラーの要求は送り直せば成功し得ます。検証エラーは同じ内容では必ず失敗するので、要求を直してから送ります。",
+      "errored・canceled・expired の要求は課金されないため、費用を理由に欠損のままにする必要はありません。",
+      "成功した 78,900 件まで送り直すと、同じ処理に二重の費用がかかり、処理時間も無駄になります。",
+      "検証エラーは要求の形式の問題なので、同じ内容で送り直しても同じエラーになります。"
+    ],
+    "explanation": "バッチの結果は `succeeded`・`errored`・`canceled`・`expired` の4種類で、`succeeded` 以外は課金されません。`expired` は 24 時間の期限までにモデルへ送られなかった要求で、混雑時に増えることがあり、送り直せば処理されます。`errored` は無効な要求と内部エラーを含むので、エラーの種類で分け、内部エラーは送り直し、`invalid_request_error` は要求を直します。バッチの各要求の `params` は非同期に検証され、エラーはバッチ全体の処理が終わってから返るため、新しい要求の形は先に Messages API で1件試すのが推奨です。なお `max_tokens: 0` はバッチ内では使えません。",
+    "takeaway": "バッチの結果は種類で分け、期限切れと内部エラーは送り直し、検証エラーは直してから送る。",
+    "refs": [
+      { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" }
+    ]
+  }
+]
