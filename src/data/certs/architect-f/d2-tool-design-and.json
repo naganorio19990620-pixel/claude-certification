@@ -1,1 +1,540 @@
-[]
+[
+  {
+    "id": "d2-001",
+    "domain": "D2",
+    "topic": "似たツールの説明で境界を書き分ける",
+    "type": "single",
+    "scenario": "EC サイトの問い合わせ対応エージェントに、注文を扱うツールが2つある。利用者が「注文番号 A-20931 の配送状況は？」と聞くと、エージェントは `lookup_order` ではなく `search_orders` を呼び、他の顧客の似た番号の注文まで候補に挙げてしまうことが多い。",
+    "code": "[\n  {\n    \"name\": \"search_orders\",\n    \"description\": \"Searches orders.\",\n    \"input_schema\": { \"type\": \"object\",\n      \"properties\": { \"query\": { \"type\": \"string\" } } }\n  },\n  {\n    \"name\": \"lookup_order\",\n    \"description\": \"Gets order info.\",\n    \"input_schema\": { \"type\": \"object\",\n      \"properties\": { \"id\": { \"type\": \"string\" } } }\n  }\n]",
+    "question": "ツールの取り違えを最も直接的に減らす変更はどれか。",
+    "choices": [
+      "システムプロンプトに「注文番号があれば lookup_order を使う」と1行足し、ツール定義は据え置く。",
+      "2つを1つの `order_tool` に統合し、説明は短いまま `mode` 引数で動作を切り替えさせる。",
+      "両ツールの説明に用途・入力形式・返す内容・使うべきでない場面を書き分け、境界を明示する。",
+      "`lookup_order` が失敗したら `search_orders` を自動で呼ぶフォールバックをツール側に入れる。"
+    ],
+    "answer": [2],
+    "why": [
+      "1つの場面には効いても、ツール定義そのものが曖昧なままなので、別の言い回しや別の場面で同じ取り違えが起きます。",
+      "統合自体は選択肢を減らしますが、説明が短いままでは `mode` の使い分けがまた曖昧になり、問題が引数に移るだけです。",
+      "正解。公式ドキュメントは詳細な説明をツール性能で最も重要な要素とし、何をするか・いつ使い、いつ使わないか・各引数の意味を書くよう勧めています。",
+      "取り違えた後の後始末であり、`search_orders` が先に呼ばれて他顧客の注文が並ぶという症状は直りません。"
+    ],
+    "explanation": "Claude は tool 定義の `name`・`description`・`input_schema` を読んで、どのツールをいつ呼ぶかを決めます。説明が1文しかないと、2つのツールの違い（番号で1件を取得するのか、条件で複数を探すのか）が読み取れず、取り違えが起きます。公式のベストプラクティスは、何をするか、いつ使い（いつ使わないか）、各引数の意味、返さない情報などの注意点を、1ツールあたり少なくとも3〜4文で書くことです。たとえば `lookup_order` には「注文番号（A- で始まる）が分かっているときに1件を返す」、`search_orders` には「番号が不明なときに条件で探す。番号が分かっているときは使わない」と書き分けます。プロンプトでの補足やフォールバックは補助にはなっても、定義の曖昧さという原因を残します。",
+    "takeaway": "ツールの取り違えは、まず説明に「何をし、いつ使い、いつ使わないか」を書き分けて直す。",
+    "refs": [
+      { "t": "Define tools", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools" },
+      { "t": "Writing effective tools for agents", "u": "https://www.anthropic.com/engineering/writing-tools-for-agents" }
+    ]
+  },
+  {
+    "id": "d2-002",
+    "domain": "D2",
+    "topic": "ツールの統合と名前空間",
+    "type": "multi",
+    "scenario": "社内の開発者生産性チームが、チケット管理サービスと社内 CRM の REST API をエンドポイントごとに1つずつツール化し、合計23個のツールをエージェントに渡した。両サービスに `search` という同名のツールがあり、`get_ticket`、`assign_ticket`、`add_ticket_comment` など細かいツールも並ぶ。評価では、別サービスの `search` を呼ぶ誤りと、手順の途中でどのツールを使うか迷う動きが目立った。",
+    "question": "ツール群の設計として効果的な変更を2つ選べ。",
+    "choices": [
+      "関連する更新操作を `action` 引数を持つ少数のツールにまとめ、選択の曖昧さを減らす。",
+      "すべてのツール説明を1文ずつに短縮し、ツール定義が占めるトークンを減らして選択を速く済ませる。",
+      "エンドポイントとの1対1対応を保ったまま、さらに細かいツールに分けて各説明を短くする。",
+      "ツール名にサービス名の接頭辞を付け（`tickets_search` など）、取り違えを防ぐ。",
+      "どれを呼んでも同じ結果になるよう、似たツールの内部実装を共通化して取り違えを無害化する。"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。公式ドキュメントは、操作ごとにツールを作るより `action` 引数で関連操作をまとめるほうが選択の曖昧さが減ると勧めています。",
+      "説明を削ると、どのツールをいつ使うかの手がかりが減り、取り違えはむしろ増えます。説明の詳しさは性能で最も重要な要素です。",
+      "ツールが増えるほど似た選択肢が増え、迷いが大きくなります。API をそのまま包むのではなく、作業の単位で設計し直すべきです。",
+      "正解。複数のサービスにまたがるときはサービス名の接頭辞で名前空間を分けると、ツール選択が一意になります。",
+      "別サービスの検索は対象データが違うので、同じ結果にはできません。取り違えの原因（名前と境界の曖昧さ）も残ります。"
+    ],
+    "explanation": "ツールを API のエンドポイントと1対1で作ると、数が増えて似たものが並び、Claude がどれを使うか迷いやすくなります。公式のガイドは、関連する操作を `action` 引数を持つ少数のツールにまとめること、複数サービスにまたがる場合は `github_list_prs` や `slack_send_message` のようにサービス名を接頭辞に付けることを勧めています。Anthropic の engineering 記事も、すべての API を包むのではなく影響の大きいワークフローに絞り、`asana_search`・`jira_search` のように名前空間で分けるよう述べています。説明を短くする・さらに分割する、といった変更は選択の手がかりを減らす方向に働きます。実務では、統合後も評価タスクで取り違えが減ったかを確かめます。",
+    "takeaway": "ツールは作業単位で少数にまとめ、サービス名の接頭辞で名前空間を分ける。",
+    "diagram": {
+      "caption": "エンドポイントごとの細かいツール群を、少数の統合ツールとサービス接頭辞付きの名前に整理する。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='細かいツールを統合し、サービス名の接頭辞で区別する'><defs><marker id='m-rf-d2-002' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='140' y='26' text-anchor='middle' class='b'>変更前（23個）</text><rect x='20' y='40' width='240' height='30' rx='6' class='ngb'/><text x='140' y='60' text-anchor='middle'>search（2サービスで同名）</text><rect x='20' y='80' width='240' height='30' rx='6' class='ngb'/><text x='140' y='100' text-anchor='middle'>get_ticket / assign_ticket</text><rect x='20' y='120' width='240' height='30' rx='6' class='ngb'/><text x='140' y='140' text-anchor='middle'>add_ticket_comment …</text><line x1='272' y1='95' x2='368' y2='95' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-002)'/><text x='500' y='26' text-anchor='middle' class='b'>変更後（少数）</text><rect x='380' y='40' width='240' height='30' rx='6' class='okb'/><text x='500' y='60' text-anchor='middle'>tickets_search</text><rect x='380' y='80' width='240' height='30' rx='6' class='okb'/><text x='500' y='100' text-anchor='middle'>crm_search</text><rect x='380' y='120' width='240' height='30' rx='6' class='okb'/><text x='500' y='140' text-anchor='middle'>tickets_manage（action）</text><text x='140' y='180' text-anchor='middle' class='ng-t'>取り違え・迷いが起きる</text><text x='500' y='180' text-anchor='middle' class='ok-t'>選択が一意になる</text></svg>"
+    },
+    "refs": [
+      { "t": "Define tools", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools" },
+      { "t": "Writing effective tools for agents", "u": "https://www.anthropic.com/engineering/writing-tools-for-agents" }
+    ]
+  },
+  {
+    "id": "d2-003",
+    "domain": "D2",
+    "topic": "ツールの応答は判断に必要な情報だけ返す",
+    "type": "single",
+    "scenario": "サポートエージェントの `get_customer` ツールは、顧客テーブルの全40列をそのまま返している。長い会話ではコンテキストが早く埋まり、さらにエージェントが返信の中で別の契約の内部 ID を取り違えて案内する誤りが出ている。",
+    "code": "{\n  \"cst_uuid\": \"9f1c2e7a-...\",\n  \"acct_ref\": \"b77e01d4-...\",\n  \"plan_ref\": \"0c4a9f12-...\",\n  \"flg_07\": 1,\n  \"crt_ts\": 1764892800,\n  ... (残り35項目)\n}",
+    "question": "最も適切な改善はどれか。",
+    "choices": [
+      "次の判断に必要な項目だけを返し、内部 UUID ではなく名前など意味の分かる識別子を含める。",
+      "全40列を残したまま `max_tokens` を引き上げ、長い会話でも応答が途中で切れないようにする。",
+      "システムプロンプトに「不要な項目は無視せよ」と書き、ツールの出力形式はそのまま維持する。",
+      "各列の意味を説明した資料をツール結果に毎回添付し、エージェントが自分で項目を選べるようにする。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。公式ガイドは、判断に必要な項目だけを返し、不透明な内部参照ではなく意味のある識別子を返すよう勧めています。",
+      "`max_tokens` は出力の上限で、ツール結果がコンテキストを圧迫する問題や ID の取り違えは解決しません。",
+      "不要な項目はコンテキストに入った時点でトークンを消費し続け、指示だけでは取り違えの原因となる不透明な ID も残ります。",
+      "毎回の結果がさらに大きくなり、コンテキストの圧迫が悪化します。項目の選別はツール側で行うべきです。"
+    ],
+    "explanation": "ツール結果はそのまま Claude のコンテキストに入るため、不要な項目が多いほどトークンを浪費し、重要な情報を見つけにくくなります。公式のベストプラクティスは、次の判断に必要な項目だけを返し、意味が分かり安定した識別子を使うことです。Anthropic の engineering 記事も、低レベルの ID より名前などの自然言語を返すと取り違えが減ると述べ、`response_format` 引数で簡潔版と詳細版を選べるようにする方法を紹介しています。出力上限の引き上げや「無視せよ」という指示は、ツール側の出力設計という原因を残します。実務では、評価のトランスクリプトを見て、エージェントが実際に使っている項目に絞り込みます。",
+    "takeaway": "ツール結果は判断に必要な項目に絞り、不透明な ID より意味の分かる識別子を返す。",
+    "refs": [
+      { "t": "Define tools", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools" },
+      { "t": "Writing effective tools for agents", "u": "https://www.anthropic.com/engineering/writing-tools-for-agents" }
+    ]
+  },
+  {
+    "id": "d2-004",
+    "domain": "D2",
+    "topic": "曖昧な引数名と入力例",
+    "type": "single",
+    "scenario": "社内 IT ヘルプデスクのエージェントに、パスワードを初期化する `reset_password` ツールを渡した。バックエンドは数値のアカウント ID を期待しているが、エージェントは `user` にメールアドレスや表示名を入れて呼ぶことがあり、そのたびに失敗している。",
+    "code": "{\n  \"name\": \"reset_password\",\n  \"description\": \"Resets the password for a user.\",\n  \"input_schema\": {\n    \"type\": \"object\",\n    \"properties\": { \"user\": { \"type\": \"string\" } },\n    \"required\": [\"user\"]\n  }\n}",
+    "question": "最も適切な変更はどれか。",
+    "choices": [
+      "受け取った値がメールか表示名かをバックエンドで推測し、内部で ID に変換して処理を続ける。",
+      "システムプロンプトに「user には常に数値のアカウント ID を渡す」と追記し、スキーマと説明は今のまま保つ。",
+      "`user` を任意の引数に変え、値が無いときは会話中で直近に話題にした社員を対象とみなして初期化を進める。",
+      "引数名を `account_id` に改めて形式と取得元を説明に書き、`input_examples` で例を示す。"
+    ],
+    "answer": [3],
+    "why": [
+      "推測が外れると別人のパスワードを初期化しかねず、破壊的な操作で曖昧な入力を受け入れるのは危険です。",
+      "指示は補助になりますが、`user` という名前自体が曖昧なままなので、ツール定義を読んだ Claude はまた迷います。",
+      "対象を暗黙に決めると、意図しないアカウントを操作する危険が増え、入力の曖昧さもむしろ広がります。",
+      "正解。曖昧さのない引数名と説明で期待する値を明示し、形式が重要な引数には入力例を添えるのが公式の推奨です。"
+    ],
+    "explanation": "Claude は引数名と説明から何を渡すかを判断するため、`user` のような名前ではメール・表示名・ID のどれを入れるべきか分かりません。Anthropic の engineering 記事は、`user` ではなく `user_id` のように曖昧さのない引数名を使い、暗黙の前提を説明に明記するよう勧めています。さらに `input_examples` を使うと、スキーマに適合する具体的な入力例を見せられ、形式に敏感な引数の誤りを減らせます（例はスキーマに合っている必要があり、1例ごとに入力トークンが増えます）。ID の取得元（例: 先に `lookup_account` で調べる）を説明に書くと、手順の誤りも防げます。バックエンドでの推測や暗黙の補完は、破壊的な操作では特に避けるべきです。",
+    "takeaway": "引数名は `account_id` のように一意に読める名前にし、形式は説明と `input_examples` で示す。",
+    "refs": [
+      { "t": "Define tools", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools" },
+      { "t": "Writing effective tools for agents", "u": "https://www.anthropic.com/engineering/writing-tools-for-agents" }
+    ]
+  },
+  {
+    "id": "d2-005",
+    "domain": "D2",
+    "topic": "失敗と「該当なし」を区別して返す",
+    "type": "single",
+    "scenario": "通販のサポートエージェントが使う自社 MCP サーバーの `get_order_history` ツールは、注文データベースへの問い合わせがタイムアウトしたとき、例外を握りつぶして `{\"orders\": []}` を通常の結果として返している。その結果、エージェントは購入実績のある顧客に「ご注文履歴は見つかりませんでした」と案内してしまった。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "データベース問い合わせのタイムアウト値を大幅に延ばし、タイムアウト自体が起きにくくなるようにする。",
+      "タイムアウトは `isError: true` の失敗として返し、種別と再試行可否を本文に含める。",
+      "システムプロンプトに「履歴が空なら少し待って再度呼ぶ」と書き、空の結果を毎回再確認させる。",
+      "タイムアウト時は例外を送出してエージェントの処理全体を止め、利用者に後で再度問い合わせてもらう。"
+    ],
+    "answer": [1],
+    "why": [
+      "発生頻度は下がっても、起きたときに「該当なし」と区別できない設計はそのままで、同じ誤案内が残ります。",
+      "正解。失敗を `isError` で失敗として返せば、Claude は「履歴が0件」という正当な結果と取り違えず、再試行や状況説明を選べます。",
+      "本当に履歴が無い顧客でも毎回呼び直すことになり無駄が増えます。原因はツールが失敗を成功に見せていることです。",
+      "一時的な障害でも会話ごと止めるのはやりすぎです。Agent SDK の自作ツールでは捕捉されない例外もループを止めず、生の例外文が渡るだけです。"
+    ],
+    "explanation": "ツールが失敗を空の成功結果として返すと、Claude にとっては「正しく問い合わせた結果、0件だった」と区別がつきません。MCP のツール結果には失敗を示す `isError` があり、Agent SDK のドキュメントも、失敗を `isError: true` で返すと Claude が失敗に反応できると説明しています。本文には「注文DBの応答がタイムアウトした（一時的・再試行可）」のように種別と次の行動の手がかりを書くと、Claude は再試行するか、利用者に状況を説明するかを判断できます。正当な0件は通常の結果のまま返し、失敗とだけ区別するのがポイントです。タイムアウトの延長やプロンプトでの再確認は、区別できないという原因を残します。",
+    "takeaway": "失敗を空の成功で返さない。`isError` と種別で「該当なし」と「取得できなかった」を分ける。",
+    "diagram": {
+      "caption": "正当な0件は通常の結果、タイムアウトは isError と種別付きの失敗として返し分ける。",
+      "svg": "<svg viewBox='0 0 640 205' role='img' aria-label='取得成功の0件と取得失敗を別の結果として返す'><defs><marker id='m-rf-d2-005' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='220' y='14' width='200' height='32' rx='6' class='box'/><text x='320' y='35' text-anchor='middle'>注文DBへの問い合わせ</text><line x1='280' y1='46' x2='170' y2='84' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-005)'/><line x1='360' y1='46' x2='470' y2='84' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-005)'/><rect x='40' y='86' width='240' height='32' rx='6' class='box'/><text x='160' y='107' text-anchor='middle'>取得成功（0件）</text><rect x='360' y='86' width='240' height='32' rx='6' class='box'/><text x='480' y='107' text-anchor='middle'>タイムアウト・障害</text><line x1='160' y1='118' x2='160' y2='148' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-005)'/><line x1='480' y1='118' x2='480' y2='148' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-005)'/><rect x='40' y='150' width='240' height='36' rx='6' class='okb'/><text x='160' y='173' text-anchor='middle'>通常の結果「該当なし」</text><rect x='360' y='150' width='240' height='36' rx='6' class='hlb'/><text x='480' y='173' text-anchor='middle'>isError＋種別・再試行可否</text></svg>"
+    },
+    "refs": [
+      { "t": "Give Claude custom tools（Agent SDK）", "u": "https://code.claude.com/docs/en/agent-sdk/custom-tools" },
+      { "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" }
+    ]
+  },
+  {
+    "id": "d2-006",
+    "domain": "D2",
+    "topic": "SDK の自作ツールで例外を捕捉して返す",
+    "type": "single",
+    "scenario": "Agent SDK で会員ランクを返す自作ツールを in-process MCP サーバーとして登録した。存在しない顧客 ID で呼ばれると下のように生の例外文が Claude に渡り、Claude は同じ ID で3回呼び直したあと、利用者に「システムエラーです」とだけ伝えた。",
+    "code": "tool(\"get_loyalty_tier\", \"Returns the loyalty tier of a customer.\",\n  { customer_id: z.string() },\n  async (args) => {\n    const c = await db.customers.find(args.customer_id); // 見つからないと undefined\n    return { content: [{ type: \"text\", text: `Tier: ${c.tier}` }] };\n  });\n\n// Claude が受け取ったツール結果\nTypeError: Cannot read properties of undefined (reading 'tier')",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "`query()` 全体を try/catch で囲み、ツールで例外が出たらセッションを終えて人の担当者に回す。",
+      "例外を捕捉して文言を本文に入れ、`isError` は付けずに通常の結果として Claude に読ませる。",
+      "例外を捕捉して `isError: true` を返し、どの ID が見つからず次に何を確かめるべきかを書く。",
+      "例外を握りつぶして空の `content` を成功として返し、Claude が次の手順へ進めるようにする。"
+    ],
+    "answer": [2],
+    "why": [
+      "ハンドラーの例外はエージェントループを止めないため、ここでは捕まりません。仮に止めても、ID の確認で済む場面で会話を打ち切るのはやりすぎです。",
+      "失敗であることが明示されず、Claude が結果を正常なデータとして扱うおそれがあります。失敗は失敗として示すべきです。",
+      "正解。SDK は例外を生の文言のまま渡すだけなので、自分で捕捉して `isError: true` と行動につながる文言を返すと、Claude は ID の確認など適切に回復できます。",
+      "失敗を成功に見せると、Claude は会員ランクが取得できたかのように進み、誤った案内につながります。"
+    ],
+    "explanation": "Agent SDK の in-process MCP サーバーは、ハンドラーで捕捉されなかった例外をエラー結果に変換し、生の例外文を Claude に渡します。エージェントループは止まりませんが、`TypeError: ...` のような文言では、Claude は何が悪く、次に何をすべきか判断できません。公式ドキュメントは、例外を自分で捕捉し `isError: true` を付けて、どのリクエストが失敗し、代わりに何を試すべきかといった文脈を加えるよう勧めています。たとえば「顧客 ID C-123 は存在しません。`lookup_customer` でメールアドレスから ID を確認してください」と返せば、同じ呼び出しの繰り返しを防げます。失敗を通常の結果や空の成功として返すと、誤った前提で処理が進みます。",
+    "takeaway": "自作ツールは例外を自分で捕まえ、`isError: true` と次の行動が分かる文言で返す。",
+    "refs": [
+      { "t": "Give Claude custom tools（Agent SDK）", "u": "https://code.claude.com/docs/en/agent-sdk/custom-tools" },
+      { "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" }
+    ]
+  },
+  {
+    "id": "d2-007",
+    "domain": "D2",
+    "topic": "エラー種別と再試行可否を構造化する",
+    "type": "multi",
+    "scenario": "返金処理エージェントの MCP ツール `refund_order` は、返金額が規定の上限を超えたときも、決済ゲートウェイが一時的に 503 を返したときも、`isError: true` と「Refund failed」だけを返している。ログでは、上限超過の返金を同じ金額で5回呼び直す一方、一時的な 503 では1回で諦めて利用者に「返金できません」と伝える動きが見られた。",
+    "question": "エラー応答の設計として効果的な変更を2つ選べ。",
+    "choices": [
+      "すべての失敗を同じ文言のまま返し、再試行するかはシステムプロンプトの一般的な指示で決めさせる。",
+      "エラー結果に `category` と `retryable` を含め、一時的な失敗かどうかを判別可能にする。",
+      "失敗時も `isError` を付けずに成功として返し、本文の文言だけからエージェント自身に状況を推測させる。",
+      "ツール内部で全失敗を一律10回まで自動再試行し、最後まで失敗したものだけをエージェントに返す。",
+      "規定違反では上限額や人への引き継ぎ方法など、エージェントが次に取れる行動を本文に書いて返す。"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "区別できない文言のままでは、プロンプトの指示をどう書いても、どの失敗が再試行に値するかエージェントには判断できません。",
+      "正解。種別と再試行の可否が結果に含まれていれば、エージェントは一時的な障害だけを再試行し、規定違反を繰り返さなくなります。",
+      "失敗であることすら伝わらず、返金が済んだと誤解されるおそれがあります。失敗は `isError` で示すべきです。",
+      "上限超過のように何度試しても通らない失敗まで再試行し、時間と外部 API への負荷を無駄にします。",
+      "正解。行動につながる文言（何が起き、次に何を試すか）を返すと、エージェントは利用者への説明やエスカレーションへ進めます。"
+    ],
+    "explanation": "エラーを `isError` で返すだけでは、それが「待てば通る一時的な失敗」なのか「何度やっても通らない業務上の拒否」なのかが分かりません。種別（`policy`・`transient` など）と再試行の可否を構造化して返すと、エージェントは一時的な 503 だけを再試行し、上限超過は利用者への説明や人への引き継ぎに切り替えられます。公式ドキュメントも、`failed` のような汎用的な文言ではなく、何が起き、次に何を試すべきかを含めた具体的なエラー文を勧めています（例: `Rate limit exceeded. Retry after 60 seconds.`）。ツール内での一律の自動再試行は、業務上の拒否まで繰り返してしまいます。成功に見せかける返し方は、誤った完了報告につながります。",
+    "takeaway": "エラーには種別・再試行可否・次の行動を含め、エージェントが回復策を選べるようにする。",
+    "diagram": {
+      "caption": "同じ返金ツールの失敗でも、規定違反と一時障害で返す情報を分ける。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='規定違反は再試行不可、一時障害は再試行可として返す'><defs><marker id='m-rf-d2-007' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='230' y='14' width='180' height='32' rx='6' class='box'/><text x='320' y='35' text-anchor='middle'>refund_order</text><line x1='290' y1='46' x2='170' y2='82' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-007)'/><line x1='350' y1='46' x2='470' y2='82' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-007)'/><rect x='40' y='84' width='240' height='56' rx='6' class='hlb'/><text x='160' y='106' text-anchor='middle'>category: policy</text><text x='160' y='128' text-anchor='middle'>retryable: false</text><rect x='360' y='84' width='240' height='56' rx='6' class='hlb'/><text x='480' y='106' text-anchor='middle'>category: transient</text><text x='480' y='128' text-anchor='middle'>retryable: true</text><text x='160' y='170' text-anchor='middle' class='s'>規定違反（上限超過）</text><text x='160' y='192' text-anchor='middle' class='ok-t'>上限と引き継ぎを案内</text><text x='480' y='170' text-anchor='middle' class='s'>ゲートウェイ 503</text><text x='480' y='192' text-anchor='middle' class='ok-t'>待ってから再試行</text></svg>"
+    },
+    "refs": [
+      { "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" },
+      { "t": "Writing effective tools for agents", "u": "https://www.anthropic.com/engineering/writing-tools-for-agents" }
+    ]
+  },
+  {
+    "id": "d2-008",
+    "domain": "D2",
+    "topic": "サブエージェントごとにツールを絞る",
+    "type": "single",
+    "scenario": "Agent SDK で作ったマルチエージェントの調査システムでは、コーディネーターがウェブ調査役・文書分析役・合成役の3つのサブエージェントに作業を振る。合成役が自分でウェブ検索を始め、調査役と同じ検索を重ねたうえ、検証されていない出典をレポートに混ぜる問題が起きている。",
+    "code": "agents: {\n  \"web-researcher\": { description: \"Searches the web for sources.\", prompt: \"...\" },\n  \"doc-analyst\":    { description: \"Analyzes provided documents.\", prompt: \"...\" },\n  \"synthesizer\":    { description: \"Combines findings into a report.\", prompt: \"...\" }\n}\n// どの定義にも tools を指定していない",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "3つの役割を1つのエージェントに統合し、全ツールを持たせて調査から合成までを一度の会話で一気に行わせる。",
+      "合成役のプロンプトに「自分では検索しない」と書き、ツール構成は全ツールの継承のまま維持する。",
+      "合成役のモデルを上位のモデルに変え、検索すべきかどうかの判断精度を上げて重複を減らさせる。",
+      "各サブエージェントの `tools` に役割に必要なツールだけを列挙し、合成役からは検索ツールを外す。"
+    ],
+    "answer": [3],
+    "why": [
+      "役割ごとのコンテキスト分離が失われ、全ツールを持つ1つのエージェントが同じ迷いを抱えるだけです。",
+      "指示は守られないことがあり、検索ツールが見えている限り使う可能性が残ります。ツール構成で制限するほうが確実です。",
+      "判断の精度が上がっても、役割外のツールを持たせているという設計上の原因は残り、重複と出典の混入は防げません。",
+      "正解。`tools` を省略すると利用可能な全ツールを継承します。役割に必要なツールだけを列挙すれば、合成役は検索できなくなります。"
+    ],
+    "explanation": "Agent SDK の `AgentDefinition` で `tools` を省略すると、サブエージェントは利用可能なツールをすべて継承します。そのため合成役にも検索ツールが見え、役割を越えて検索を始めてしまいます。公式ドキュメントは、サブエージェントを特定のツールに限定すると意図しない行動のリスクが減ると説明し、読み取り専用の分析なら `Read`・`Grep`・`Glob` のような組み合わせ例を示しています。ツールが多すぎると選択が難しくなるため、各役割に必要なツールだけを渡すのが基本です。プロンプトでの禁止やモデル変更は補助であり、使えないツールは使われないという構成上の制限には及びません。",
+    "takeaway": "サブエージェントには役割に必要なツールだけを `tools` で渡す。省略すると全ツールを継承する。",
+    "diagram": {
+      "caption": "コーディネーターの下で、各サブエージェントが役割に必要なツールだけを持つ。",
+      "svg": "<svg viewBox='0 0 640 205' role='img' aria-label='サブエージェントごとに役割に応じたツールだけを渡す'><defs><marker id='m-rf-d2-008' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='220' y='14' width='200' height='32' rx='6' class='hlb'/><text x='320' y='35' text-anchor='middle'>コーディネーター</text><line x1='300' y1='46' x2='120' y2='86' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-008)'/><line x1='320' y1='46' x2='320' y2='86' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-008)'/><line x1='340' y1='46' x2='520' y2='86' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-008)'/><rect x='20' y='88' width='190' height='32' rx='6' class='box'/><text x='115' y='109' text-anchor='middle'>web-researcher</text><rect x='225' y='88' width='190' height='32' rx='6' class='box'/><text x='320' y='109' text-anchor='middle'>doc-analyst</text><rect x='430' y='88' width='190' height='32' rx='6' class='box'/><text x='525' y='109' text-anchor='middle'>synthesizer</text><rect x='20' y='140' width='190' height='40' rx='6' class='okb'/><text x='115' y='165' text-anchor='middle'>WebSearch・WebFetch</text><rect x='225' y='140' width='190' height='40' rx='6' class='okb'/><text x='320' y='165' text-anchor='middle'>Read・Grep</text><rect x='430' y='140' width='190' height='40' rx='6' class='okb'/><text x='525' y='165' text-anchor='middle'>Read（検索なし）</text></svg>"
+    },
+    "refs": [
+      { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" },
+      { "t": "Create custom subagents（Claude Code）", "u": "https://code.claude.com/docs/en/sub-agents" }
+    ]
+  },
+  {
+    "id": "d2-009",
+    "domain": "D2",
+    "topic": "強制ツール呼び出しが使えないモデルへの移行",
+    "type": "single",
+    "scenario": "請求書から項目を抜き出す構造化データ抽出のパイプラインで、`tool_choice` によって `record_invoice` ツールの呼び出しを強制していた。モデルを `claude-opus-5-5` に切り替えたところ、すべてのリクエストが 400 エラーで失敗するようになった。",
+    "code": "{\n  \"model\": \"claude-opus-5-5\",\n  \"tools\": [{ \"name\": \"record_invoice\", ... }],\n  \"tool_choice\": { \"type\": \"tool\", \"name\": \"record_invoice\" },\n  \"messages\": [ ... ]\n}\n\n→ HTTP 400 invalid_request_error（forced tool use not supported）",
+    "question": "スキーマに沿った抽出結果を得続けるための対応として、最も適切なものはどれか。",
+    "choices": [
+      "`tool_choice` を `{\"type\": \"any\"}` に変え、特定ツールではなく任意のツールの強制に切り替える。",
+      "`auto` にして `record_invoice` に `strict: true` を付け、プロンプトで使用を指示する。",
+      "手動の拡張思考（`thinking: {type: \"enabled\"}`）を有効にし、強制呼び出しの前に十分に推論させる。",
+      "`tools` を外して自由文で JSON を書かせ、受け取った側で正規表現を使って項目を抜き出す。"
+    ],
+    "answer": [1],
+    "why": [
+      "`any` も強制ツール呼び出しの一種で、このモデルでは `tool` と同じく 400 エラーになります。",
+      "正解。公式ドキュメントは、強制を受け付けないモデルでは `auto` と strict tool use の組み合わせ（または structured outputs）を代替として挙げています。",
+      "手動の拡張思考では `any` と `tool` はそもそも使えず、強制を続ける解決策にはなりません。",
+      "スキーマへの適合が保証されなくなり、抽出の信頼性が下がります。より確実な手段があるのに後退する変更です。"
+    ],
+    "explanation": "`tool_choice` の `any` と `tool` はツール呼び出しを強制する指定ですが、公式ドキュメントでは Claude Opus 5.5、Claude Sonnet 5.5、Claude Fable 5.2 などのモデルが強制ツール呼び出しを受け付けず、400 エラーを返すとされています。代替として、`auto` のままツールに `strict: true` を付けて入力がスキーマに厳密に従うことを保証する方法か、決まった JSON 形式の応答が必要なら structured outputs を使う方法が示されています。`auto` でもプロンプトはどのツールを選ぶかに影響するので、「`record_invoice` で記録せよ」と明示します。モデルを移行するときは、こうしたモデルごとの制限を事前に確認することが重要です。",
+    "takeaway": "強制ツール呼び出しを受け付けないモデルでは、`auto`＋strict tool use か structured outputs に切り替える。",
+    "refs": [
+      { "t": "Define tools", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools" },
+      { "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" }
+    ]
+  },
+  {
+    "id": "d2-010",
+    "domain": "D2",
+    "topic": "tool_choice の各オプションの挙動",
+    "type": "multi",
+    "scenario": "文書分類パイプラインを `claude-haiku-5-5` で構築している。文書の種類ごとに3つの抽出ツールを用意し、毎回どれか1つが必ず呼ばれるようにしたい。また、レビュー担当者から「呼び出す前に、なぜそのツールを選んだか1行で説明させたい」という要望も出ている。`tool_choice` の設定を検討している。",
+    "question": "`tool_choice` の挙動についての説明として正しいものを2つ選べ。",
+    "choices": [
+      "`any` は用意したツールのどれか1つの呼び出しを強制し、どのツールを使うかは Claude が選ぶ。",
+      "`auto` を指定すると少なくとも1回のツール呼び出しが保証され、テキストだけの応答は返らない。",
+      "`none` はツールを使わせない設定だが、必要と判断した場合には Claude がツールを呼ぶこともある。",
+      "`any` や `tool` で強制すると応答はツール呼び出しから始まり、前置きの説明文は出力されない。",
+      "手動の拡張思考（`thinking: {type: \"enabled\"}`）と `tool` を併用すると、考えてから呼び出す。"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。`any` は「いずれかのツールを必ず使う」指定で、特定のツールは強制しません。種類ごとのツールから Claude が選べます。",
+      "`auto` はツールを呼ぶかどうかを Claude に任せる既定値で、テキストだけで答えることもあります。",
+      "`none` はツールの使用を防ぐ指定で、Claude の判断でツールを呼ぶことはありません。",
+      "正解。強制時は API が応答をツール呼び出しから始めさせるため、依頼しても前置きの説明は出ません。説明が欲しいなら `auto` とプロンプトでの指示を使います。",
+      "手動の拡張思考では `any` と `tool` は使えずエラーになります。また強制呼び出しは思考を飛ばします。"
+    ],
+    "explanation": "`tool_choice` には4つの値があります。`auto` は呼ぶかどうかを Claude が決める（ツールがあるときの既定値）、`any` はいずれかのツールを必ず使う、`tool` は指定したツールを必ず使う、`none` はツールを使わせない（ツールが無いときの既定値）です。`any` や `tool` で強制すると応答は `tool_use` から始まり、前置きの自然文も `thinking` ブロックも出ません。呼び出し前に説明や思考をさせたい場合は、`auto` のままユーザーメッセージで「`extract_contract` ツールを使って答えよ」のように指示するのが公式の推奨です。なお強制ツール呼び出しを受け付けないモデル（Claude Opus 5.5 など）もあるため、モデルごとの対応を確認します。",
+    "takeaway": "`any` はどれか1つ、`tool` は指定の1つを強制し、強制時は前置き文も思考も出ない。",
+    "diagram": {
+      "caption": "auto はツールかテキスト、any はいずれかのツール、tool は指定したツールに応答を限定する。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='tool_choice の auto・any・tool で応答の範囲が変わる'><defs><marker id='m-rf-d2-010' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='20' width='180' height='34' rx='6' class='box'/><text x='110' y='42' text-anchor='middle' class='b'>auto（既定）</text><rect x='230' y='20' width='180' height='34' rx='6' class='box'/><text x='320' y='42' text-anchor='middle' class='b'>any</text><rect x='440' y='20' width='180' height='34' rx='6' class='box'/><text x='530' y='42' text-anchor='middle' class='b'>tool（name 指定）</text><line x1='110' y1='54' x2='110' y2='92' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-010)'/><line x1='320' y1='54' x2='320' y2='92' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-010)'/><line x1='530' y1='54' x2='530' y2='92' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-010)'/><rect x='20' y='94' width='180' height='34' rx='6' class='okb'/><text x='110' y='116' text-anchor='middle'>ツールかテキスト</text><rect x='230' y='94' width='180' height='34' rx='6' class='hlb'/><text x='320' y='116' text-anchor='middle'>どれか1つのツール</text><rect x='440' y='94' width='180' height='34' rx='6' class='hlb'/><text x='530' y='116' text-anchor='middle'>指定した1つのツール</text><text x='110' y='160' text-anchor='middle' class='s'>前置きの説明が可能</text><text x='425' y='160' text-anchor='middle' class='s'>応答は tool_use から始まる</text><text x='425' y='184' text-anchor='middle' class='s'>（前置き文・思考なし）</text></svg>"
+    },
+    "refs": [
+      { "t": "Define tools", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools" }
+    ]
+  },
+  {
+    "id": "d2-011",
+    "domain": "D2",
+    "topic": "Claude Code のサブエージェントを読み取り専用にする",
+    "type": "single",
+    "scenario": "開発チームは Claude Code に、変更差分のバグを指摘する `pr-reviewer` サブエージェントを用意した。ところがこのサブエージェントは指摘にとどまらず、自分でファイルを書き換えたり、シェルで整形コマンドを実行したりすることがある。レビュー役には読み取りだけをさせたい。",
+    "code": "# .claude/agents/pr-reviewer.md\n---\nname: pr-reviewer\ndescription: Reviews diffs for bugs. Use proactively after code changes.\n---\nYou review code changes and report bugs with file and line numbers.",
+    "question": "最も適切な変更はどれか。",
+    "choices": [
+      "本文のシステムプロンプトに「ファイルは編集しない」と書き足し、ツールの設定は変えずに運用する。",
+      "`disallowedTools: Write, Edit` を加え、それ以外の継承ツールはすべて残したまま運用する。",
+      "`tools: Read, Grep, Glob` を指定し、Bash を含む変更系のツールを持たせないようにする。",
+      "定義ファイルを `~/.claude/agents/` に移し、全プロジェクト共通のユーザー設定として読み込ませる。"
+    ],
+    "answer": [2],
+    "why": [
+      "指示は守られないことがあり、変更系のツールを持っている限り編集される可能性が残ります。",
+      "Write と Edit は外れますが Bash が残るため、シェル経由でファイルを変更できてしまいます。",
+      "正解。`tools` を省略すると利用可能な全ツールを継承します。読み取り系だけを列挙すれば、編集もシェル実行もできなくなります。",
+      "置き場所を変えても適用範囲が変わるだけで、ツールの継承は同じなので書き換えは止まりません。"
+    ],
+    "explanation": "Claude Code のサブエージェントは、フロントマターで `tools` を省略すると、メインの会話で使える組み込みツールと MCP ツールをすべて継承します。`tools` に列挙すると許可リストとして働き、`disallowedTools` は継承分から指定のツールを取り除く拒否リストとして働きます。公式ドキュメントは、`tools: Read, Grep, Glob, Bash` の例について「Bash 経由でファイルを変更できる」と注意しており、読み取り専用にしたいなら Bash も外す必要があります。Write と Edit だけを拒否する方法は、この抜け道を残します。プロンプトでの禁止は補助にとどめ、権限はツール構成で絞るのが基本です。",
+    "takeaway": "読み取り専用のサブエージェントは `tools` に読み取り系だけを列挙し、Bash も外す。",
+    "refs": [
+      { "t": "Create custom subagents（Claude Code）", "u": "https://code.claude.com/docs/en/sub-agents" },
+      { "t": "Tools reference", "u": "https://code.claude.com/docs/en/tools-reference" }
+    ]
+  },
+  {
+    "id": "d2-012",
+    "domain": "D2",
+    "topic": ".mcp.json の共有と環境変数展開",
+    "type": "single",
+    "scenario": "開発チーム全員が Claude Code から社内の課題管理システムを使えるように、リモートの MCP サーバー `tracker` を設定したい。認証には開発者ごとに発行されたトークンが必要である。あるメンバーが、自分のトークンを入れた下の `.mcp.json` をそのままリポジトリにコミットする案を出した。",
+    "code": "{\n  \"mcpServers\": {\n    \"tracker\": {\n      \"type\": \"http\",\n      \"url\": \"https://tracker.example.com/mcp\",\n      \"headers\": { \"Authorization\": \"Bearer trk_live_8f2a...\" }\n    }\n  }\n}",
+    "question": "最も適切な構成はどれか。",
+    "choices": [
+      "各開発者が `claude mcp add` をローカルスコープで実行し、トークンも各自の設定に直接書いておく。",
+      "`--scope user` で代表者1人が登録すれば、`~/.claude.json` を通じてチーム全員に設定が共有される。",
+      "案のまま `.mcp.json` をコミットし、リポジトリの閲覧権限を絞ってトークンの漏えいを防ぐ。",
+      "`.mcp.json` をコミットし、ヘッダーは `Bearer ${TRACKER_TOKEN}` と書いて各自の環境変数で渡す。"
+    ],
+    "answer": [3],
+    "why": [
+      "動きはしますが、設定が各自の手元に散らばってチームで共有されず、URL などの変更のたびに全員が手で直す必要があります。",
+      "ユーザースコープは自分の全プロジェクトで使える設定で、`~/.claude.json` に保存され、他のメンバーには共有されません。",
+      "トークンがリポジトリの履歴に残り、閲覧できる全員が1人の権限で操作できてしまいます。権限を絞っても秘密を置かない原則に反します。",
+      "正解。プロジェクトスコープの `.mcp.json` はバージョン管理で共有でき、`${VAR}` 展開で秘密を各自の環境変数に分けられます。"
+    ],
+    "explanation": "Claude Code の MCP 設定には local・project・user の3つのスコープがあり、チームで共有するのはプロジェクトルートの `.mcp.json`（project スコープ）です。local と user は `~/.claude.json` に保存され、他のメンバーには共有されません。`.mcp.json` では `command`・`args`・`env`・`url`・`headers` の中で `${VAR}` と `${VAR:-default}` の環境変数展開が使えるため、サーバー定義は共有しつつトークンは各自の環境に置けます。なお対話セッションでは、プロジェクトスコープのサーバーを使う前に承認を求められます（選択は `claude mcp reset-project-choices` でリセット可能）。秘密をコミットする案は、閲覧権限を絞っても履歴に残る問題を解決しません。",
+    "takeaway": "チーム共有の MCP 設定は `.mcp.json` に置き、秘密は `${VAR}` 展開で各自の環境変数から渡す。",
+    "diagram": {
+      "caption": "共有の .mcp.json を各開発者の環境変数で展開し、同じサーバーに各自のトークンで接続する。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='共有の .mcp.json を各自の環境変数で展開して接続する'><defs><marker id='m-rf-d2-012' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='66' width='190' height='58' rx='6' class='hlb'/><text x='115' y='90' text-anchor='middle' class='b'>リポジトリ</text><text x='115' y='112' text-anchor='middle'>.mcp.json（共有）</text><rect x='260' y='20' width='190' height='50' rx='6' class='box'/><text x='355' y='41' text-anchor='middle'>開発者A</text><text x='355' y='60' text-anchor='middle' class='s'>TRACKER_TOKEN=A</text><rect x='260' y='120' width='190' height='50' rx='6' class='box'/><text x='355' y='141' text-anchor='middle'>開発者B</text><text x='355' y='160' text-anchor='middle' class='s'>TRACKER_TOKEN=B</text><line x1='210' y1='85' x2='258' y2='50' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-012)'/><line x1='210' y1='105' x2='258' y2='140' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-012)'/><rect x='500' y='70' width='120' height='50' rx='6' class='okb'/><text x='560' y='100' text-anchor='middle'>tracker</text><line x1='450' y1='45' x2='498' y2='85' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-012)'/><line x1='450' y1='145' x2='498' y2='105' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-012)'/></svg>"
+    },
+    "refs": [
+      { "t": "Connect Claude Code to tools via MCP", "u": "https://code.claude.com/docs/en/mcp" }
+    ]
+  },
+  {
+    "id": "d2-013",
+    "domain": "D2",
+    "topic": "MCP スコープの優先順位",
+    "type": "single",
+    "scenario": "ある開発者は検証用に、ステージング環境の課題管理サーバーをローカルスコープで `tracker` という名前で登録していた。その後、チームがプロジェクトの `.mcp.json` に、本番 URL と長めのタイムアウトを設定した同名の `tracker` を追加した。",
+    "code": "// ~/.claude.json（このプロジェクトのローカルスコープ）\n\"tracker\": { \"type\": \"http\",\n  \"url\": \"https://tracker-staging.example.com/mcp\" }\n\n// .mcp.json（プロジェクトスコープ）\n\"tracker\": { \"type\": \"http\",\n  \"url\": \"https://tracker.example.com/mcp\",\n  \"timeout\": 600000 }",
+    "question": "この開発者がプロジェクトで Claude Code を起動したとき、`tracker` はどう扱われるか。",
+    "choices": [
+      "ローカルスコープの定義だけが丸ごと使われ、プロジェクト側の `timeout` は引き継がれない。",
+      "プロジェクトスコープの定義が優先され、チーム共通の本番 URL に接続してローカル定義は無視される。",
+      "2つの定義が項目単位でマージされ、URL はローカル、`timeout` はプロジェクトの値が使われる。",
+      "同名のサーバーが2つとも接続され、ツール名が `mcp__tracker__…` と `mcp__tracker_2__…` に分かれる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。同じサーバーが複数の場所で定義されると最も優先度の高い定義を1つだけ使い、項目はスコープをまたいでマージされません。優先度はローカルが最上位です。",
+      "優先順位はローカル、プロジェクト、ユーザーの順で、ローカルの定義がプロジェクトの定義より優先されます。",
+      "公式ドキュメントは、優先される側のエントリー全体が使われ、項目はスコープ間でマージされないと明記しています。",
+      "同名の定義は1回だけ接続されます。スコープ間の重複は名前で照合され、2つ目が別名で追加されることはありません。"
+    ],
+    "explanation": "Claude Code は同じ MCP サーバーが複数の場所で定義されていると、最も優先度の高い定義で1回だけ接続します。優先順位はローカル、プロジェクト、ユーザー、プラグイン提供のサーバー、claude.ai コネクタの順で（管理者が `managedMcpServers` で配るサーバーはさらに上位）、3つのスコープの間では名前で重複を判定します。重要なのは、優先される側のエントリーが丸ごと使われ、`timeout` のような項目が別スコープから補われることはない点です。この例では開発者はステージングに接続し続けるため、チームの設定を使うにはローカルの定義を `claude mcp remove` で外す必要があります。「設定したのに反映されない」ときは、まず同名の定義が上位スコープに無いかを確認します。",
+    "takeaway": "同名の MCP サーバーは最上位スコープ（ローカル）の定義を丸ごと使い、項目はマージしない。",
+    "diagram": {
+      "caption": "同名サーバーの定義は優先度の最も高いスコープのものだけが丸ごと使われる。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='MCP サーバー定義の優先順位はローカルが最上位'><defs><marker id='m-rf-d2-013' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='320' y='26' text-anchor='middle' class='s'>同名なら最上位の定義を丸ごと使う（項目はマージしない）</text><rect x='15' y='60' width='112' height='40' rx='6' class='okb'/><text x='71' y='85' text-anchor='middle'>ローカル</text><rect x='135' y='60' width='112' height='40' rx='6' class='ghost'/><text x='191' y='85' text-anchor='middle'>プロジェクト</text><rect x='255' y='60' width='112' height='40' rx='6' class='ghost'/><text x='311' y='85' text-anchor='middle'>ユーザー</text><rect x='375' y='60' width='112' height='40' rx='6' class='ghost'/><text x='431' y='85' text-anchor='middle'>プラグイン</text><rect x='495' y='60' width='112' height='40' rx='6' class='ghost'/><text x='551' y='85' text-anchor='middle'>コネクタ</text><line x1='30' y1='130' x2='590' y2='130' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-013)'/><text x='40' y='156' class='s'>優先度 高</text><text x='600' y='156' text-anchor='end' class='s'>優先度 低</text><text x='71' y='180' text-anchor='middle' class='ok-t'>使われる</text></svg>"
+    },
+    "refs": [
+      { "t": "Connect Claude Code to tools via MCP", "u": "https://code.claude.com/docs/en/mcp" }
+    ]
+  },
+  {
+    "id": "d2-014",
+    "domain": "D2",
+    "topic": "Agent SDK で MCP ツールを事前承認する",
+    "type": "single",
+    "scenario": "Agent SDK で、夜間に顧客データを照合するヘッドレスのエージェントを作った。社内 CRM の MCP サーバーを `mcpServers` に登録し、init メッセージでは接続済みと表示されている。ところが結果は毎回「CRM のツールを使う権限がないため確認できません」で終わり、CRM のツールは一度も実行されていない。",
+    "code": "options: {\n  mcpServers: {\n    crm: { type: \"http\", url: \"https://crm.internal.example/mcp\",\n           headers: { Authorization: `Bearer ${process.env.CRM_TOKEN}` } }\n  },\n  permissionMode: \"acceptEdits\"\n}\n\n// system/init: mcp_servers: [{ name: \"crm\", status: \"connected\" }]",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "`permissionMode` を `bypassPermissions` に変え、MCP ツールを含むすべての確認を省略させる。",
+      "`allowedTools` に `mcp__crm__*` を加え、この CRM サーバーのツールだけを事前承認する。",
+      "`tools` オプションに CRM のツール名を列挙し、組み込みツールと同じ扱いで利用可能にする。",
+      "`MCP_TIMEOUT` を引き上げてサーバーの接続待ちを延ばし、ツール一覧が確実に届くようにする。"
+    ],
+    "answer": [1],
+    "why": [
+      "MCP ツールは承認されますが、他の多くの安全確認まで外れ、必要以上に広い権限を与えます。公式ドキュメントも MCP には `allowedTools` を勧めています。",
+      "正解。MCP ツールは明示的な許可が必要です。ワイルドカードで対象サーバーだけを事前承認するのが、必要十分な権限の与え方です。",
+      "`tools` オプションは組み込みツールの利用可否を決めるもので、MCP ツールには影響しません。権限の問題も解決しません。",
+      "init でサーバーは `connected` になっており、接続待ちは原因ではありません。ツールは見えているが承認されていない状態です。"
+    ],
+    "explanation": "Agent SDK では、MCP ツールは使う前に明示的な許可が必要で、許可がないと Claude はツールの存在は分かっても呼び出せません。`permissionMode: \"acceptEdits\"` が自動承認するのはファイル編集とファイル操作系の Bash コマンドだけで、MCP ツールは対象外です。`bypassPermissions` なら MCP ツールも承認されますが、他の安全確認の大半も無効になるため広すぎます。公式ドキュメントは、`allowedTools` に `mcp__crm__*` のようなワイルドカードを書いて、必要なサーバーだけを承認する方法を推奨しています。ツール名は `mcp__<サーバー名>__<ツール名>` の形式で、サーバー名は `mcpServers` に登録したキーです。",
+    "takeaway": "SDK の MCP ツールは `allowedTools` に `mcp__<server>__*` を書いて、必要なサーバーだけ承認する。",
+    "refs": [
+      { "t": "Connect to external tools with MCP（Agent SDK）", "u": "https://code.claude.com/docs/en/agent-sdk/mcp" },
+      { "t": "Give Claude custom tools（Agent SDK）", "u": "https://code.claude.com/docs/en/agent-sdk/custom-tools" }
+    ]
+  },
+  {
+    "id": "d2-015",
+    "domain": "D2",
+    "topic": "MCP サーバーをサブエージェントに閉じ込める",
+    "type": "single",
+    "scenario": "フロントエンドチームは、ブラウザ操作用の MCP サーバー `playwright` をプロジェクトの `.mcp.json` に登録している。使うのは E2E 確認を担う `browser-tester` サブエージェントだけだが、社内の事情で `ENABLE_TOOL_SEARCH=false` にしているため、メインの会話にも多数のブラウザ操作ツールの定義が常に読み込まれ、コンテキストを圧迫している。",
+    "code": "// .mcp.json\n{ \"mcpServers\": {\n    \"playwright\": { \"type\": \"stdio\", \"command\": \"npx\",\n                    \"args\": [\"-y\", \"@playwright/mcp@latest\"] } } }\n\n# .claude/agents/browser-tester.md（フロントマター抜粋）\nname: browser-tester\ndescription: Tests features in a real browser.",
+    "question": "最も適切な変更はどれか。",
+    "choices": [
+      "サブエージェントの `tools` に `mcp__playwright__*` を書き、`.mcp.json` の定義はそのまま残す。",
+      "`.mcp.json` の `playwright` に `alwaysLoad: true` を付け、定義を常に読み込ませて安定させる。",
+      "`.mcp.json` から外し、`browser-tester` のフロントマターの `mcpServers` にインラインで定義する。",
+      "サブエージェントの説明に `use proactively` を加え、ブラウザ操作をすべて委譲させるようにする。"
+    ],
+    "answer": [2],
+    "why": [
+      "サブエージェントの権限は整理できますが、`.mcp.json` に残る限りメインの会話にもツール定義が読み込まれ続けます。",
+      "`alwaysLoad` はツールを常に読み込む設定で、コンテキストの圧迫はむしろ確実になります。",
+      "正解。公式ドキュメントは、MCP サーバーをメインの会話から外してツール説明でコンテキストを消費させないには、`.mcp.json` ではなくサブエージェントにインラインで定義するよう述べています。",
+      "委譲が増えても、メインの会話にツール定義が読み込まれる状態は変わりません。原因は定義の置き場所です。"
+    ],
+    "explanation": "Claude Code のサブエージェントは、フロントマターの `mcpServers` で MCP サーバーを追加できます。名前で参照するとメインの会話の接続を共有しますが、インラインで定義したサーバーはサブエージェントの開始時に接続され、使い終わると切断されます。公式ドキュメントは、MCP サーバーをメインの会話から完全に外し、そのツール説明でコンテキストを消費させたくない場合は、`.mcp.json` ではなくここにインラインで定義するよう勧めています。tool search が有効なら定義は必要時まで遅延されますが、この例のように無効にしている環境では置き場所の設計が効きます。なおプロジェクトの `.claude/agents/` にあるインラインのサーバーは、フォルダーを信頼した後にだけ読み込まれます。",
+    "takeaway": "特定のサブエージェントだけが使う MCP サーバーは、そのフロントマターの `mcpServers` にインラインで定義する。",
+    "diagram": {
+      "caption": "playwright をサブエージェントのインライン定義に移すと、メインの会話にはツール定義が入らない。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='サブエージェント専用の MCP サーバーはメインの会話に読み込まれない'><defs><marker id='m-rf-d2-015' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='20' width='260' height='140' rx='8' class='frame'/><text x='150' y='46' text-anchor='middle' class='b'>メインの会話</text><rect x='40' y='64' width='220' height='34' rx='6' class='box'/><text x='150' y='86' text-anchor='middle'>組み込みツール</text><rect x='40' y='108' width='220' height='34' rx='6' class='box'/><text x='150' y='130' text-anchor='middle'>共有の MCP ツール</text><line x1='282' y1='90' x2='356' y2='90' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-015)'/><text x='320' y='78' text-anchor='middle' class='s'>委譲</text><rect x='360' y='20' width='260' height='140' rx='8' class='frame'/><text x='490' y='46' text-anchor='middle' class='b'>browser-tester</text><rect x='380' y='64' width='220' height='34' rx='6' class='okb'/><text x='490' y='86' text-anchor='middle'>playwright（インライン）</text><text x='490' y='130' text-anchor='middle' class='s'>開始時に接続・終了で切断</text></svg>"
+    },
+    "refs": [
+      { "t": "Create custom subagents（Claude Code）", "u": "https://code.claude.com/docs/en/sub-agents" },
+      { "t": "Connect Claude Code to tools via MCP", "u": "https://code.claude.com/docs/en/mcp" }
+    ]
+  },
+  {
+    "id": "d2-016",
+    "domain": "D2",
+    "topic": "Edit の一意性エラーへの対処",
+    "type": "single",
+    "scenario": "開発者が Claude Code に「`createClient` 関数のタイムアウトだけを 60 秒に変えて」と依頼した。Claude は Edit ツールで `timeout: 30` を `timeout: 60` に置き換えようとしたが、下のエラーで失敗した。同じファイルの他の2か所（リトライ設定とヘルスチェック）は 30 秒のままにしておく必要がある。",
+    "code": "// src/http/client.ts（抜粋）\nexport function createClient() {\n  return new HttpClient({ baseUrl, timeout: 30 });\n}\nconst retry = { attempts: 3, timeout: 30 };\nconst health = { path: \"/healthz\", timeout: 30 };\n\n// Edit の結果（要旨）\nold_string が3か所に一致し、replace_all が false のため置換できない",
+    "question": "次に取るべき操作として最も適切なものはどれか。",
+    "choices": [
+      "`replace_all: true` を付けて再実行し、3か所の `timeout: 30` を一度にまとめて置き換える。",
+      "Write でファイル全体を書き直し、該当関数の値だけを変えた全文で元のファイルを上書きする。",
+      "Bash で `sed -i 's/timeout: 30/timeout: 60/'` を実行し、各行の最初の一致だけを置き換える。",
+      "`old_string` を `createClient` 内の行まで広げ、1か所に特定できる文字列にして置き換える。"
+    ],
+    "answer": [3],
+    "why": [
+      "残すべきリトライ設定とヘルスチェックまで 60 秒に変わり、依頼の範囲を超えた変更になります。",
+      "1か所の変更のためにファイル全体を書き直すと、意図しない差分が混じる危険が大きく、手段として過剰です。",
+      "`g` を付けない `sed` は各行の最初の一致を置き換えるため、3行すべてが変わってしまいます。",
+      "正解。Edit は `old_string` が1回だけ現れることを求めるため、周辺の文脈を含めて一意にするのが正しい対処です。"
+    ],
+    "explanation": "Claude Code の Edit ツールは完全一致の文字列置換で、`old_string` がファイル中にちょうど1回現れることが条件です。複数に一致した場合は、周辺の文脈を含む長い文字列で1か所に絞るか、すべてを変えたいときに限って `replace_all: true` を使います。この例では `return new HttpClient({ baseUrl, timeout: 30 });` のように関数内の行全体を `old_string` にすれば、他の2か所に影響を与えずに変更できます。Write による全文の書き直しや、行単位で一致を置き換える `sed` は、変更範囲を制御しにくくなります。空白やインデントが1文字違っても一致しない点にも注意します。",
+    "takeaway": "Edit が複数一致で失敗したら、周辺の文脈を含めて `old_string` を一意にする。全部変えるときだけ `replace_all`。",
+    "refs": [
+      { "t": "Tools reference", "u": "https://code.claude.com/docs/en/tools-reference" }
+    ]
+  },
+  {
+    "id": "d2-017",
+    "domain": "D2",
+    "topic": "Bash ツールで環境変数は引き継がれない",
+    "type": "single",
+    "scenario": "開発者が Claude Code にテスト用データベースへのマイグレーションを依頼した。Claude は1回目の Bash 呼び出しで接続先を `export` し、2回目の呼び出しでマイグレーションを実行したが、環境変数が未設定だというエラーで失敗した。",
+    "code": "# Bash 呼び出し1\nexport DATABASE_URL=postgres://localhost:5432/app_test   # 終了コード 0\n\n# Bash 呼び出し2\nnpm run migrate\nError: DATABASE_URL is not set",
+    "question": "原因と対処の説明として最も適切なものはどれか。",
+    "choices": [
+      "Bash 呼び出しの間で環境変数は引き継がれないため、同じコマンド内で指定するか `CLAUDE_ENV_FILE` を使う。",
+      "作業ディレクトリと同じく環境変数も保持されるはずなので、`export` の綴りの誤りを探して再実行させる。",
+      "マイグレーションスクリプトを Write で書き換え、接続先 URL をソースコードに直接埋め込んで実行させる。",
+      "Bash の代わりに Read で `.env` を読ませれば、その内容が以降のシェルコマンドに自動的に渡される。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。Bash ツールは各コマンドを別のプロセスで実行し、`export` は次のコマンドに残りません。`DATABASE_URL=... npm run migrate` のように同じコマンドで渡すか、`CLAUDE_ENV_FILE` や SessionStart フックを使います。",
+      "`cd` は条件付きで引き継がれますが、環境変数は引き継がれません。綴りを直しても同じ結果になります。",
+      "接続先をソースに埋め込むと、テスト用の値がコードに残り、他の環境で誤って使われる危険が生じます。",
+      "Read はファイルの内容を Claude に見せるだけで、シェルの環境変数は設定されません。"
+    ],
+    "explanation": "Claude Code の Bash ツールは各コマンドを別プロセスで実行します。メインセッションでは、終了コード 0 で終わりプロジェクト内にとどまった `cd` は次のコマンドに引き継がれますが、環境変数は引き継がれず、ある呼び出しでの `export` は次の呼び出しでは使えません。対処は、1つのコマンドの中で変数を指定するか、起動前に `CLAUDE_ENV_FILE` にシェルスクリプトを設定する、または SessionStart フックでそれを用意することです。virtualenv や conda の環境は Claude Code を起動する前に有効化しておくよう公式ドキュメントは勧めています。接続先のハードコードや Read での読み込みは、問題の仕組みを取り違えた対応です。",
+    "takeaway": "Bash ツールの `export` は次の呼び出しに残らない。同じコマンドで渡すか `CLAUDE_ENV_FILE` を使う。",
+    "refs": [
+      { "t": "Tools reference", "u": "https://code.claude.com/docs/en/tools-reference" }
+    ]
+  },
+  {
+    "id": "d2-018",
+    "domain": "D2",
+    "topic": "Grep・Glob・Read の使い分け",
+    "type": "multi",
+    "scenario": "約4,000ファイルのモノレポで、Claude Code の `code-explorer` サブエージェント（`tools: Read, Grep, Glob`）に、関数 `applyDiscount` の呼び出し箇所をすべて洗い出し、約3,000行ある `pricing.ts` の中の実装を理解するよう依頼する。コンテキストを無駄にせず、確実に調べたい。",
+    "question": "効率的で確実な進め方を2つ選べ。",
+    "choices": [
+      "Glob で `**/*.ts` を一覧し、返った全ファイルを Read で先頭から順に読んで呼び出し箇所を探す。",
+      "Glob にファイル内容を対象とする正規表現を渡し、呼び出し箇所の行と行番号をまとめて取得する。",
+      "Grep で `applyDiscount` を検索し、まず既定の `files_with_matches` で該当ファイル一覧を得る。",
+      "Grep は `.gitignore` の対象まで検索して誤検出が多いので、Grep は使わず Read だけで調べ上げる。",
+      "大きなファイルは Grep の `content` モードで行番号を得て、Read の `offset`・`limit` で範囲を読む。"
+    ],
+    "answer": [2, 4],
+    "why": [
+      "全ファイルを読むとコンテキストを大量に消費します。しかも Glob の結果は100件で打ち切られるため、網羅もできません。",
+      "Glob はファイル名のパターンでファイルを探すツールで、ファイルの内容は検索しません。",
+      "正解。Grep はファイル内容を検索し、既定の出力はファイルパスだけなので、少ないトークンで候補を絞り込めます。",
+      "Grep は `.gitignore` の対象を飛ばします（Glob は既定では対象も含めます）。前提が逆で、Read だけでは非効率です。",
+      "正解。行番号で位置を特定してから必要な範囲だけを読めば、大きなファイルでもコンテキストを節約できます。"
+    ],
+    "explanation": "Claude Code の組み込みツールは役割が分かれています。Glob はファイル名のパターン（`src/**/*.ts` など）でファイルを探し、結果は更新日時順で100件までです。Grep は ripgrep ベースでファイル内容を検索し、`files_with_matches`（既定）・`content`・`count` の出力モードを持ち、`.gitignore` の対象は飛ばします。Read は1回で返す量に上限があり、大きなファイルは `offset` と `limit` で分けて読みます。したがって「Grep で候補ファイルを絞る → 行番号を得る → Read で必要な範囲だけ読む」の順が効率的です。なお macOS・Linux・WSL では Glob と Grep は既定のツールセットに含まれませんが、この例のようにサブエージェントの `tools` に列挙し Bash を外すと、そのサブエージェントで使えるようになります。",
+    "takeaway": "内容は Grep、ファイル名は Glob で絞り、Read は `offset`・`limit` で必要な範囲だけ読む。",
+    "diagram": {
+      "caption": "Grep で候補を絞り、行番号を得てから Read で必要な範囲だけを読む。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='Grep で絞り込んでから Read で範囲を読む'><defs><marker id='m-rf-d2-018' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='10' y='40' width='180' height='56' rx='6' class='hlb'/><text x='100' y='63' text-anchor='middle' class='b'>Grep</text><text x='100' y='84' text-anchor='middle' class='s'>files_with_matches</text><line x1='190' y1='68' x2='224' y2='68' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-018)'/><rect x='228' y='40' width='180' height='56' rx='6' class='hlb'/><text x='318' y='63' text-anchor='middle' class='b'>Grep</text><text x='318' y='84' text-anchor='middle' class='s'>content で行番号</text><line x1='408' y1='68' x2='442' y2='68' stroke='currentColor' stroke-width='2' marker-end='url(#m-rf-d2-018)'/><rect x='446' y='40' width='184' height='56' rx='6' class='okb'/><text x='538' y='63' text-anchor='middle' class='b'>Read</text><text x='538' y='84' text-anchor='middle' class='s'>offset・limit で範囲</text><text x='100' y='130' text-anchor='middle' class='s'>候補ファイルを絞る</text><text x='318' y='130' text-anchor='middle' class='s'>位置を特定する</text><text x='538' y='130' text-anchor='middle' class='s'>必要な所だけ読む</text></svg>"
+    },
+    "refs": [
+      { "t": "Tools reference", "u": "https://code.claude.com/docs/en/tools-reference" },
+      { "t": "Subagents in the SDK", "u": "https://code.claude.com/docs/en/agent-sdk/subagents" }
+    ]
+  }
+]
