@@ -1,1 +1,303 @@
-[]
+[
+  {
+    "id": "d8-001",
+    "domain": "D8",
+    "topic": "並列セッションは worktree で作業ツリーを分ける",
+    "type": "single",
+    "scenario": "プラットフォームチームの開発者が、同じリポジトリのチェックアウトで Claude Code のセッションを2つ開き、片方で認証機能の追加、もう片方で決済のバグ修正を並行して進めた。途中でバグ修正側のセッションが `git checkout` でブランチを切り替えたため、機能追加側の編集途中のファイルがそのブランチに混ざり、両方のテスト結果が意味をなさなくなった。",
+    "question": "2つの作業を並行させたまま衝突をなくす方法として最も適切なものはどれか。",
+    "choices": [
+      "1つのセッションに統合して2つのサブエージェントに分担させ、同じチェックアウトのまま並行で編集させる。",
+      "各セッションの CLAUDE.md に「相手の作業中のファイルやブランチに触れない」と書き、衝突を避けさせる。",
+      "各セッションを `claude --worktree <名前>` で起動し、別のチェックアウトで編集させる。",
+      "並行をやめて1つのセッションで順番に処理し、片方が終わってからもう片方のブランチに切り替える。"
+    ],
+    "answer": [2],
+    "why": [
+      "isolation を指定しないサブエージェントは同じ作業ツリーを編集するので、ファイルやブランチの衝突は残ります。",
+      "CLAUDE.md は Claude が読む文脈で強制力はなく、同じ作業ツリーを共有している構造そのものは変わりません。",
+      "正解。`--worktree` はリポジトリの `.claude/worktrees/<名前>/` に別の worktree を作り、`worktree-<名前>` という新しいブランチで起動するので、編集が互いに干渉しません。",
+      "衝突は消えますが、並行で進めたいという要件を捨てることになり、作業時間が単純に倍になります。"
+    ],
+    "explanation": "git worktree は、履歴とリモートを共有しながら、ファイルとブランチを別に持つ作業ディレクトリです。`claude --worktree feature-auth` のように名前を付けて起動すると、Claude Code は `.claude/worktrees/feature-auth/` に worktree を作り、`worktree-feature-auth` ブランチでセッションを始めます。別の名前でもう1つ起動すれば、片方のブランチ切り替えや編集がもう片方に混ざることはありません。サブエージェントを使う場合も、並行で編集させるなら `isolation: worktree` が必要です。なお worktree は新しいチェックアウトなので、依存関係のインストールなどの初期化はそれぞれで行います。",
+    "takeaway": "並行して編集させるセッションは `claude --worktree <名前>` で別のチェックアウトとブランチに分ける。",
+    "diagram": {
+      "caption": "2つのセッションが同じ .git を共有しつつ、別々の worktree とブランチで編集する。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='履歴は共有し作業ツリーとブランチをセッションごとに分ける'><defs><marker id='m-dp-d8-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='230' y='20' width='180' height='40' rx='8'/><text x='320' y='45' text-anchor='middle'>共有の .git（履歴）</text><rect class='okb' x='40' y='120' width='250' height='60' rx='8'/><text x='165' y='145' text-anchor='middle'>worktrees/feature-auth</text><text class='s' x='165' y='168' text-anchor='middle'>branch: worktree-feature-auth</text><rect class='okb' x='350' y='120' width='250' height='60' rx='8'/><text x='475' y='145' text-anchor='middle'>worktrees/fix-billing</text><text class='s' x='475' y='168' text-anchor='middle'>branch: worktree-fix-billing</text><line x1='280' y1='60' x2='180' y2='118' stroke='currentColor' marker-end='url(#m-dp-d8-001)'/><line x1='360' y1='60' x2='460' y2='118' stroke='currentColor' marker-end='url(#m-dp-d8-001)'/></svg>"
+    },
+    "refs": [
+      { "t": "Run parallel sessions with worktrees", "u": "https://code.claude.com/docs/en/worktrees" },
+      { "t": "Common workflows", "u": "https://code.claude.com/docs/en/common-workflows" }
+    ]
+  },
+  {
+    "id": "d8-002",
+    "domain": "D8",
+    "topic": ".worktreeinclude で gitignore 済みのファイルを worktree に持ち込む",
+    "type": "single",
+    "scenario": "大量のハンドラを書き換えるため、`isolation: worktree` を指定したカスタムサブエージェントを並列で動かした。どのサブエージェントも書き換え自体は終えたが、最後のテスト実行がすべて失敗した。メインのチェックアウトでは同じテストが通る。`.env.test` は `.gitignore` に入っており、コミットされていない。",
+    "code": "[refactorer-3] cwd=.claude/worktrees/agent-a91f\n$ npm test\nError: ENOENT: no such file or directory, open '.env.test'\n    at loadTestConfig (test/setup.ts:12)\n[refactorer-3] report: 14 files changed, tests FAILED (config missing)",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "リポジトリ直下の `.worktreeinclude` に `.env.test` を書き、worktree を作るたびに自動で複製させる。",
+      "`.env.test` を `.gitignore` から外してコミットし、どの worktree にも追跡対象として入るようにする。",
+      "`worktree.baseRef` を `\"head\"` にし、現在の HEAD から worktree を作って手元の状態を引き継がせる。",
+      "サブエージェントから `isolation: worktree` を外し、`.env.test` があるメインのチェックアウトで動かす。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。`.worktreeinclude` は `.gitignore` と同じ書式で、パターンに合いかつ gitignore されたファイルを、Claude Code が作る worktree（サブエージェント用も含む）へ複製します。",
+      "テスト用の設定や秘密情報をリポジトリの履歴に残すことになり、別の問題（情報漏えい）を生みます。",
+      "`baseRef` が変えるのは分岐元のコミットだけで、追跡されていない `.env.test` は worktree に入りません。",
+      "テストは通るようになりますが、並列のサブエージェントが同じ作業ツリーを編集して衝突する状態に戻ります。"
+    ],
+    "explanation": "worktree は新しいチェックアウトなので、追跡されていないファイル（`.env` など）はメインのチェックアウトから自動では入りません。リポジトリ直下に `.worktreeinclude` を置くと、パターンに合いかつ gitignore されているファイルだけが、`--worktree` のセッション、サブエージェントの worktree、デスクトップアプリの並列セッションに複製されます。追跡済みのファイルは複製されないので、二重管理にもなりません。`node_modules` のような大きなディレクトリは複製になるので入れず、インストール手順を CLAUDE.md に書くなど別の手段を使います。`WorktreeCreate` フックで worktree の作成を置き換えている場合は `.worktreeinclude` は処理されないので、フックの中で複製します。",
+    "takeaway": "worktree に足りない gitignore 済みのファイルは `.worktreeinclude` に書いて自動で複製させる。",
+    "refs": [
+      { "t": "Run parallel sessions with worktrees", "u": "https://code.claude.com/docs/en/worktrees" },
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d8-003",
+    "domain": "D8",
+    "topic": "進行中の作業を前提にするサブエージェントは baseRef を head にする",
+    "type": "single",
+    "scenario": "開発者は機能ブランチで新しいロガー API を実装し、まだ push していないコミットを3つ積んでいる。この API への移行を `isolation: worktree` のサブエージェント群に並列で任せたところ、全員が「`createLogger` が見つからない」と報告して作業をやめた。設定は既定のままである。",
+    "code": "$ git log --oneline origin/main..HEAD\n3c9e1d2 add createLogger v2\n81f04aa add log sink interface\n0b7a6e3 wire logger config\n\n[migrator-1] cwd=.claude/worktrees/agent-5c2e\n$ git log --oneline -1\n9d41f00 (origin/main) release 4.12.0\n[migrator-1] report: createLogger is not defined anywhere; stopped",
+    "question": "サブエージェントが手元のコミットを前提に作業できるようにする変更として、最も適切なものはどれか。",
+    "choices": [
+      "`.worktreeinclude` にロガーのソースファイルを書き、worktree を作るたびに手元の版を複製させる。",
+      "サブエージェントの開始前に `git fetch origin` を実行し、worktree の分岐元を最新の状態にそろえる。",
+      "サブエージェントの `isolation: worktree` を外し、機能ブランチのチェックアウトでそのまま編集させる。",
+      "設定の `worktree.baseRef` を `\"head\"` にし、手元の HEAD から各サブエージェントの worktree を作らせる。"
+    ],
+    "answer": [3],
+    "why": [
+      "`.worktreeinclude` が複製するのは gitignore されたファイルだけで、追跡済みのソースには効きません。",
+      "既定の分岐元はリモートの既定ブランチなので、fetch しても push していないコミットは入りません。",
+      "コミットは見えるようになりますが、並列のサブエージェントが同じ作業ツリーを編集して衝突します。",
+      "正解。`\"head\"` にすると worktree は現在のローカル HEAD から分岐し、push していないコミットや機能ブランチの状態を引き継ぎます。"
+    ],
+    "explanation": "サブエージェントの worktree は `--worktree` と同じ分岐元を使い、既定の `worktree.baseRef: \"fresh\"` ではリモートの既定ブランチ（通常 `main`）から作られます。そのため、手元にしかないコミットはサブエージェントからは見えません。進行中の作業を前提にするサブエージェントには、公式も `\"head\"` を勧めています。`baseRef` にはブランチ名を指定できないので、特定の既存ブランチから始めたいときは `git worktree add` で手動で作ります。分岐元の違いは「ファイルが無い」という症状で現れるので、まず worktree の `git log` を確認すると原因を早く特定できます。",
+    "takeaway": "既定の worktree はリモートの既定ブランチから作られるので、手元の未 push の作業を使わせるなら `worktree.baseRef` を `\"head\"` にする。",
+    "diagram": {
+      "caption": "fresh はリモートの main から、head は手元の HEAD から worktree を分岐させる。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='baseRef が fresh なら origin/main から head なら手元の HEAD から分岐する'><defs><marker id='m-dp-d8-003' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='30' y='30' width='170' height='40' rx='8'/><text x='115' y='55' text-anchor='middle'>origin/main</text><rect class='hlb' x='30' y='130' width='170' height='40' rx='8'/><text x='115' y='155' text-anchor='middle'>手元の HEAD（+3）</text><rect class='ngb' x='370' y='30' width='240' height='40' rx='8'/><text x='490' y='55' text-anchor='middle'>fresh: API が無い</text><rect class='okb' x='370' y='130' width='240' height='40' rx='8'/><text x='490' y='155' text-anchor='middle'>head: API がある</text><line x1='200' y1='50' x2='368' y2='50' stroke='currentColor' marker-end='url(#m-dp-d8-003)'/><line x1='200' y1='150' x2='368' y2='150' class='hl' stroke='currentColor' marker-end='url(#m-dp-d8-003)'/><text class='s' x='284' y='40' text-anchor='middle'>既定</text><text class='s' x='284' y='140' text-anchor='middle'>baseRef</text></svg>"
+    },
+    "refs": [
+      { "t": "Run parallel sessions with worktrees", "u": "https://code.claude.com/docs/en/worktrees" },
+      { "t": "Create custom subagents", "u": "https://code.claude.com/docs/en/sub-agents" }
+    ]
+  },
+  {
+    "id": "d8-004",
+    "domain": "D8",
+    "topic": "完了前の検証を Stop フックで強制する",
+    "type": "single",
+    "scenario": "TypeScript のモノレポで、CLAUDE.md に「作業を終える前に必ず `npx tsc --noEmit` を通すこと」と書いている。ほとんどのセッションでは守られるが、週に数回、Claude が「完了しました」と報告したブランチで型エラーが残り、CI で初めて見つかる。チームは、型チェックが通るまで Claude がターンを終えられないようにしたい。",
+    "question": "最も直接的な対策はどれか。",
+    "choices": [
+      "CLAUDE.md の該当行に IMPORTANT と大文字の強調を加え、型チェックの指示を見落とさないようにさせる。",
+      "`Stop` フックで `tsc` を実行し、失敗時は出力を stderr に出して exit 2 で終了を差し戻させる。",
+      "`PostToolUse` フックで編集のたびに `tsc` を実行し、失敗したら exit 2 で編集を取り消させる。",
+      "`PreToolUse` フックで `Edit` と `Write` を検査し、型エラーを含む変更は exit 2 で書き込ませない。"
+    ],
+    "answer": [1],
+    "why": [
+      "CLAUDE.md は Claude が判断に使う文脈で、強調しても毎回守られる保証にはならず、強調は過剰適用も招きます。",
+      "正解。`Stop` フックは Claude がターンを終えようとするたびに実行され、exit 2 なら終了を止めて stderr を理由として Claude に返すので、型チェックが通るまで作業が続きます。",
+      "`PostToolUse` はツールの実行後に動くので、exit 2 でも編集は取り消せず、終了の判断も止められません。",
+      "書き込み前の変更内容だけでは型チェックの結果は分からず、途中の編集を止めると作業が進まなくなります。"
+    ],
+    "explanation": "公式は、プロンプトや CLAUDE.md を「Claude が判断する」非決定的な指示、フック・deny ルール・managed settings を「Claude Code が必ず実行する」決定的な仕組みに分けています。「完了の前に必ずこの検査を通す」のような例外のないルールは、`Stop` フックに置くのが適しています。`Stop` フックは exit 2 で終了を差し戻し、stderr の内容（ここではコンパイラの出力）が Claude に続ける理由として渡ります。差し戻しは連続8回で打ち切られ、ツールの呼び出しがあると数え直されるので、解決できない条件で永久に止まることはありません。フック側でも入力の `stop_hook_active` を見て、解決しない条件で差し戻し続けないようにします。",
+    "takeaway": "「終える前に必ず通す」検査は CLAUDE.md ではなく、exit 2 で差し戻す `Stop` フックで強制する。",
+    "diagram": {
+      "caption": "Claude が終了しようとすると Stop フックが tsc を実行し、失敗なら作業に戻す。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='Stop フックが型チェック失敗時に終了を差し戻す'><defs><marker id='m-dp-d8-004' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='70' width='130' height='40' rx='8'/><text x='85' y='95' text-anchor='middle'>Claude が作業</text><rect class='hlb' x='210' y='70' width='170' height='40' rx='8'/><text x='295' y='95' text-anchor='middle'>Stop フック: tsc</text><rect class='okb' x='450' y='20' width='170' height='40' rx='8'/><text x='535' y='45' text-anchor='middle'>exit 0: 終了</text><rect class='ngb' x='450' y='120' width='170' height='40' rx='8'/><text x='535' y='145' text-anchor='middle'>exit 2: 差し戻し</text><line x1='150' y1='90' x2='208' y2='90' stroke='currentColor' marker-end='url(#m-dp-d8-004)'/><line x1='380' y1='85' x2='448' y2='45' stroke='currentColor' marker-end='url(#m-dp-d8-004)'/><line x1='380' y1='95' x2='448' y2='138' stroke='currentColor' marker-end='url(#m-dp-d8-004)'/><path d='M535,160 L535,185 L85,185 L85,112' fill='none' class='hl' stroke='currentColor' marker-end='url(#m-dp-d8-004)'/><text class='s' x='310' y='178' text-anchor='middle'>stderr を理由として返す</text></svg>"
+    },
+    "refs": [
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" },
+      { "t": "Hooks reference", "u": "https://code.claude.com/docs/en/hooks" }
+    ]
+  },
+  {
+    "id": "d8-005",
+    "domain": "D8",
+    "topic": "Code Review の REVIEW.md は保護された既定ブランチから読まれる",
+    "type": "multi",
+    "scenario": "組織で Code Review を有効にしたリポジトリで、生成コードへの指摘と細かな Nit が多すぎるという不満が出た。担当者は REVIEW.md を追加する PR #812 を作ったが、#812 自身のレビューでも、その後に開いた PR のレビューでも、`src/gen/` への指摘が減らない。#812 はまだマージしておらず、既定ブランチ `main` には保護ルールもルールセットも設定していない。",
+    "code": "# REVIEW.md（PR #812 で追加）\n## Do not report\n- Generated files under `src/gen/`\n## Cap the nits\nReport at most five Nits per review.",
+    "question": "この指示を Code Review に効かせるために必要な対応はどれか。2つ選べ。",
+    "choices": [
+      "Owner に依頼して Code Review の管理設定でモデルを変えてもらい、除外の指示に従うモデルでレビューさせる。",
+      "REVIEW.md を先に既定ブランチへマージし、レビューが読む側のブランチに指示が入った状態にする。",
+      "除外と Nit 上限をスキルの SKILL.md に書き、REVIEW.md から `@` 行で取り込んで指示として渡す。",
+      "既定ブランチに保護ルールかルールセットを設定し、除外や Nit 上限の指示が尊重される状態にする。",
+      "PR #812 に `@claude review` とコメントして再レビューさせ、追加した REVIEW.md を読み直させる。"
+    ],
+    "answer": [1, 3],
+    "why": [
+      "Code Review はモデルを自動で選び、管理設定にモデルの選択肢はありません。読み込まれていない指示はどのモデルでも効きません。",
+      "正解。REVIEW.md は PR のベースブランチか既定ブランチから読まれ、PR 自身の変更からは決して読まれないので、先にマージする必要があります。",
+      "Code Review は、除外や Nit 上限の理由としてスキルの本文を受け付けません。これらは REVIEW.md かその隣のファイルに書きます。",
+      "正解。保護された既定ブランチの REVIEW.md を読むときに、重大度の引き下げ、パスの除外、Nit の上限が尊重されます。",
+      "再レビューでも REVIEW.md は PR の変更ではなく既定ブランチから読まれるので、結果は変わりません。"
+    ],
+    "explanation": "Code Review は、レビューのための指示である REVIEW.md を、PR のベースブランチか既定ブランチから読みます。PR の作成者がレビュー基準を自分の変更で緩められないよう、PR 自身の変更からは読みません。さらに、重大度の引き下げ・パスの除外・Nit の上限といった「指摘を減らす」指示は、保護された既定ブランチから読んだときに尊重されます。保護として数えられるのは、既定ブランチなら従来の保護ルールかルールセットです。CLAUDE.md はプロジェクトの文脈として読まれ、違反した変更が指摘されるので、レビュー専用の指示は REVIEW.md、全体の規約は CLAUDE.md と使い分けます。",
+    "takeaway": "REVIEW.md は PR からではなく既定ブランチから読まれ、指摘を減らす指示は既定ブランチを保護して初めて効く。",
+    "refs": [
+      { "t": "Customize Code Review", "u": "https://code.claude.com/docs/en/code-review-customize" },
+      { "t": "Code Review", "u": "https://code.claude.com/docs/en/code-review" }
+    ]
+  },
+  {
+    "id": "d8-006",
+    "domain": "D8",
+    "topic": "書いていないレビュアーを読み取り専用のサブエージェントで用意する",
+    "type": "single",
+    "scenario": "チームでは、Claude が機能を実装し終えたら同じセッションで「今の変更をレビューして」と頼んでから PR を出している。レビューではほとんど指摘が出ないのに、SPEC.md に書いた境界条件の未実装がマージ後に続けて見つかった。レビュー中に Claude がそのままコードを書き換えてしまい、何を指摘したのか追えないことも問題になっている。",
+    "code": "# SPEC.md（抜粋）\n- 1分あたりの上限を超えたら 429 と Retry-After を返す\n- 上限 0 のテナントはすべて拒否する\n- 時計の巻き戻りでカウンタを負にしない",
+    "question": "レビューの実効性を上げる変更として最も適切なものはどれか。",
+    "choices": [
+      "`tools: Read, Grep, Glob` だけのレビュー用サブエージェントに、仕様と差分を照合させる。",
+      "同じセッションでモデルを claude-opus-5-5 に切り替え、より強いモデルに自分の変更を見直させて指摘を出させる。",
+      "CLAUDE.md に「自分の変更は厳しくレビューせよ」と書き、実装したセッション自身により厳しく見直させる。",
+      "レビュー用サブエージェントに文体を含むあらゆる問題を列挙させ、出た指摘をすべて修正してから PR を出す。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。新しいサブエージェントは実装の経緯を見ていないので推論に引きずられず、`tools` を読み取り系に絞れば編集できないことを Claude Code が強制します。",
+      "同じ会話の文脈で見直す限り、実装時の推論をそのまま引き継ぐので、見落としの構造は変わりません。",
+      "指示を強めても、レビューするのは実装の経緯を見てきた同じセッションで、編集を止める仕組みもありません。",
+      "指摘を求められたレビュアーは何かしら見つけるので、全部直すと不要な抽象化やありえないケースのテストが増えます。"
+    ],
+    "explanation": "公式は、検証を「コードを書いていない者」に任せることを勧めています。会話の履歴を持たない新しいサブエージェントは、実装した側の推論に左右されずに差分を見られます。`.claude/agents/` のサブエージェントで `tools: Read, Grep, Glob` のように道具を絞ると、「編集しない」ことはプロンプトの依頼ではなく Claude Code の制限になります。レビューの依頼は「SPEC.md の要件がすべて実装され、境界条件にテストがあるかを確認し、正しさに関わる不足だけを報告し、文体は飛ばす」のように仕様との照合に絞ると、指摘が実務に効くものになります。別のセッションに読ませる方法や `/code-review` も、同じく実装を見ていないレビュアーを得る手段です。",
+    "takeaway": "レビューは実装を見ていない読み取り専用のサブエージェントに、仕様との照合として任せる。",
+    "refs": [
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" },
+      { "t": "Create custom subagents", "u": "https://code.claude.com/docs/en/sub-agents" }
+    ]
+  },
+  {
+    "id": "d8-007",
+    "domain": "D8",
+    "topic": "無人の claude -p は必要な操作だけを allowedTools で許可する",
+    "type": "single",
+    "scenario": "夜間バッチで、ファイルごとに `claude -p` を起動してロガー API への移行とコミットをさせている。最初の3ファイルで試したところ、どれも編集は済んでいるのに結果が `FAIL` で、コミットが1つも作られていない。",
+    "code": "$ claude --bare -p \"Migrate $file to the new logger API and commit. Reply OK or FAIL.\" \\\n    --allowedTools \"Read,Edit\" --permission-mode dontAsk --max-turns 20 \\\n    --output-format json | jq '{result, permission_denials}'\n{\n  \"result\": \"FAIL\",\n  \"permission_denials\": [\n    {\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"git add src/api/orders.ts\"}},\n    {\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"git commit -m 'migrate logger'\"}}\n  ]\n}",
+    "question": "安全性を保ったままバッチを完走させる変更として、最も適切なものはどれか。",
+    "choices": [
+      "`--permission-mode` を `bypassPermissions` に変え、確認が必要な操作も含めてすべてを無条件に自動で通す。",
+      "`--max-turns` を 20 から 60 に増やし、コミットまでたどり着くのに必要なターン数の余裕を持たせる。",
+      "`--allowedTools` に `Bash(git add *),Bash(git commit *)` を足し、git 操作だけ許す。",
+      "`--permission-mode` を `acceptEdits` に変え、ファイル操作に続くコマンドを確認なしで通させる。"
+    ],
+    "answer": [2],
+    "why": [
+      "コミットは通りますが、無人の実行で任意のコマンドが確認なしに動くようになり、必要以上に権限を広げます。",
+      "失敗の原因はターン数ではなく権限の拒否なので、ターンを増やしても同じ拒否が繰り返されるだけです。",
+      "正解。`dontAsk` は `--allowedTools` や `permissions.allow` に合う操作だけを通し、それ以外の確認が必要な操作を拒否するので、必要な git コマンドを規則で足せば完走します。",
+      "`acceptEdits` が自動で通すのはファイルの書き込みと `mkdir` や `mv` などの一般的なファイル操作で、`git commit` は引き続き許可が必要です。"
+    ],
+    "explanation": "`claude -p` の無人実行では、確認が必要な操作は誰も承認できないので、何を事前に許可するかが成否を決めます。`--permission-mode dontAsk` は、確認が必要になる操作をすべて拒否しつつ、`--allowedTools` や `permissions.allow` に合う操作は実行させます。許可は `Bash(git commit *)` のように権限ルールの書式で絞れ、空白と `*` の組み合わせで前方一致の範囲を正確に決められます。`--output-format json` の結果にある `permission_denials` を見れば、どの操作が拒否されたかを特定できます。公式も、数ファイルで試して失敗を確認し、プロンプトや許可を直してから全体を流すよう勧めています。",
+    "takeaway": "無人の `claude -p` は `dontAsk` を基準にし、拒否ログを見て必要な操作だけを `--allowedTools` に足す。",
+    "diagram": {
+      "caption": "dontAsk では、許可ルールに合う操作だけが実行され、それ以外の確認が必要な操作は拒否される。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='dontAsk モードでは許可ルールに合う操作だけが実行される'><defs><marker id='m-dp-d8-007' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='80' width='140' height='40' rx='8'/><text x='90' y='105' text-anchor='middle'>ツール呼び出し</text><rect class='hlb' x='210' y='80' width='190' height='40' rx='8'/><text x='305' y='105' text-anchor='middle'>allowedTools に合う?</text><rect class='okb' x='450' y='20' width='170' height='40' rx='8'/><text x='535' y='45' text-anchor='middle'>実行</text><rect class='ngb' x='450' y='140' width='170' height='40' rx='8'/><text x='535' y='165' text-anchor='middle'>拒否して記録</text><line x1='160' y1='100' x2='208' y2='100' stroke='currentColor' marker-end='url(#m-dp-d8-007)'/><line x1='400' y1='95' x2='448' y2='45' stroke='currentColor' marker-end='url(#m-dp-d8-007)'/><line x1='400' y1='105' x2='448' y2='158' stroke='currentColor' marker-end='url(#m-dp-d8-007)'/><text class='ok-t' x='415' y='60' text-anchor='middle'>はい</text><text class='ng-t' x='410' y='150' text-anchor='middle'>いいえ</text></svg>"
+    },
+    "refs": [
+      { "t": "Run Claude Code programmatically", "u": "https://code.claude.com/docs/en/headless" },
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d8-008",
+    "domain": "D8",
+    "topic": "Claude の push で CI が動かないときは GITHUB_TOKEN を外す",
+    "type": "single",
+    "scenario": "Issue に `@claude` とコメントすると、Claude Code GitHub Actions が修正を実装してブランチに push し、PR を開く運用を始めた。ところが Claude が push したコミットでは、テスト用の CI ワークフロー（`on: [push, pull_request]`）が一度も起動せず、人が空コミットを push して CI を回している。",
+    "code": "# .github/workflows/claude.yml（抜粋）\n- uses: anthropics/claude-code-action@v1\n  with:\n    anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}\n    github_token: ${{ secrets.GITHUB_TOKEN }}",
+    "question": "Claude の push で CI が起動するようにする変更として、最も適切なものはどれか。",
+    "choices": [
+      "CI のワークフローの `on:` に `workflow_dispatch` を足し、Claude の push のあとで人が手動で起動できるようにする。",
+      "Claude のワークフローの `permissions` に `contents: write` を加え、push したコミットで CI を起動させる。",
+      "Claude のステップの `allowed_bots` に Claude のアカウントを加え、ボットの操作でも CI が起動するようにする。",
+      "Claude のステップから `github_token` の指定を外し、Claude GitHub App として認証して push させる。"
+    ],
+    "answer": [3],
+    "why": [
+      "手動で起動できるようになるだけで、人が毎回介入する運用は変わらず、自動化の目的を果たしません。",
+      "push 自体はすでに成功しており、問題は書き込み権限ではなく、どのトークンで push したかです。",
+      "`allowed_bots` は Claude の実行を起動できるボットを決める設定で、CI ワークフローの起動条件には関係しません。",
+      "正解。GitHub は既定の `GITHUB_TOKEN` によるコミットではワークフローを起動しないので、指定を外して Claude GitHub App として認証させるか、独自の App のトークンを渡します。"
+    ],
+    "explanation": "GitHub は、ワークフローの既定の `GITHUB_TOKEN` で行われた push では、別のワークフローを起動しません。ワークフローの連鎖による暴走を防ぐための仕様です。Claude Code GitHub Actions は `github_token` を省略すると Claude GitHub App として認証するので、その push では通常どおり CI が起動します。独自の GitHub App を使う組織は、その App のトークンを渡します。あわせて、CI 側の `on:` が Claude の push で発生するイベント（`push` や `pull_request`）を含んでいるかも確認します。",
+    "takeaway": "`GITHUB_TOKEN` で push したコミットは CI を起動しないので、Claude は GitHub App のトークンで push させる。",
+    "refs": [
+      { "t": "Claude Code GitHub Actions", "u": "https://code.claude.com/docs/en/github-actions" }
+    ]
+  },
+  {
+    "id": "d8-009",
+    "domain": "D8",
+    "topic": "複数の管理ソースは既定で最上位の1つだけが使われる",
+    "type": "single",
+    "scenario": "情報システム部門は macOS の全端末に MDM の構成プロファイルでモデルと環境変数を配っている。セキュリティチームは別途、`/Library/Application Support/ClaudeCode/managed-settings.json` に秘密ファイルの読み取りを禁じる `permissions.deny` を置いた。ところが端末で試すと `.env` を読めてしまう。",
+    "code": "> /status\nSetting sources: Enterprise managed settings (plist), User settings, Project settings\n\n# managed-settings.json\n{ \"permissions\": { \"deny\": [\"Read(./.env)\", \"Read(./secrets/**)\"] } }",
+    "question": "拒否ルールを確実に効かせる対応として、最も適切なものはどれか。",
+    "choices": [
+      "拒否ルールを各開発者の `~/.claude/settings.json` に配り、利用者の設定として確実に読み込ませる。",
+      "拒否ルールを MDM の構成プロファイルへ移し、実際に選ばれている管理ソース1つに方針をまとめて配布する。",
+      "拒否ルールを `managed-settings.d/20-security.json` に分けて置き、ファイル側の方針として後から合成させる。",
+      "`managed-settings.json` の権限を root 所有の 644 に直し、Claude Code がファイルを読めるようにする。"
+    ],
+    "answer": [1],
+    "why": [
+      "利用者の設定は本人が編集できるので、組織の方針としては強制力がありません。",
+      "正解。既定の `\"first-wins\"` では、方針のキーを持つ最上位の管理ソース（ここでは MDM）だけが使われ、下位のファイルは無視されるので、方針を選ばれるソースに集めます。",
+      "`managed-settings.d/` は `managed-settings.json` と同じファイル側のソースとして合成されるので、MDM が選ばれている限り同じく無視されます。",
+      "`/status` はファイルではなく plist が選ばれたことを示しており、読み取り権限の問題ではありません。"
+    ],
+    "explanation": "管理設定は、リモート（サーバー管理）、MDM／OS のポリシー、管理設定ファイル（`managed-settings.json` と `managed-settings.d/`）、HKCU レジストリの順に優先されます。既定の `managedSourcesBehavior: \"first-wins\"` では、方針のキーを1つでも持つ最上位のソースだけが使われ、残りは警告なしに無視されます。`/status` の `Setting sources` に `(plist)` と出ているので、ファイルの deny は適用されていません。対処は、方針を選ばれるソースにまとめるか、最上位のソースで `managedSourcesBehavior` を `\"merge\"` にしてすべての管理ソースを合成させることです。展開したら、まず1台で `/status` を確認してから全体に配るのが安全です。",
+    "takeaway": "管理設定の配布経路が複数あると既定では最上位の1つしか使われないので、`/status` で選ばれたソースを確かめて方針をそこに集める。",
+    "diagram": {
+      "caption": "first-wins では、方針のキーを持つ最上位の管理ソースだけが使われ、下位のファイルは無視される。",
+      "svg": "<svg viewBox='0 0 640 230' role='img' aria-label='既定では最上位の管理ソースだけが使われ下位は無視される'><rect class='ghost' x='40' y='15' width='300' height='40' rx='8'/><text class='s' x='190' y='40' text-anchor='middle'>1. リモート（配布なし）</text><rect class='okb' x='40' y='65' width='300' height='40' rx='8'/><text x='190' y='90' text-anchor='middle'>2. MDM（plist）: 採用</text><rect class='ngb' x='40' y='115' width='300' height='40' rx='8'/><text x='190' y='140' text-anchor='middle'>3. 管理設定ファイル: 無視</text><rect class='ghost' x='40' y='165' width='300' height='40' rx='8'/><text class='s' x='190' y='190' text-anchor='middle'>4. HKCU レジストリ</text><rect class='hlb' x='390' y='65' width='220' height='40' rx='8'/><text x='500' y='90' text-anchor='middle'>model・env が効く</text><rect class='box' x='390' y='115' width='220' height='40' rx='8'/><text class='ng-t' x='500' y='140' text-anchor='middle'>deny が効かない</text><line x1='340' y1='85' x2='388' y2='85' stroke='currentColor'/><line x1='340' y1='135' x2='388' y2='135' class='life' stroke='currentColor'/></svg>"
+    },
+    "refs": [
+      { "t": "Deploy managed settings", "u": "https://code.claude.com/docs/en/managed-settings" }
+    ]
+  },
+  {
+    "id": "d8-010",
+    "domain": "D8",
+    "topic": "組織全体のエージェント方針は managed settings のロックで強制する",
+    "type": "multi",
+    "scenario": "全社に Claude Code を展開するにあたり、セキュリティチームは次の2点を求めている。(1) どの開発者も `--dangerously-skip-permissions` などで権限確認を飛ばすモードを使えないこと。(2) 外部から取り込んだリポジトリの `.claude/settings.json` や個人の設定に書かれたフックは動かさず、組織が配ったフックだけを動かすこと。",
+    "question": "この要件を満たす設定はどれか。2つ選べ。",
+    "choices": [
+      "managed settings の `disableBypassPermissionsMode` を `\"disable\"` にし、bypass を禁じる。",
+      "管理用の CLAUDE.md に「bypassPermissions モードは使わない」と書き、全開発者のセッションに読み込ませる。",
+      "managed settings で `allowManagedHooksOnly` を `true` にし、組織が配ったもの以外のフックを動かさない。",
+      "各リポジトリの `.claude/settings.json` に組織のフックと禁止設定を書いてコミットし、リポジトリごとに守らせる。",
+      "組織の方針を書いた `~/.claude/settings.json` を全員のマシンに配り、利用者の設定として読み込ませる。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。managed settings の `permissions.disableBypassPermissionsMode` は bypass モードを禁じるロックで、利用者・プロジェクト・`--settings` のどの値でも上書きできません。",
+      "管理用の CLAUDE.md は利用者が除外できない指針ですが、Claude が読む文脈であって、モードの起動を止める強制力はありません。",
+      "正解。`allowManagedHooksOnly` を有効にすると、利用者・プロジェクト・ローカル・プラグインのフックが止まり、管理者が管理するソースのフックだけが動きます。",
+      "リポジトリごとの設定は外部のリポジトリや個人の設定には及ばず、取り込んだリポジトリ自身のフックを止めることもできません。",
+      "利用者の設定は本人が編集でき、優先順位も管理設定より低いので、組織の方針を強制できません。"
+    ],
+    "explanation": "公式は、必ず守らせたいルールをフック・deny ルール・managed settings に置き、CLAUDE.md は指針として使うよう整理しています。managed settings はあらゆる設定より上位で適用され、利用者・プロジェクト・ローカル・`--settings` の値では上書きできません。`permissions.disableBypassPermissionsMode` は `--permission-mode` や `--dangerously-skip-permissions` による bypass モードの選択を封じ、`allowManagedHooksOnly` は管理外のフックを止めます（managed の `enabledPlugins` で強制有効にしたプラグインのフックは例外）。許可ルールのように下位から項目を足せるリストは、`allowManagedPermissionRulesOnly` などの対応するロックも合わせて配ります。",
+    "takeaway": "組織として例外を許さない方針は、CLAUDE.md ではなく managed settings のロック（`disableBypassPermissionsMode`、`allowManagedHooksOnly` など）で強制する。",
+    "refs": [
+      { "t": "Deploy managed settings", "u": "https://code.claude.com/docs/en/managed-settings" },
+      { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" },
+      { "t": "Hooks reference", "u": "https://code.claude.com/docs/en/hooks" },
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  }
+]
