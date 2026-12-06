@@ -1,1 +1,592 @@
-[]
+[
+  {
+    "id": "d3-001",
+    "domain": "D3",
+    "topic": "CLAUDE.md のスコープ選択（個人用・プロジェクト固有）",
+    "type": "single",
+    "scenario": "決済サービスのリポジトリで、ある開発者が自分専用のステージング URL とテスト用アカウント ID をプロジェクトの ./CLAUDE.md に書いてコミットした。その結果、他のメンバーのセッションでも Claude がその URL を使おうとし、コードレビューで指摘された。ビルド手順などチームで共有すべき内容は ./CLAUDE.md に残したい。",
+    "code": "# ./CLAUDE.md（抜粋）\n## Build\n- pnpm test で全テストを実行する\n\n## 自分用メモ\n- ステージング: https://stg-dev42.internal.example\n- テスト用アカウント: acct_0042",
+    "question": "「自分用メモ」の扱いとして最も適切な対応はどれか。",
+    "choices": [
+      "自分用メモを ~/.claude/CLAUDE.md へ移し、自分のセッションだけで読み込まれるようにする。",
+      "自分用メモをプロジェクト直下の CLAUDE.local.md へ移し、.gitignore に加えて自分だけに読ませる。",
+      "自分用メモを .claude/CLAUDE.md へ移し、ルートの CLAUDE.md と分けて自分だけの指示として扱わせる。",
+      "自分用メモを HTML コメントで囲み、他のメンバーのセッションでは Claude に渡らないようにする。"
+    ],
+    "answer": [1],
+    "why": [
+      "~/.claude/CLAUDE.md は自分の全プロジェクトに読み込まれるため、このリポジトリ専用の URL が無関係なプロジェクトの作業にも混ざります。",
+      "正解。CLAUDE.local.md は個人的なプロジェクト固有の設定の置き場で、CLAUDE.md と並んで読み込まれます。.gitignore に加えればチームには共有されません。",
+      ".claude/CLAUDE.md は ./CLAUDE.md と同じプロジェクトスコープで、コミットすればチーム全員に読み込まれます。",
+      "ブロック単位の HTML コメントは誰のセッションでも Claude に渡す前に取り除かれるため、自分にも届かなくなります。"
+    ],
+    "explanation": "CLAUDE.md には管理ポリシー、ユーザー（~/.claude/CLAUDE.md）、プロジェクト（./CLAUDE.md または ./.claude/CLAUDE.md）、ローカル（./CLAUDE.local.md）のスコープがあり、それぞれ共有範囲が違います。自分の環境だけに当てはまり、かつこのプロジェクトだけで使う情報は CLAUDE.local.md に置き、.gitignore でコミット対象から外すのが公式の推奨です。ユーザースコープは全プロジェクトに効くので、プロジェクト固有の値を置くと別の作業に漏れます。複数の git worktree で同じ個人メモを使いたい場合は、ホームディレクトリのファイルを @import する方法もあります。",
+    "takeaway": "このプロジェクトで自分だけに効かせたい指示は CLAUDE.local.md（.gitignore 対象）に置く。",
+    "diagram": {
+      "caption": "CLAUDE.md の4つのスコープは、広い範囲から狭い範囲の順に読み込まれ、それぞれ共有範囲が異なる。",
+      "svg": "<svg viewBox='0 0 640 230' role='img' aria-label='CLAUDE.md のスコープと共有範囲'><defs><marker id='m-rf-d3-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='80' y='118' text-anchor='middle' class='s'>読み込み順</text><line x1='140' y1='24' x2='140' y2='202' stroke='currentColor' marker-end='url(#m-rf-d3-001)'/><rect x='170' y='20' width='300' height='36' rx='6' class='box'/><text x='320' y='43' text-anchor='middle'>管理ポリシーの CLAUDE.md</text><rect x='170' y='70' width='300' height='36' rx='6' class='box'/><text x='320' y='93' text-anchor='middle'>~/.claude/CLAUDE.md</text><rect x='170' y='120' width='300' height='36' rx='6' class='box'/><text x='320' y='143' text-anchor='middle'>./CLAUDE.md（チーム共有）</text><rect x='170' y='170' width='300' height='36' rx='6' class='okb'/><text x='320' y='193' text-anchor='middle' class='b'>./CLAUDE.local.md（自分のみ）</text><text x='490' y='43' class='s'>組織全体</text><text x='490' y='93' class='s'>自分・全プロジェクト</text><text x='490' y='143' class='s'>Git で共有</text><text x='490' y='193' class='ok-t'>.gitignore 対象</text></svg>"
+    },
+    "refs": [
+      { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" }
+    ]
+  },
+  {
+    "id": "d3-002",
+    "domain": "D3",
+    "topic": "モノレポでの CLAUDE.md の読み込みタイミング",
+    "type": "multi",
+    "scenario": "モノレポで API チームの開発者が apps/api ディレクトリに移動して Claude Code を起動した。リポジトリには階層ごとに CLAUDE.md が置かれている。開発者は、どの指示がいつ Claude に届くのかを整理したい。",
+    "code": "repo/\n├── CLAUDE.md                  # 共通: pnpm、コミット規約\n└── apps/\n    ├── web/CLAUDE.md          # フロントエンドの規約\n    └── api/\n        ├── CLAUDE.md          # API のエラー形式\n        └── src/handlers/\n            └── CLAUDE.md      # ハンドラ固有の規約\n\n$ cd repo/apps/api && claude",
+    "question": "このセッションでの CLAUDE.md の扱いとして正しい説明を2つ選べ。",
+    "choices": [
+      "起動時に repo/CLAUDE.md と apps/api/CLAUDE.md が読み込まれ、両方の内容が連結されて Claude に渡る。",
+      "apps/api/CLAUDE.md が起動位置に近いので、repo/CLAUDE.md の内容は上書きされて Claude に渡らない。",
+      "src/handlers/CLAUDE.md は起動時には読まれず、配下のファイルを読むか編集した時点で読み込まれる。",
+      "apps/web/CLAUDE.md も同じリポジトリにあるので起動時に読み込まれ、web の規約が API の作業に混ざる。",
+      "repo/CLAUDE.md は起動ディレクトリより上にあるので読まれず、--add-dir で指定したときだけ使われる。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。作業ディレクトリとその上位にある CLAUDE.md は起動時に読み込まれ、上書きではなく連結されます（上位が先、起動位置に近いものが後）。",
+      "上位と下位の CLAUDE.md は互いに上書きせず、すべて連結されます。矛盾する指示があると Claude がどちらかを選ぶことになるので、内容をそろえる必要があります。",
+      "正解。作業ディレクトリより下のサブディレクトリにある CLAUDE.md は、そのディレクトリ内のファイルを Claude が読む・書く・編集したときに読み込まれます。",
+      "apps/web は作業ディレクトリ（apps/api）の上位でも配下でもないため、起動時には読み込まれません。",
+      "上位ディレクトリの CLAUDE.md は起動時に読み込まれます。--add-dir で追加したディレクトリの CLAUDE.md は、既定ではむしろ読み込まれません。"
+    ],
+    "explanation": "Claude Code は作業ディレクトリと、その上のすべてのディレクトリから CLAUDE.md と CLAUDE.local.md を起動時に読み込み、ファイルシステムのルート側から順に連結します。作業ディレクトリより下にある CLAUDE.md は起動時には読まず、Claude がそのサブディレクトリのファイルに触れたときに読み込みます。このため、モノレポでは共通の規約をルートに、パッケージ固有の規約を各パッケージに置くと、作業中の場所に応じた指示だけが届きます。他チームの上位 CLAUDE.md が邪魔な場合は claudeMdExcludes で除外できます。",
+    "takeaway": "上位の CLAUDE.md は起動時に連結、配下の CLAUDE.md はそのファイルに触れたときに読み込まれる。",
+    "diagram": {
+      "caption": "起動位置より上の CLAUDE.md は起動時に連結され、配下の CLAUDE.md は必要になったときに読み込まれる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='CLAUDE.md の読み込みタイミング'><rect x='20' y='20' width='290' height='160' rx='8' class='frame'/><text x='165' y='44' text-anchor='middle' class='b'>起動時（作業ディレクトリと上位）</text><rect x='45' y='62' width='240' height='34' rx='6' class='hlb'/><text x='165' y='84' text-anchor='middle'>repo/CLAUDE.md</text><rect x='45' y='122' width='240' height='34' rx='6' class='hlb'/><text x='165' y='144' text-anchor='middle'>apps/api/CLAUDE.md</text><text x='165' y='114' text-anchor='middle' class='s'>↓ 連結</text><rect x='330' y='20' width='290' height='160' rx='8' class='frame'/><text x='475' y='44' text-anchor='middle' class='b'>配下のファイルに触れたとき</text><rect x='355' y='62' width='240' height='34' rx='6' class='box'/><text x='475' y='84' text-anchor='middle'>src/handlers/CLAUDE.md</text><rect x='355' y='122' width='240' height='34' rx='6' class='ghost'/><text x='475' y='144' text-anchor='middle' class='s'>apps/web/CLAUDE.md（対象外）</text></svg>"
+    },
+    "refs": [
+      { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" }
+    ]
+  },
+  {
+    "id": "d3-003",
+    "domain": "D3",
+    "topic": "肥大化した CLAUDE.md のモジュール化",
+    "type": "single",
+    "scenario": "EC サイトのリポジトリで CLAUDE.md が520行に膨らみ、DB マイグレーションの手順、React コンポーネントの命名規約、リリース作業の手順書までが1ファイルに入っている。最近、ビルドコマンドなど基本的な指示まで守られないことが増えた。メンバーの1人は「内容を docs/ に分けて CLAUDE.md から @import すればよい」と提案している。",
+    "question": "指示の遵守率を上げるための見直しとして最も効果的なものはどれか。",
+    "choices": [
+      "内容を docs/ 配下の複数ファイルに分け、CLAUDE.md から @import で読み込んで本体の行数を減らす。",
+      "守られにくい行を IMPORTANT や大文字で強調し、長さは保ったまま重要な規約が埋もれないようにする。",
+      "一部のディレクトリだけの規約は paths 付きルールへ、複数手順の作業はスキルへ移し、常に要る事実だけ残す。",
+      "CLAUDE.md を廃止して内容を auto memory に任せ、Claude が作業中に学んだ内容だけで判断させる。"
+    ],
+    "answer": [2],
+    "why": [
+      "@import したファイルは取り込み元の CLAUDE.md と一緒に読み込まれるため、整理にはなってもコンテキストの消費は減りません。",
+      "強調を重ねても長いファイルで指示が埋もれる問題は解決せず、現行モデルでは強調した規則を過剰に当てはめる原因にもなります。",
+      "正解。path-scoped rules は該当ファイルを扱うときだけ、スキルは呼び出されたときだけ読み込まれるため、常時のコンテキストが小さくなります。",
+      "auto memory は Claude が修正や好みから書き留めるメモで、チームで管理すべきビルド手順や規約の置き場の代わりにはなりません。"
+    ],
+    "explanation": "公式ドキュメントは CLAUDE.md を1ファイル200行未満に保つことを目安にしており、長いファイルはコンテキストを消費して遵守率を下げるとしています。CLAUDE.md には毎回必要な事実（ビルドコマンド、規約、常に守ること）だけを残し、一部のコードだけに関係する規約は .claude/rules/ の paths 付きルールへ、複数手順の作業はスキルへ移すのが推奨です。@import は長いファイルを整理するのには役立ちますが、取り込んだファイルも同時に読み込まれるのでコストは変わりません。強調表現を足すより、ファイルを短くするほうが効果があります。",
+    "takeaway": "CLAUDE.md は常時必要な事実だけにし、部分的な規約はルール、手順はスキルへ移す。@import ではコンテキストは減らない。",
+    "refs": [
+      { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" },
+      { "t": "Extend Claude Code", "u": "https://code.claude.com/docs/en/features-overview" },
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d3-004",
+    "domain": "D3",
+    "topic": "管理 CLAUDE.md と managed settings の役割分担",
+    "type": "single",
+    "scenario": "金融機関のプラットフォームチームが、全開発者の端末に管理ポリシーの CLAUDE.md を配布し「.env と secrets/ 配下のファイルは決して読まないこと」と書いた。しかし監査で、Claude がデバッグ中に .env を読んだセッションが見つかった。セキュリティ部門は、どのリポジトリでも例外なく読み取りを止めたいと考えている。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "managed settings の permissions.deny に Read 拒否ルールを置き、クライアント側で読み取りを止める。",
+      "管理 CLAUDE.md の該当行を IMPORTANT で強調し、各リポジトリの CLAUDE.md にも同じ文を重ねて書かせる。",
+      "管理 CLAUDE.md の内容を managed-settings.json の claudeMd キーへ移し、設定として強制力を持たせる。",
+      "各開発者の claudeMdExcludes で個人やプロジェクトの CLAUDE.md を除外し、管理側の指示だけを効かせる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。permissions.deny のような設定はモデルの判断に関係なくクライアントが適用します。managed settings に置けば開発者側で外せません。",
+      "CLAUDE.md は強制される設定ではなく文脈として扱われるため、強調や重複を増やしても例外なく止める保証にはなりません。",
+      "claudeMd キーは管理 CLAUDE.md の内容を設定ファイル内に書く方法で、扱いは管理 CLAUDE.md と同じ指針です。強制力は生まれません。",
+      "他の CLAUDE.md を除外しても、残る管理 CLAUDE.md の指示は依然として指針にすぎず、読み取りそのものは止まりません。"
+    ],
+    "explanation": "公式ドキュメントは、管理 CLAUDE.md を行動の指針（コードスタイル、データ取り扱いの注意など）に、managed settings を技術的な強制（permissions.deny、sandbox など）に使い分けるよう示しています。CLAUDE.md は Claude が読む文脈で、Claude が「この場面では当てはまらない」と判断する余地があります。必ず守らせたい規則は deny ルールやフックのように、ハーネス（クライアント）が実行するしくみに置く必要があります。管理 CLAUDE.md は claudeMdExcludes で除外できない点は便利ですが、それでも強制力のある層ではありません。",
+    "takeaway": "例外を許さない規則は CLAUDE.md ではなく managed settings の deny ルールやフックで強制する。",
+    "diagram": {
+      "caption": "管理 CLAUDE.md は Claude が判断に使う指針で、managed settings の deny ルールはクライアントが強制する。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='指針と強制の違い'><rect x='30' y='30' width='270' height='120' rx='8' class='ngb'/><text x='165' y='62' text-anchor='middle' class='b'>管理 CLAUDE.md</text><text x='165' y='92' text-anchor='middle'>文脈として Claude に渡る</text><text x='165' y='120' text-anchor='middle' class='ng-t'>例外と判断される余地あり</text><rect x='340' y='30' width='270' height='120' rx='8' class='okb'/><text x='475' y='62' text-anchor='middle' class='b'>permissions.deny（管理設定）</text><text x='475' y='92' text-anchor='middle'>クライアントが呼び出しを拒否</text><text x='475' y='120' text-anchor='middle' class='ok-t'>モデルの判断に関係なく適用</text></svg>"
+    },
+    "refs": [
+      { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" },
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d3-005",
+    "domain": "D3",
+    "topic": "スキルの置き場所とチームでの共有",
+    "type": "single",
+    "scenario": "SaaS 企業のテックリードが、変更履歴を社内フォーマットで書くスキルを ~/.claude/skills/changelog/SKILL.md に作り、テンプレート template.md も同じフォルダに置いた。自分の端末では /changelog が動くが、リポジトリをクローンした他のメンバーの / メニューには表示されない。チーム全員が同じ手順とテンプレートを使えるようにしたい。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "SKILL.md を ~/.claude/commands/changelog.md に移し、旧形式のコマンドとして全員の / メニューに出す。",
+      "SKILL.md の内容を CLAUDE.md に貼り付け、全員のセッションで手順が常に読み込まれるようにする。",
+      "SKILL.md の frontmatter に user-invocable: true を加え、他のメンバーからも呼び出せるよう公開する。",
+      "フォルダごと .claude/skills/changelog/ に移してコミットし、チーム全員が /changelog を使えるようにする。"
+    ],
+    "answer": [3],
+    "why": [
+      "~/.claude/ 配下は自分の端末の全プロジェクトに効く個人用の置き場です。commands に移しても他のメンバーには届きません。",
+      "CLAUDE.md に入れると毎セッション常に読み込まれてコンテキストを消費し、/changelog として呼び出すこともできなくなります。",
+      "user-invocable は / メニューに表示するかどうかの設定で、既定で表示されます。他人の端末にスキルを配る機能ではありません。",
+      "正解。プロジェクトの .claude/skills/<名前>/SKILL.md はそのリポジトリのセッションで読み込まれ、コミットすればチームで共有できます。テンプレートなどの補助ファイルも同梱できます。"
+    ],
+    "explanation": "スキルは置き場所で効く範囲が決まります。~/.claude/skills/ は自分の全プロジェクト、プロジェクトの .claude/skills/ はそのリポジトリのセッション（コミットでチーム共有）、プラグインは有効にした場所で /プラグイン名:スキル名 として使えます。カスタムコマンドはスキルに統合されており、.claude/commands/ の旧形式も動きますが、補助ファイルを同梱したい場合はスキル形式（フォルダ名がコマンド名）にします。複数リポジトリに同じ構成を配りたくなったら、プラグインとしてまとめるのが次の段階です。",
+    "takeaway": "チームで使うスキルはプロジェクトの .claude/skills/<名前>/ に置いてコミットする。~/.claude/ は個人用。",
+    "refs": [
+      { "t": "Extend Claude with skills", "u": "https://code.claude.com/docs/en/skills" },
+      { "t": "Extend Claude Code", "u": "https://code.claude.com/docs/en/features-overview" }
+    ]
+  },
+  {
+    "id": "d3-006",
+    "domain": "D3",
+    "topic": "副作用のあるスキルの呼び出し制御",
+    "type": "single",
+    "scenario": "モバイルアプリのチームが、ステージング環境へデプロイするスキルを作った。ある開発者が「テストが全部通った、いい感じ」と書いたところ、Claude が自分の判断でこのスキルを読み込み、デプロイを始めてしまった。チームはデプロイを人が明示的に指示したときだけ実行したい。",
+    "code": "# .claude/skills/deploy-staging/SKILL.md\n---\nname: deploy-staging\ndescription: アプリをビルドしてステージング環境へデプロイする\nallowed-tools: Bash(./scripts/deploy.sh *)\n---\n1. テストを実行する\n2. ./scripts/deploy.sh staging を実行する\n3. ヘルスチェックの結果を報告する",
+    "question": "最も適切な変更はどれか。",
+    "choices": [
+      "frontmatter に disable-model-invocation: true を加え、/deploy-staging と入力したときだけ動かす。",
+      "frontmatter に user-invocable: false を加え、/ メニューから隠して Claude による自動実行を止める。",
+      "description を「明示的に頼まれたときだけ使う」と書き換え、Claude が自分の判断で読み込まないようにする。",
+      "allowed-tools から deploy.sh を外し、スクリプト実行の前に毎回許可を求める確認画面を出させる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。disable-model-invocation: true にすると Claude はこのスキルを自分では呼び出せず、説明文もコンテキストに入りません。/deploy-staging と入力したときだけ実行されます。",
+      "user-invocable: false は逆の設定で、ユーザーの / メニューから隠し、Claude だけが呼び出せるようにします。自動実行はむしろ残ります。",
+      "説明文の工夫は Claude の判断材料を変えるだけで、自分の判断で読み込む経路は残ります。確実に止める設定ではありません。",
+      "スクリプト実行時に確認が出るようになるだけで、Claude がデプロイを始める判断そのものは止まりません。症状を抑えるだけの対策です。"
+    ],
+    "explanation": "スキルは既定でユーザーも Claude も呼び出せ、Claude は説明文が依頼内容に合うと自動で読み込みます。デプロイ、コミット、メッセージ送信のような副作用のある作業は、公式ドキュメントが disable-model-invocation: true を推奨しており、「コードが準備できたように見えたから Claude がデプロイする」事態を防げます。この設定のスキルは説明文もコンテキストに載らないため、コンテキストの節約にもなります。user-invocable: false は Claude だけが使う背景知識のスキルに使う設定で、目的が逆です。",
+    "takeaway": "副作用のあるスキルには disable-model-invocation: true を付け、人が /名前 で呼んだときだけ動かす。",
+    "diagram": {
+      "caption": "frontmatter の設定によって、スキルを呼び出せる主体が変わる。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='スキルの呼び出し主体を決める設定'><rect x='20' y='16' width='320' height='34' class='box'/><text x='180' y='38' text-anchor='middle' class='b'>frontmatter</text><rect x='350' y='16' width='130' height='34' class='box'/><text x='415' y='38' text-anchor='middle' class='b'>ユーザー</text><rect x='490' y='16' width='130' height='34' class='box'/><text x='555' y='38' text-anchor='middle' class='b'>Claude</text><rect x='20' y='58' width='320' height='36' class='box'/><text x='180' y='81' text-anchor='middle'>（既定）</text><text x='415' y='81' text-anchor='middle'>○</text><text x='555' y='81' text-anchor='middle'>○</text><rect x='20' y='102' width='600' height='36' class='okb'/><text x='180' y='125' text-anchor='middle' class='b'>disable-model-invocation: true</text><text x='415' y='125' text-anchor='middle' class='ok-t'>○</text><text x='555' y='125' text-anchor='middle' class='ok-t'>×</text><rect x='20' y='146' width='320' height='36' class='box'/><text x='180' y='169' text-anchor='middle'>user-invocable: false</text><text x='415' y='169' text-anchor='middle'>×</text><text x='555' y='169' text-anchor='middle'>○</text></svg>"
+    },
+    "refs": [
+      { "t": "Extend Claude with skills", "u": "https://code.claude.com/docs/en/skills" },
+      { "t": "Extend Claude Code", "u": "https://code.claude.com/docs/en/features-overview" }
+    ]
+  },
+  {
+    "id": "d3-007",
+    "domain": "D3",
+    "topic": "context: fork が向くスキルと向かないスキル",
+    "type": "single",
+    "scenario": "社内 API の規約をまとめたスキルを作ったチームが、メインの会話を汚さないようにと context: fork を設定した。ところが Claude がこのスキルを使うと、サブエージェントが意味のある結果を返さずに終わり、その後メインの会話で書かれた API コードも規約に従っていなかった。",
+    "code": "# .claude/skills/api-style/SKILL.md\n---\nname: api-style\ndescription: 社内 REST API の命名とエラー形式の規約。API のコードを書くときに使う\ncontext: fork\nagent: Explore\n---\n- エンドポイントのパスは複数形の名詞にする\n- エラーは {\"error\": {\"code\": ..., \"message\": ...}} の形で返す\n- 日時は ISO 8601（UTC）で返す",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "agent を Explore から general-purpose に変え、フォーク先のサブエージェントがファイルを編集できるようにする。",
+      "規約を箇条書きから詳しい文章に書き直し、フォーク先のサブエージェントが規約の意図をより深く理解できるようにする。",
+      "context: fork を外して規約をメインの会話に読み込ませ、Claude がコードを書くときに参照できるようにする。",
+      "disable-model-invocation: true を加え、ユーザーが /api-style と入力したときだけフォークを実行させる。"
+    ],
+    "answer": [2],
+    "why": [
+      "フォーク先の種類を変えても、スキル本文に実行すべき作業がない点は変わりません。規約もメインの会話には届かないままです。",
+      "書き方を詳しくしても規約は作業指示ではないため、サブエージェントは実行すべきことがないまま戻ります。",
+      "正解。規約のような参照用スキルはメインの会話に読み込まれてこそ効きます。フォークすると規約はサブエージェント側にしか渡らず、作業指示もないため空の結果になります。",
+      "呼び出す主体を人に限定しても、フォーク先で作業指示がない問題も、規約がメインの会話に届かない問題も残ります。"
+    ],
+    "explanation": "context: fork を設定したスキルは、会話履歴を持たない新しいサブエージェントにスキル本文をプロンプトとして渡して実行され、要約だけが返ります。公式ドキュメントは、これは明確な作業指示を持つスキルにだけ意味があり、「この規約を使う」といったガイドラインだけのスキルでは、サブエージェントが実行すべき作業を受け取れず意味のない出力で戻ると警告しています。API スタイルガイドのような参照用スキルはフォークせずメインの会話に読み込み、調査や監査のように独立して完結する作業をフォーク向きのスキルにします。",
+    "takeaway": "context: fork は作業指示を持つスキル向け。規約だけの参照用スキルはフォークせずメインの会話に読み込む。",
+    "diagram": {
+      "caption": "規約だけのスキルをフォークすると、作業指示のないサブエージェントが空の結果を返し、規約もメインの会話に残らない。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='context fork の流れ'><defs><marker id='m-rf-d3-007' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='30' width='170' height='60' rx='6' class='box'/><text x='105' y='65' text-anchor='middle'>スキルを読み込む</text><line x1='190' y1='60' x2='230' y2='60' stroke='currentColor' marker-end='url(#m-rf-d3-007)'/><rect x='235' y='30' width='190' height='60' rx='6' class='box'/><text x='330' y='56' text-anchor='middle'>フォーク先</text><text x='330' y='78' text-anchor='middle' class='s'>会話履歴なし</text><line x1='425' y1='60' x2='455' y2='60' stroke='currentColor' marker-end='url(#m-rf-d3-007)'/><rect x='460' y='30' width='160' height='60' rx='6' class='ngb'/><text x='540' y='56' text-anchor='middle' class='ng-t'>作業指示なし</text><text x='540' y='78' text-anchor='middle' class='ng-t'>結果が空</text><rect x='20' y='130' width='600' height='44' rx='6' class='okb'/><text x='320' y='157' text-anchor='middle' class='ok-t'>fork なし: 規約がメインの会話に入り、コードを書くときに参照される</text></svg>"
+    },
+    "refs": [
+      { "t": "Extend Claude with skills", "u": "https://code.claude.com/docs/en/skills" },
+      { "t": "Extend Claude Code", "u": "https://code.claude.com/docs/en/features-overview" }
+    ]
+  },
+  {
+    "id": "d3-008",
+    "domain": "D3",
+    "topic": "スキルの位置引数（$0、$1 …）",
+    "type": "single",
+    "scenario": "フロントエンドチームがテスト移植用のスキルを作り、/port-test UserCard jest vitest と実行した。ところが Claude は「jest コンポーネントのテストを vitest から（空欄）へ移植する」と解釈し、存在しないコンポーネントを探し始めた。",
+    "code": "# .claude/skills/port-test/SKILL.md\n---\nname: port-test\ndescription: コンポーネントのテストを別のテストフレームワークへ移植する\nargument-hint: [component] [from] [to]\n---\n$1 コンポーネントのテストを $2 から $3 へ移植してください。\n移植後にテストを実行し、結果を報告してください。",
+    "question": "この問題を最も直接的に直す変更はどれか。",
+    "choices": [
+      "本文の $1〜$3 を $ARGUMENTS 1つに置き換え、区切らずに渡した引数全体を Claude に解釈させる。",
+      "本文の $1・$2・$3 を $0・$1・$2 に書き換え、0 始まりの位置引数として受け取るようにする。",
+      "argument-hint の並びを [from] [to] [component] に変え、入力する引数の順序をプレースホルダーに合わせる。",
+      "引数全体をダブルクォートで囲んで入力し、3つの値を1つ目の引数としてまとめてスキル本文へ渡すようにする。"
+    ],
+    "answer": [1],
+    "why": [
+      "$ARGUMENTS は入力全体をそのまま展開するだけなので、どれがコンポーネント名かを Claude の解釈に任せることになり、位置のずれを直したことにはなりません。",
+      "正解。$N（$ARGUMENTS[N]）は 0 始まりの添字です。$0 が UserCard、$1 が jest、$2 が vitest に展開されます。",
+      "argument-hint は補完時に表示されるヒントで、展開のしかたには影響しません。添字のずれはそのまま残ります。",
+      "クォートで囲むと3つの値が $0 という1つの引数になり、$1 と $2 は空のままで、状況はむしろ悪化します。"
+    ],
+    "explanation": "スキル本文では $ARGUMENTS が入力した引数全体に、$ARGUMENTS[N] とその短縮形 $N が N 番目の引数（0 始まり）に置き換わります。引数はシェルと同じ規則で区切られ、クォートで囲んだ部分は1つの引数になります。この事例では 1 始まりと思い込んで $1〜$3 を使ったため、1つずつずれて最後が空になりました。frontmatter の arguments で名前付き引数を定義して $component のように書く方法もあり、引数が多いスキルでは読み間違いを減らせます。",
+    "takeaway": "スキルの位置引数は $0 から始まる。$ARGUMENTS は全体、$N は N 番目（0 始まり）。",
+    "refs": [
+      { "t": "Extend Claude with skills", "u": "https://code.claude.com/docs/en/skills" }
+    ]
+  },
+  {
+    "id": "d3-009",
+    "domain": "D3",
+    "topic": "散在するファイル種別への規約を path-scoped rule で読み込む",
+    "type": "single",
+    "scenario": "物流システムのリポジトリでは、テストファイル（*.test.ts）が src/ 配下の数十のディレクトリに散らばっている。テストの書き方（モックの方針、命名、フィクスチャの場所）を Claude に守らせたいが、テストを書かない作業のときにまでその規約でコンテキストを使いたくない。",
+    "question": "最も適切な構成はどれか。",
+    "choices": [
+      "テストのある各ディレクトリに CLAUDE.md を置いて同じ規約を書き、そのディレクトリで作業するときに読み込ませる。",
+      "テスト規約をルートの CLAUDE.md に追記し、どの作業でもテストの書き方が常に読み込まれるようにする。",
+      "テスト規約をスキルにして disable-model-invocation: true を付け、テストを書くときに Claude が自動で読むようにする。",
+      ".claude/rules/testing.md に paths: \"**/*.test.ts\" を付け、テストファイルを扱うときだけ読み込ませる。"
+    ],
+    "answer": [3],
+    "why": [
+      "同じ規約を数十か所に複製すると保守が破綻し、テスト以外のファイルを触っただけでも読み込まれます。",
+      "ルートの CLAUDE.md は毎セッション読み込まれるため、テストを書かない作業でもコンテキストを使い続けます。",
+      "disable-model-invocation: true を付けると Claude はスキルを自分では読み込めなくなるため、「自動で読む」という狙いと矛盾します。",
+      "正解。paths 付きのルールは、Claude が一致するファイルを Read・Write・Edit したときにだけ読み込まれます。規約は1ファイルで管理できます。"
+    ],
+    "explanation": ".claude/rules/ 配下の Markdown ファイルはトピックごとの指示として読み込まれ、frontmatter に paths を書くと、そのグロブに一致するファイルを Claude が扱うときだけ読み込まれる条件付きルールになります。ディレクトリ単位の CLAUDE.md と違い、ファイルの種類（拡張子や命名）で横断的に指定できるのが利点です。paths のないルールは .claude/CLAUDE.md と同じ扱いで起動時に読み込まれます。「テストのときだけ必要」な規約は、常時読み込む CLAUDE.md より path-scoped rule が向いています。",
+    "takeaway": "ディレクトリをまたいで散在するファイル種別の規約は、paths 付きの .claude/rules/ で条件付きに読み込む。",
+    "diagram": {
+      "caption": "paths 付きのルールは、一致するファイルを Claude が扱ったときだけ読み込まれる。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='path-scoped rule の読み込み条件'><defs><marker id='m-rf-d3-009' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='60' width='210' height='60' rx='6' class='hlb'/><text x='125' y='85' text-anchor='middle' class='b'>testing.md</text><text x='125' y='107' text-anchor='middle' class='s'>paths: **/*.test.ts</text><line x1='230' y1='80' x2='325' y2='52' stroke='currentColor' marker-end='url(#m-rf-d3-009)'/><line x1='230' y1='100' x2='325' y2='128' stroke='currentColor' marker-end='url(#m-rf-d3-009)'/><rect x='330' y='30' width='290' height='44' rx='6' class='okb'/><text x='475' y='57' text-anchor='middle' class='ok-t'>cart.test.ts を編集 → 読み込む</text><rect x='330' y='106' width='290' height='44' rx='6' class='ghost'/><text x='475' y='133' text-anchor='middle' class='s'>cart.ts を編集 → 読み込まない</text></svg>"
+    },
+    "refs": [
+      { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" },
+      { "t": "Extend Claude Code", "u": "https://code.claude.com/docs/en/features-overview" }
+    ]
+  },
+  {
+    "id": "d3-010",
+    "domain": "D3",
+    "topic": "paths のグロブとサブフォルダの一致",
+    "type": "single",
+    "scenario": "デザインシステムのリポジトリで、コンポーネント用のルールを作った。src/components/Button.tsx を編集するときはルールが読み込まれるが、src/components/forms/TextField.tsx を編集するときは読み込まれず、Claude が props の定義方法を守らなかった。",
+    "code": "# .claude/rules/components.md\n---\npaths:\n  - \"src/components/*.tsx\"\n---\n- props は interface で定義し、名前は <Component>Props とする\n- スタイルは同じフォルダの *.module.css に置く",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "パターンを \"src/components/**/*.tsx\" に変え、サブフォルダ内の .tsx にも読み込ませる。",
+      "パターンを \"/src/components/*.tsx\" に変え、先頭のスラッシュでプロジェクト全体から一致させる指定にする。",
+      "ルールファイルを src/components/forms/ の中へ移し、ファイルの置き場所でルールの適用範囲を決めさせる。",
+      "frontmatter の paths を globs に改名し、サブディレクトリも再帰的に照合する形式として解釈させる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。src/components/*.tsx はそのフォルダ直下だけに一致します。** を挟むと配下のサブフォルダの .tsx にも一致します。",
+      "先頭の / はルールの基準ディレクトリ直下だけを指す書き方で、サブフォルダへの一致は増えません。",
+      "ルールは .claude/rules/ 配下で検出されます。ソースのフォルダに置いた Markdown はルールとして読み込まれません。",
+      "ルールの frontmatter で読まれるのは paths だけで、他のフィールドはエラーなしに無視されます。改名すると条件そのものが消えます。"
+    ],
+    "explanation": "paths のパターンはルールの基準ディレクトリ（プロジェクトルールなら .claude フォルダを含むディレクトリ）からの相対グロブです。公式の例では、src/components/*.tsx は src/components/ 直下の .tsx だけに一致し、サブフォルダには一致しません。配下全体に効かせたいなら src/components/**/*.tsx のように ** を使います。複数の拡張子はブレース展開（*.{ts,tsx}）でまとめられます。ルールが効かないときは、まず一致させたいファイルのパスとグロブを突き合わせるのが近道です。",
+    "takeaway": "paths の * は1階層だけ。サブフォルダまで効かせるには ** を使う。",
+    "refs": [
+      { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" }
+    ]
+  },
+  {
+    "id": "d3-011",
+    "domain": "D3",
+    "topic": "ルールの frontmatter が解析できないときの挙動",
+    "type": "single",
+    "scenario": "バックエンドチームが DB マイグレーション用のルールを paths 付きで追加した。ところが、フロントエンドの作業だけをしているセッションでも、起動直後から /context の Memory files にこのルールが表示され、コンテキストを消費していた。",
+    "code": "# .claude/rules/migrations.md\n---\npaths:\n  - \"db/migrations/**/*.sql\n  - \"db/seeds/**/*.sql\"\n---\n- マイグレーションは必ず down を書く\n- 既存カラムの削除は2段階のリリースに分ける",
+    "question": "原因と対応として最も適切なものはどれか。",
+    "choices": [
+      "本文が長すぎて常時読み込みに切り替わったので、本文を短くして条件付きの読み込みに戻す。",
+      "パターン数が展開の上限を超えたので、ブレース展開で1行にまとめて条件付きの読み込みを有効にする。",
+      "閉じ引用符が欠けた行を直す。YAML が解析できないと paths のないルールとして常に読み込まれる。",
+      "ルールを ~/.claude/rules/ へ移し、ユーザーレベルのルールとして該当ファイルの作業時だけ読ませる。"
+    ],
+    "answer": [2],
+    "why": [
+      "ルールの長さによって読み込み方が切り替わるしくみはありません。原因は frontmatter の書式です。",
+      "2つのパターンで上限に達することはなく、そもそもブレースのないパターンは展開の上限に数えられません。",
+      "正解。frontmatter の YAML が解析できないと Claude Code は frontmatter を無視し、paths のないルールとして起動時に読み込みます。claude --debug で解析エラーを確認できます。",
+      "ユーザーレベルに移しても書式の誤りは残るため常時読み込みは続き、チームでの共有もできなくなります。"
+    ],
+    "explanation": "ルールの frontmatter で Claude Code が読むのは paths だけで、YAML として解析できない場合は frontmatter 全体を無視し、paths のないルールとして扱います。paths のないルールは .claude/CLAUDE.md と同じく起動時に読み込まれるため、条件付きのつもりのルールが常時コンテキストを消費します。この例では1行目のパターンの閉じ引用符が欠けています。ルールを追加したら /context で読み込まれ方を確かめ、想定と違えば claude --debug で解析エラーを見るのが確実です。",
+    "takeaway": "ルールの YAML が壊れていると paths が無視され、常時読み込みのルールになる。",
+    "refs": [
+      { "t": "How Claude remembers your project", "u": "https://code.claude.com/docs/en/memory" }
+    ]
+  },
+  {
+    "id": "d3-012",
+    "domain": "D3",
+    "topic": "大規模で不確実な変更での plan mode",
+    "type": "single",
+    "scenario": "決済ゲートウェイの SDK を v2 から v3 へ移行する。影響は約40ファイルに及び、担当者はこのコードベースに不慣れで、移行方針も複数考えられる。担当者は、方針をレビューして合意するまで、ソースには一切手を入れさせたくない。",
+    "question": "Claude Code の使い方として最も適切なものはどれか。",
+    "choices": [
+      "acceptEdits モードで直接実行させ、編集が終わってから差分全体をまとめてレビューして判断する。",
+      "plan mode で調査と計画だけを行わせ、計画を確認して承認してから編集を始めさせる。",
+      "CLAUDE.md に「指示があるまでファイルを編集しない」と書き、通常のモードで調査から始めさせる。",
+      "そのまま直接実行させ、方針が合わなければ /rewind で巻き戻してから別の方針を指示し直す。"
+    ],
+    "answer": [1],
+    "why": [
+      "acceptEdits は編集を確認なしで進めるモードです。方針の合意前に40ファイルが書き換わり、要件に反します。",
+      "正解。plan mode ではファイルの読み取りや探索をして計画を書きますが、承認するまでソースの編集はブロックされます。方針を確認してから実行に移れます。",
+      "CLAUDE.md は強制ではなく文脈として扱われるため、編集しないことは保証されません。plan mode ならハーネスが編集を止めます。",
+      "巻き戻しは変更した後の対処で、合意前に手を入れさせない要件を満たしません。Bash で変えたファイルはチェックポイントで戻らない点にも注意が必要です。"
+    ],
+    "explanation": "plan mode は、Claude にファイルを読ませ探索させて変更の計画を提案させるが、ソースは編集させないモードです。公式ドキュメントは「変更する前にコードベースを探索する」用途に挙げており、承認するまで編集はブロックされます。影響範囲が広い、コードに不慣れ、方針が複数ありうるといった条件では、先に計画を確認するほうが、書き換えた後に差分を読み解くより安全で手戻りも少なくなります。起動時に claude --permission-mode plan とするか、Shift+Tab で切り替えるか、1回のプロンプトだけ /plan を付けて使います。",
+    "takeaway": "影響が広く方針に不確実さがある変更は、plan mode で計画を承認してから編集させる。",
+    "diagram": {
+      "caption": "plan mode では調査と計画の提示までを行い、承認するまで編集はブロックされる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='plan mode の流れ'><defs><marker id='m-rf-d3-012' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='10' y='14' width='470' height='106' rx='8' class='frame'/><text x='245' y='36' text-anchor='middle' class='s'>plan mode（ソースの編集はブロック）</text><rect x='25' y='55' width='130' height='44' rx='6' class='box'/><text x='90' y='82' text-anchor='middle'>調査・読み取り</text><line x1='155' y1='77' x2='175' y2='77' stroke='currentColor' marker-end='url(#m-rf-d3-012)'/><rect x='180' y='55' width='130' height='44' rx='6' class='box'/><text x='245' y='82' text-anchor='middle'>計画を提示</text><line x1='310' y1='77' x2='330' y2='77' stroke='currentColor' marker-end='url(#m-rf-d3-012)'/><rect x='335' y='55' width='130' height='44' rx='6' class='hlb'/><text x='400' y='82' text-anchor='middle'>人が確認</text><line x1='465' y1='77' x2='495' y2='77' stroke='currentColor' marker-end='url(#m-rf-d3-012)'/><rect x='500' y='55' width='125' height='44' rx='6' class='okb'/><text x='562' y='82' text-anchor='middle' class='ok-t'>承認後に編集</text><path d='M400,99 L400,150 L245,150 L245,103' fill='none' stroke='currentColor' class='life' marker-end='url(#m-rf-d3-012)'/><text x='322' y='175' text-anchor='middle' class='s'>No, keep planning で修正を指示</text></svg>"
+    },
+    "refs": [
+      { "t": "Choose a permission mode", "u": "https://code.claude.com/docs/en/permission-modes" },
+      { "t": "Common workflows", "u": "https://code.claude.com/docs/en/common-workflows" },
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d3-013",
+    "domain": "D3",
+    "topic": "plan mode と直接実行の使い分け",
+    "type": "multi",
+    "scenario": "開発生産性チームが、Claude Code の利用ガイドに「どの作業で plan mode を使うか」を書こうとしている。plan mode は承認まで編集を止めて調査と計画をさせるぶん、やり取りが1往復増える。候補として次の5つの作業が挙がった。",
+    "question": "plan mode を使う価値が最も高い作業を2つ選べ。",
+    "choices": [
+      "認証ライブラリを別製品へ置き換える作業で、影響が多数のモジュールにまたがり、移行方針も複数ありうる。",
+      "エラーメッセージの誤字を1か所直す作業で、対象のファイルと行はスタックトレースからすでに分かっている。",
+      "初めて担当するレガシーの請求バッチを改修する作業で、構造を把握してから改修方針を決めたいと考えている。",
+      "直前に Claude が追加した関数のローカル変数を、レビュー指摘に合わせて1つだけ改名する作業である。",
+      "仕様変更で古くなった単体テスト1件の期待値を、仕様書に明記された新しい値へ書き換える作業である。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。影響範囲が広く方針の選択肢もある変更は、編集前に計画を確認して合意しておくと、大量の書き換えをやり直す事態を防げます。",
+      "変更箇所も内容も明確な1行の修正は、計画を挟んでも確認できることがほとんどありません。直接実行して差分を見れば十分です。",
+      "正解。不慣れなコードを変更する前に探索することは、plan mode が想定する代表的な用途です。理解してから方針を決められます。",
+      "対象も変更内容も決まっている小さな改名で、計画を承認する往復はコストに見合いません。",
+      "正しい値が仕様書で決まっており判断の余地がないため、直接実行してテストを通すほうが速く確実です。"
+    ],
+    "explanation": "plan mode では Claude がファイルを読み、探索して計画を書きますが、承認するまでソースは編集されません。公式ドキュメントは、変更前にコードベースを探索する用途や、ディスクに書く前に変更を確認したい場面での利用を挙げています。逆に、変更内容を1文で言い表せるほど明確で小さな修正は、計画を挟んでも得られる情報が少なく、直接実行して差分を確認するほうが効率的です。判断の目安は「影響範囲の広さ」「コードへの慣れ」「方針の選択肢があるか」です。",
+    "takeaway": "影響が広い・不慣れ・方針が複数ある変更は plan mode、内容が明確な小さな修正は直接実行。",
+    "refs": [
+      { "t": "Choose a permission mode", "u": "https://code.claude.com/docs/en/permission-modes" },
+      { "t": "Common workflows", "u": "https://code.claude.com/docs/en/common-workflows" }
+    ]
+  },
+  {
+    "id": "d3-014",
+    "domain": "D3",
+    "topic": "plan mode の承認画面での操作",
+    "type": "single",
+    "scenario": "請求モジュールのリファクタリングを plan mode で依頼したところ、Claude が次の計画を提示して進め方を尋ねてきた。開発者は手順1と2には賛成だが、手順3は今回の範囲外だと考えている。まだ編集は始めさせたくない。",
+    "code": "Claude の計画:\n1. src/billing/invoice.ts の合計計算を calculateTotals() に抽出する\n2. 既存テストを新しい関数に合わせて更新する\n3. 税率テーブルを DB から設定ファイルへ移す\n\nHow would you like to proceed?\n❯ 1. Yes, and use auto mode\n  2. Yes, manually approve edits\n  3. No, keep planning",
+    "question": "この時点で開発者が取るべき操作として最も適切なものはどれか。",
+    "choices": [
+      "Shift+Tab を押して plan mode を抜け、通常のモードで手順3を除くよう伝えてから作業を始めさせる。",
+      "「Yes, manually approve edits」を選び、手順3の編集が提案されたときだけ個別に拒否して進める。",
+      "Esc で計画を破棄して /clear を実行し、手順3を除いた依頼文で新しい会話から計画させ直す。",
+      "「No, keep planning」を選び、手順3は範囲外だと伝えて計画を直させてから、改めて承認する。"
+    ],
+    "answer": [3],
+    "why": [
+      "承認画面で Shift+Tab を押すと計画を承認したことになり、手順3を含んだまま編集が始まります。抜けたい場合は先に Esc を押します。",
+      "承認した時点で plan mode を抜けて編集が始まるため、「まだ編集させない」という意図に反します。計画自体も直っていません。",
+      "ここまでの調査結果を捨てることになり、やりすぎです。計画の修正は plan mode の中で指示できます。",
+      "正解。「No, keep planning」は plan mode にとどまり、変更点を伝えて計画を直させる選択肢です。Ctrl+G で計画をエディタで直接直す方法もあります。"
+    ],
+    "explanation": "plan mode で計画ができると、Claude は承認して進めるか（auto mode や手動承認に切り替えて編集開始）、計画を続けるかを尋ねます。承認すると plan mode を抜けて編集が始まるため、計画に直したい点があるなら「No, keep planning」で修正を指示するか、Ctrl+G で計画をテキストエディタで直接編集します。承認画面で Shift+Tab を押すと承認扱いになる点は誤操作しやすいので注意が必要です。計画段階で範囲を絞っておくと、後から差分を読んで巻き戻すより手戻りが少なくなります。",
+    "takeaway": "計画を直したいときは「No, keep planning」か Ctrl+G。承認画面の Shift+Tab は承認になる。",
+    "refs": [
+      { "t": "Choose a permission mode", "u": "https://code.claude.com/docs/en/permission-modes" }
+    ]
+  },
+  {
+    "id": "d3-015",
+    "domain": "D3",
+    "topic": "合否が分かるチェックを渡して反復させる",
+    "type": "single",
+    "scenario": "会計 SaaS の開発者が「CSV エクスポートの日付が1日ずれるバグを直して」と依頼した。Claude は2回続けて「修正しました」と報告したが、どちらも本番相当のデータでは日付がずれたままだった。開発者は、Claude が自分で直ったかどうかを確かめながら進められるようにしたい。",
+    "question": "次の依頼として最も効果的なものはどれか。",
+    "choices": [
+      "ずれを再現する失敗テストを先に書かせ、修正後に実行させて、実行したコマンドと出力を報告させる。",
+      "「必ず確実に直すこと」「手を抜かないこと」をプロンプトに加え、Claude がより慎重に作業するよう促す。",
+      "CLAUDE.md に「修正後は必ず動作確認をすること」と書き加え、次のセッションから確認を習慣にさせる。",
+      "同じ依頼をサブエージェントに任せ、これまでの経緯を知らない新しい文脈でバグをもう一度修正させる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。合否が返るチェックがあれば、Claude は変更→実行→出力を読んで修正、のループを自分で回せます。コマンドと出力という証拠も確認できます。",
+      "こうした言い回しは判断の材料を増やさず、むしろ過剰な作業を招きがちです。何をもって「直った」とするかが依然として分かりません。",
+      "「動作確認」が何を指すか曖昧で、Claude が実行できる具体的なチェックになっていません。今回のバグにも間に合いません。",
+      "同じ課題をサブエージェントに渡しても答えが良くなるわけではありません。検証の手段がない点は変わりません。"
+    ],
+    "explanation": "公式のベストプラクティスは、Claude は「終わったように見える」時点で止まるため、合否が返るチェック（テスト、ビルドの終了コード、リンター、出力とフィクスチャの差分、スクリーンショットなど）を渡すよう勧めています。チェックがあれば Claude は変更し、実行し、失敗の出力を読んで直すという反復を自分で回せます。さらに「全テスト成功」という報告だけでなく、実行したコマンドと出力を証拠として求めると確認が速くなります。必ず通したい場合は Stop フックや CI で強制する方法もあります。",
+    "takeaway": "反復改善の鍵は合否の出るチェック。再現テストを先に書かせ、実行結果を証拠として報告させる。",
+    "diagram": {
+      "caption": "合否の出るチェックがあると、Claude は失敗の出力を読んで修正する反復を自分で回せる。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='チェックを使った反復のループ'><defs><marker id='m-rf-d3-015' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='95' y='36' text-anchor='middle' class='s'>先に再現テストを書く</text><rect x='20' y='50' width='150' height='44' rx='6' class='box'/><text x='95' y='77' text-anchor='middle'>コードを変更</text><line x1='170' y1='72' x2='225' y2='72' stroke='currentColor' marker-end='url(#m-rf-d3-015)'/><rect x='230' y='50' width='170' height='44' rx='6' class='hlb'/><text x='315' y='77' text-anchor='middle'>テストを実行</text><line x1='400' y1='72' x2='455' y2='72' stroke='currentColor' marker-end='url(#m-rf-d3-015)'/><rect x='460' y='50' width='160' height='44' rx='6' class='okb'/><text x='540' y='77' text-anchor='middle' class='ok-t'>pass: 証拠を報告</text><path d='M315,94 L315,145 L95,145 L95,98' fill='none' stroke='currentColor' class='life' marker-end='url(#m-rf-d3-015)'/><text x='205' y='170' text-anchor='middle' class='ng-t'>fail: 出力を読んで修正</text></svg>"
+    },
+    "refs": [
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d3-016",
+    "domain": "D3",
+    "topic": "訂正が効かないときの立て直し方",
+    "type": "multi",
+    "scenario": "API のページネーションを実装させている開発者が、「オフセット方式ではなくカーソル方式で」と2回訂正した。それでも3回目の応答にはオフセット方式の処理が混ざっており、会話には失敗した試みが積み重なっている。",
+    "question": "ここから成果を立て直すための対応として適切なものを2つ選べ。",
+    "choices": [
+      "/clear で会話を始め直し、カーソル方式であることと避けたい実装を1つのプロンプトにまとめて依頼し直す。",
+      "/rewind で誤った方針に入る前のプロンプトまで会話とコードを戻し、方針を明記した指示から出し直す。",
+      "同じ会話のまま3回目の訂正を送り、今度は「カーソル方式」の部分を大文字と IMPORTANT で強調する。",
+      "「think harder」「be thorough」をプロンプトに加え、推論を深めさせてから同じ訂正をもう一度送る。",
+      "CLAUDE.md に今回の会話の経緯をすべて書き写し、次のセッションでも失敗の履歴を参照させる。"
+    ],
+    "answer": [0, 1],
+    "why": [
+      "正解。公式は、2回訂正しても直らなければ3回目を送らず /clear し、学んだことを織り込んだ1つのプロンプトで出し直すよう勧めています。",
+      "正解。/rewind（または空のプロンプトで Esc を2回）で、会話・コード・その両方を以前のプロンプト時点へ戻せます。失敗の履歴を除いてやり直せます。",
+      "失敗した2回の試みが残った会話に訂正を重ねても、Claude はその履歴を読み続けます。強調は規則の過剰適用も招きます。",
+      "これらの言い回しは通常のプロンプト文にすぎず、推論量を上げる制御ではありません。失敗が積み重なった文脈も残ります。",
+      "会話の失敗の経緯は毎セッション読むべき事実ではなく、CLAUDE.md を長くして他の指示の遵守率を下げます。"
+    ],
+    "explanation": "公式のベストプラクティスは、最初の1分を見て逸れたら Esc で止め、2回訂正しても直らなければ /clear して、学んだことを織り込んだ新しいプロンプトを書くよう勧めています。3回目の訂正は、失敗した2回の試みを含む会話に足されるだけで、Claude はそれを読み続けるためです。/rewind を使えば、会話とコードを誤った方向に進む前の時点に戻せるので、大胆な方針を試して駄目なら戻すという使い方もできます。ただしチェックポイントは Claude のファイル編集ツールによる変更が対象で、Bash だけで変えたファイルは戻らない点に注意します。",
+    "takeaway": "2回訂正して直らなければ、3回目ではなく /clear か /rewind で文脈を整えて出し直す。",
+    "refs": [
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d3-017",
+    "domain": "D3",
+    "topic": "要件が曖昧なときはインタビューで仕様を固める",
+    "type": "single",
+    "scenario": "プロダクトマネージャーから「通知の送りすぎを防ぐ仕組みがほしい」とだけ依頼された開発者が、そのまま Claude に実装を頼んだ。出来上がったのは期待と違う単純な回数制限で、ユーザー単位かチャネル単位か、緊急通知を除外するかといった点も決まっていなかった。開発者自身もまだ要件を詰め切れていない。",
+    "question": "次の進め方として最も適切なものはどれか。",
+    "choices": [
+      "思いつく要件をできるだけ長いプロンプトに書き出し、同じ会話で実装と修正を繰り返して詰めていく。",
+      "「be ambitious」を付けて依頼し直し、考えうる機能をすべて実装させてから不要な部分を削っていく。",
+      "仕様が書けるまで Claude に質問させて SPEC.md にまとめさせ、新しいセッションでそれを基に実装させる。",
+      "plan mode で実装計画を作らせ、曖昧な点は Claude の判断で決めた計画を承認してから実装させる。"
+    ],
+    "answer": [2],
+    "why": [
+      "要件が固まっていないまま実装と修正を重ねると、失敗した試みが会話に積み重なり、完了の定義も最後まで曖昧なままです。",
+      "be ambitious は範囲を広げたいときの指示で、何が必要かが分からない状態の解決にはならず、不要な実装と手戻りが増えます。",
+      "正解。Claude に質問させて仕様を書き出させると、自分で気づいていない論点も洗い出せます。新しいセッションで SPEC.md から実装すれば、文脈がきれいで完了の定義も明確です。",
+      "plan mode は計画を確認する手段ですが、曖昧な要件を Claude の推測で埋めると、人が決めるべき仕様を確認しないまま固めることになります。"
+    ],
+    "explanation": "公式のベストプラクティスは、何がほしいかまだ分からないときは、先に自分で全部考えようとせず「仕様が書けるまで私にインタビューして SPEC.md に書いて」と Claude に頼む方法を紹介しています。SPEC.md ができたら新しいセッションで実装を始めると、きれいな文脈と書かれた完了の定義から作業でき、後でレビューの基準にも使えます。Claude はコードから読み取れない要件や好みを知りえないため、人が答えるべき論点を Claude に推測させるのは避けます。仕様と照合するレビューでは「スタイルは見ない」と範囲を絞ると、不要な修正を防げます。",
+    "takeaway": "要件が曖昧なら Claude にインタビューさせて SPEC.md を作り、新しいセッションで実装する。",
+    "diagram": {
+      "caption": "インタビューで仕様を書き出し、新しいセッションで実装し、最後に仕様と照合する。",
+      "svg": "<svg viewBox='0 0 640 160' role='img' aria-label='インタビューから実装までの流れ'><defs><marker id='m-rf-d3-017' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='10' y='40' width='140' height='64' rx='6' class='box'/><text x='80' y='68' text-anchor='middle'>質問に答える</text><text x='80' y='90' text-anchor='middle' class='s'>インタビュー</text><line x1='150' y1='72' x2='165' y2='72' stroke='currentColor' marker-end='url(#m-rf-d3-017)'/><rect x='170' y='40' width='140' height='64' rx='6' class='hlb'/><text x='240' y='68' text-anchor='middle'>SPEC.md に記録</text><text x='240' y='90' text-anchor='middle' class='s'>完了の定義</text><line x1='310' y1='72' x2='325' y2='72' stroke='currentColor' marker-end='url(#m-rf-d3-017)'/><rect x='330' y='40' width='140' height='64' rx='6' class='box'/><text x='400' y='68' text-anchor='middle'>新しい会話で実装</text><text x='400' y='90' text-anchor='middle' class='s'>きれいな文脈</text><line x1='470' y1='72' x2='485' y2='72' stroke='currentColor' marker-end='url(#m-rf-d3-017)'/><rect x='490' y='40' width='140' height='64' rx='6' class='okb'/><text x='560' y='68' text-anchor='middle'>SPEC と照合</text><text x='560' y='90' text-anchor='middle' class='s'>レビュー</text></svg>"
+    },
+    "refs": [
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d3-018",
+    "domain": "D3",
+    "topic": "CI での非対話実行と事前承認",
+    "type": "single",
+    "scenario": "プラットフォームチームが、プルリクエストごとに lint エラーを Claude Code に自動修正させるジョブを CI に追加した。ところがジョブは何も出力しないまま進まなくなり、ランナーのタイムアウトで毎回失敗している。",
+    "code": "# .github/workflows/lint-fix.yml（抜粋）\n- name: Fix lint errors\n  env:\n    ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n  run: claude \"npm run lint を実行し、出たエラーをすべて修正して\"",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "timeout-minutes を短くし、応答のないまま止まったジョブを早めに打ち切って自動で再実行させる。",
+      "--bare を付けて CLAUDE.md やフックの読み込みを省き、起動を速くしてタイムアウト前に終わらせる。",
+      "--permission-mode plan を付けて計画だけを出力させ、編集の確認待ちが起きないようにする。",
+      "-p で非対話モードにし、--allowedTools で lint の実行と編集を事前承認して確認なしで完了させる。"
+    ],
+    "answer": [3],
+    "why": [
+      "打ち切りを早めても、対話モードで起動しているという原因は残ります。失敗が速くなるだけです。",
+      "--bare は自動検出を省いて起動を速くするオプションで、対話モードで起動している問題は解決しません。",
+      "plan mode ではソースが編集されないため、lint エラーを修正するというジョブの目的を果たせません。",
+      "正解。-p（--print）は1回実行して終了する非対話モードです。承認が必要な呼び出しは既定で拒否されるため、必要なツールを --allowedTools で事前に許可します。"
+    ],
+    "explanation": "CI やスクリプトから Claude Code を使うときは -p（--print）を付けて非対話モードで実行します。-p は結果を出力して終了し、成功なら終了コード 0、失敗なら 0 以外を返すので、ジョブの成否に組み込めます。非対話の実行では、許可されていないツール呼び出しは確認画面を出す代わりに拒否されるため、Bash(npm run lint *)、Read、Edit のように必要なものを --allowedTools で事前承認するか、--permission-mode で基準を決めます。あわせて --max-turns で上限を設けると、想定外に長い実行も防げます。",
+    "takeaway": "CI では claude -p で非対話実行し、必要なツールは --allowedTools で事前承認する。",
+    "diagram": {
+      "caption": "対話モードのまま起動すると入力を待って止まり、-p と事前承認を使うと実行後に終了コードを返して終わる。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='CI での起動方法の違い'><defs><marker id='m-rf-d3-018' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect x='20' y='25' width='280' height='44' rx='6' class='box'/><text x='160' y='52' text-anchor='middle'>claude \"…\"（対話モード）</text><line x1='300' y1='47' x2='375' y2='47' stroke='currentColor' marker-end='url(#m-rf-d3-018)'/><rect x='380' y='25' width='240' height='44' rx='6' class='ngb'/><text x='500' y='52' text-anchor='middle' class='ng-t'>入力を待って進まない</text><rect x='20' y='100' width='280' height='44' rx='6' class='box'/><text x='160' y='127' text-anchor='middle'>claude -p … --allowedTools</text><line x1='300' y1='122' x2='375' y2='122' stroke='currentColor' marker-end='url(#m-rf-d3-018)'/><rect x='380' y='100' width='240' height='44' rx='6' class='okb'/><text x='500' y='127' text-anchor='middle' class='ok-t'>実行して終了コードを返す</text></svg>"
+    },
+    "refs": [
+      { "t": "Run Claude Code programmatically", "u": "https://code.claude.com/docs/en/headless" },
+      { "t": "Best practices for Claude Code", "u": "https://code.claude.com/docs/en/best-practices" }
+    ]
+  },
+  {
+    "id": "d3-019",
+    "domain": "D3",
+    "topic": "CI の判定に構造化出力を使う",
+    "type": "single",
+    "scenario": "リリースパイプラインで、DB マイグレーションに破壊的変更が含まれていればジョブを止めたい。現在は Claude の文章出力を grep で検索しているが、Claude が「破壊的変更は見当たりません（ただし…）」のように書くと誤判定し、表現が少し変わるだけで判定が崩れる。",
+    "code": "claude -p \"db/migrations の差分を確認し、破壊的変更があるか答えて\" > out.txt\ngrep -q \"破壊的変更あり\" out.txt && exit 1",
+    "question": "判定を安定させる方法として最も適切なものはどれか。",
+    "choices": [
+      "プロンプトで「1行目に YES か NO だけを書く」と指定し、出力の1行目を head で取り出して判定する。",
+      "--output-format json と --json-schema を付け、structured_output の有無を確かめて値で判定する。",
+      "--output-format stream-json を付け、ストリームに流れる文字列から判定用のキーワードを探して判定する。",
+      "--append-system-prompt で出力の形式を厳密に指示し、テキスト出力を grep で検索する方式は続ける。"
+    ],
+    "answer": [1],
+    "why": [
+      "形式をプロンプトで頼むだけなので、前置きや補足が付くと1行目が崩れます。テキストを解析する脆さは残ります。",
+      "正解。--json-schema を指定すると、スキーマに沿った結果が structured_output フィールドに入ります。拒否などで欠ける場合があるので、有無を確認してから使います。",
+      "stream-json は逐次表示のための形式で、判定対象が自由記述のテキストである点は変わりません。",
+      "システムプロンプトで指示を強めても、自由記述のテキストを grep する方式の脆さは解消しません。"
+    ],
+    "explanation": "claude -p に --output-format json を付けると、結果テキスト（result）とセッション ID などのメタデータを含む JSON が返ります。さらに --json-schema で JSON Schema を渡すと、スキーマに沿った出力が structured_output フィールドに入るため、jq などで値を取り出して機械的に判定できます。ただし Claude が依頼を断った場合など、有効な構造化出力なしで終わると structured_output は含まれないので、スクリプトは先に存在を確認する必要があります。自由記述を文字列検索する判定は、表現の揺れで簡単に壊れます。",
+    "takeaway": "CI の判定には --output-format json と --json-schema を使い、structured_output の有無を確認してから読む。",
+    "refs": [
+      { "t": "Run Claude Code programmatically", "u": "https://code.claude.com/docs/en/headless" }
+    ]
+  },
+  {
+    "id": "d3-020",
+    "domain": "D3",
+    "topic": "Claude Code GitHub Actions のコストと暴走の抑制",
+    "type": "multi",
+    "scenario": "OSS 企業が @claude メンションに応答する GitHub Actions ワークフローを導入した。1か月後、API の利用額と Actions の実行時間が想定を大きく超えた。ログを見ると、1時間以上動き続けた実行や、同じプルリクエストで並行して走った実行が複数あった。",
+    "code": "jobs:\n  claude:\n    if: contains(github.event.comment.body, '@claude')\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - uses: anthropics/claude-code-action@v1\n        with:\n          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}",
+    "question": "コストと長時間実行を抑える対応として適切なものを2つ選べ。",
+    "choices": [
+      "claude_args に --max-turns を指定し、1回の実行で Claude が繰り返すターン数に上限を設ける。",
+      "ジョブのタイムアウトと concurrency の設定を加え、長時間の実行や同時に走る実行を抑える。",
+      "CLAUDE.md に過去のレビュー指摘をすべて追記し、毎回の実行で Claude が参照できる情報を増やす。",
+      "prompt 入力を追加して自動化モードに切り替え、メンションがなくてもイベントごとに毎回実行させる。",
+      "API キーをワークフローファイルに直接書き、シークレット参照の処理を省いて起動を速くする。"
+    ],
+    "answer": [0, 1],
+    "why": [
+      "正解。公式は claude_args で --max-turns を指定して反復回数を制限することを、コスト管理の方法として挙げています。",
+      "正解。ワークフローのタイムアウトで暴走したジョブを止め、GitHub の concurrency 設定で並列実行を抑えることも公式が勧める方法です。",
+      "CLAUDE.md は毎回の実行で読み込まれるため、長くするほどトークンを消費します。公式は簡潔に保つよう勧めています。",
+      "prompt を指定すると、メンションを待たずにイベントのたびに実行されるため、実行回数とコストはむしろ増えます。",
+      "API キーをリポジトリに書くのは認証情報の漏えいにつながり、公式は必ず GitHub Secrets に保存するよう警告しています。コストも減りません。"
+    ],
+    "explanation": "Claude Code GitHub Actions の1回の実行は、GitHub Actions の実行時間と API トークンの両方を消費します。公式ドキュメントは、具体的な @claude 依頼を書く、Issue テンプレートで文脈を渡す、CLAUDE.md を簡潔に保つ、claude_args で --max-turns を指定する、ワークフローにタイムアウトを設ける、concurrency で並列実行を制限する、といった方法を挙げています。prompt 入力があると自動化モードになり、トリガーとなるイベントのたびにメンションなしで動きます。認証情報は必ずシークレットに置きます。",
+    "takeaway": "Actions のコストは --max-turns、ジョブのタイムアウト、concurrency で抑え、CLAUDE.md は簡潔に保つ。",
+    "refs": [
+      { "t": "Claude Code GitHub Actions", "u": "https://code.claude.com/docs/en/github-actions" }
+    ]
+  }
+]
