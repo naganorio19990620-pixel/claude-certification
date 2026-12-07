@@ -1,1 +1,219 @@
-[]
+[
+  {
+    "id": "d6-001",
+    "domain": "D6",
+    "topic": "要件表の回答から仕様上守れない約束を見つける",
+    "type": "multi",
+    "scenario": "保険会社向けの問い合わせ要約システムの提案で、営業担当が顧客の要件表にすべて「対応可」と回答した。提出前のレビューで、アーキテクトは Claude API の仕様上守れない約束が紛れていないかを確かめている。",
+    "code": "要件表（提案書 付録B）\nR-01 モデルの退役が告知されたら、評価セットで後継モデルの回帰を確認してから切り替える … 対応可\nR-02 同じ問い合わせに同じ要約を返すため、全呼び出しで temperature=0 を指定する … 対応可\nR-03 エラー応答の request_id をログに残し、障害の問い合わせ時に提示する … 対応可\nR-04 生成に使うモデルは claude-opus-5-5 とし、契約期間5年間このモデル ID のまま提供する … 対応可\nR-05 モデル別・API キー別の利用量を Admin API で取得し、月次で報告する … 対応可",
+    "question": "「対応可」と回答してはならない（仕様上守れない）約束はどれか。2つ選べ。",
+    "choices": [
+      "R-01。退役の告知から退役日までの期間は公開されておらず、評価してから切り替える時間を約束できない。",
+      "R-02。temperature は API バージョン 2026-10-21 で削除され、送ると 400 エラーになる。",
+      "R-03。request_id はエラー応答に含まれないため、ログから個々の要求を特定して問い合わせる約束はできない。",
+      "R-04。モデルは非推奨化を経て退役し、退役後の要求は失敗するため、同じ ID を5年使う約束はできない。",
+      "R-05。Admin API は利用量をワークスペース単位でしか返さず、モデル別・キー別の報告は約束できない。"
+    ],
+    "answer": [1, 3],
+    "why": [
+      "公開モデルの退役は少なくとも60日前に告知されると明記されています。評価してから切り替える運用は約束できる内容です。",
+      "正解。最新の API バージョンでは `temperature`・`top_p`・`top_k` が削除され、送ると 400 になります。パラメータで出力を固定する約束は実装の前提が成り立ちません。",
+      "エラー応答の本文には `request_id` が、すべての応答には `request-id` ヘッダーが付きます。サポートへの問い合わせに使うよう案内されています。",
+      "正解。Anthropic は古いモデルを定期的に非推奨化・退役させ、退役したモデルへの要求は失敗します。claude-opus-5-5 の退役予定日も「2027年9月22日より前ではない」とされているだけです。",
+      "利用量レポートは API キー、ワークスペース、モデル、service tier などで絞り込み・グループ化できます。モデル別・キー別の報告は可能です。"
+    ],
+    "explanation": "要件表の「対応可」は、そのまま契約上の約束になります。モデルには Active → Legacy → Deprecated → Retired のライフサイクルがあり、退役後は要求が失敗するため、特定のモデル ID を長期間固定する約束は守れません。代わりに「退役告知を受けたら評価を経て後継へ移行する」という運用の約束に書き換えます。また API バージョン 2026-10-21 では `temperature` などのサンプリングパラメータが削除されており、出力の一貫性はプロンプト（出力形式の指定や例示）で担保する設計に改める必要があります。R-01・R-03・R-05 は公式に提供されている仕組み（60日以上前の退役告知、`request_id`、Usage API のグループ化）で実現できます。",
+    "takeaway": "モデル ID の長期固定と、廃止されたパラメータに依存する約束は要件表で「対応可」にしない。",
+    "refs": [
+      { "t": "Model deprecations", "u": "https://platform.claude.com/docs/en/about-claude/model-deprecations" },
+      { "t": "API versions", "u": "https://platform.claude.com/docs/en/api/versioning" },
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" },
+      { "t": "Usage and Cost API", "u": "https://platform.claude.com/docs/en/manage-claude/usage-cost-api" }
+    ]
+  },
+  {
+    "id": "d6-002",
+    "domain": "D6",
+    "topic": "レート上限の表示値を処理能力の保証値として SLA に書かない",
+    "type": "single",
+    "scenario": "SaaS 企業が大口顧客との契約に付ける SLA 付属書を作っている。営業部長は Claude Console の Rate limits ページに表示された自社組織の上限を根拠に、ピーク時の処理能力を保証する条項を入れたいと言い、アーキテクトに確認を求めてきた。",
+    "code": "SLA 付属書 ドラフト 第4条\n4.1 当社は、Claude Sonnet 5.5 を用いた要約処理について、\n    毎分 10,000 リクエストの処理能力を常時保証する。\n4.2 根拠: 当社組織の Rate limits ページの表示（Scale tier, RPM 13,000）\n4.3 4.1 を下回った月は、月額料金の 10% を返金する。",
+    "question": "アーキテクトが営業部長に返す助言として最も適切なものはどれか。",
+    "choices": [
+      "表示上限まで余裕があるので 4.1 はそのまま残し、混雑時の 429 には SDK の自動再試行で備える。",
+      "Priority Tier を新たに購入して 99.5% の稼働目標を得たうえで、4.1 の保証値をその容量に合わせる。",
+      "上限は最大値で最低保証ではないため 4.1 は外し、確保した容量が必要なら Anthropic の営業と協議する。",
+      "上限を超えないよう 4.1 の保証値を RPM 13,000 の半分に下げ、余裕を持たせた数値で約束し直す。"
+    ],
+    "answer": [2],
+    "why": [
+      "上限まで余裕があっても、その量が処理される保証にはなりません。全利用者の混雑による 529 などは再試行だけでは保証値を守れません。",
+      "Priority Tier の容量コミットメントは新規購入できなくなっており、既存契約の組織が契約終了まで使えるだけです。Sonnet 5.5 も対象外です。",
+      "正解。レート上限は使ってよい量の上限で、保証された最低値ではありません。保証容量が必要なら営業窓口に相談するよう案内されています。",
+      "数値を半分にしても、根拠が「上限の表示値」である点は変わりません。保証されていない量を自社の責任で約束する構造が残ります。"
+    ],
+    "explanation": "公式ドキュメントは、レート上限は最大許容量であって保証された最低値ではないと明記しています。標準 tier の要求は他の要求と同様に best-effort で処理され、全利用者の高負荷時には 529 `overloaded_error` も起こり得ます。したがって Console の上限表示を根拠に処理能力を SLA で保証すると、Anthropic 側が約束していない内容を自社が肩代わりすることになります。保証容量が必要なら営業窓口（contact sales）と協議し、SLA には再試行・キューイング・縮退運転など自社で制御できる範囲を書きます。Priority Tier は新規購入できないため、それを前提に計画しないことも重要です。",
+    "takeaway": "レート上限は「最大値」であり「保証値」ではない。SLA には自社が制御できる範囲だけを書く。",
+    "diagram": {
+      "caption": "レート上限は使える量の天井で、その下の処理量は best-effort であり保証値の根拠にはならない。",
+      "svg": "<svg viewBox='0 0 640 220' role='img' aria-label='レート上限は天井であり、その下は best-effort なので保証値の根拠にならない'><line x1='60' y1='40' x2='400' y2='40' stroke='currentColor' class='hl'/><text x='230' y='30' text-anchor='middle' class='hl-t'>レート上限（最大値）</text><rect class='ghost' x='60' y='50' width='340' height='130' rx='8'/><text x='230' y='100' text-anchor='middle'>この範囲の処理は best-effort</text><text x='230' y='126' text-anchor='middle' class='s'>混雑時は 429・529 もあり得る</text><line x1='60' y1='160' x2='400' y2='160' stroke='currentColor' class='life'/><text x='230' y='200' text-anchor='middle' class='s'>保証された最低値は存在しない</text><rect class='ngb' x='430' y='30' width='190' height='44' rx='8'/><text x='525' y='57' text-anchor='middle'>上限値を保証値に</text><rect class='okb' x='430' y='136' width='190' height='44' rx='8'/><text x='525' y='163' text-anchor='middle'>確保容量は営業と協議</text></svg>"
+    },
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" },
+      { "t": "Service tiers", "u": "https://platform.claude.com/docs/en/api/service-tiers" },
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d6-003",
+    "domain": "D6",
+    "topic": "ランプ制限を踏まえて一斉切替の約束を段階公開に改める",
+    "type": "single",
+    "scenario": "小売チェーンが約 3,000 店舗向けに問い合わせ要約機能を公開する。計画は「公開日 9:00 に全店舗を一斉切替」で、経営陣には「初日から全店で利用可能」と約束済みだった。前日のリハーサルで 9:00 に全店分を一斉に送ったところ、次のログが出た。",
+    "code": "09:00:02 POST /v1/messages -> 429 rate_limit_error\n  error.details.error_code: \"ramp_limit_exceeded\"\n  retry-after: 7\n09:00:02 監視メモ: 直前1分の入力トークン = 組織の ITPM 上限の 18%\n09:00:09 一斉に再試行 -> 429 (ramp_limit_exceeded)\n09:00:17 一斉に再試行 -> 429 (ramp_limit_exceeded)",
+    "question": "経営陣への約束と公開計画を見直すうえで最も適切な対応はどれか。",
+    "choices": [
+      "店舗群ごとの段階切替に改め、成功する量を保ちながら1分ごとに少しずつ増やす計画で約束し直す。",
+      "上限の 18% しか使っていないので上位 tier を申請し、一斉切替の計画と経営陣への約束はそのまま保つ。",
+      "SDK の再試行回数を大きく増やし、429 が続いても最後には全要求が通る前提で一斉切替を実施する。",
+      "一斉切替を Message Batches API 経由に変え、ランプ制限を受けずに初日から全店へ即時に応答を返す。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。ランプ制限は直近のピークに一定の幅を足した量までしか毎分の使用量を増やせない仕組みです。成功する量を保ち1分に1段ずつ増やすよう案内されています。",
+      "429 の原因はレート上限ではなく急増です（`error_code` が `ramp_limit_exceeded`）。上位 tier に上げても急な立ち上げ自体は抑えられません。",
+      "一斉の再試行は再び急増を起こすだけで、ログでも連続して失敗しています。待ち時間を守りつつ量を抑えて段階的に上げる必要があります。",
+      "Message Batches API はランプ制限の対象外ですが非同期処理です。店頭で即時に応答を返す用途の代わりにはなりません。"
+    ],
+    "explanation": "ランプ制限は、組織のモデルごとのトークン使用量が増える速さに上限をかける仕組みで、ITPM・OTPM のレート上限を下回っていても急増すると 429 を返します。上限は直近の最大使用量に一定の幅（step）を足した値で、成功した使用量が増えるにつれて上がり、レート上限で頭打ちになります。そのため「初日の9:00に全量を一斉投入」という約束は、契約 tier に関係なく仕様上守れない可能性があります。経営陣には段階公開の計画（店舗群ごと、1分ごとの増加）として約束を言い直し、バッチ処理のような大量投入も低いレートから始めて均等に流すよう設計します。",
+    "takeaway": "レート上限内でも急増はランプ制限で 429 になる。公開日の一斉切替を約束せず段階公開で約束する。",
+    "diagram": {
+      "caption": "一斉切替は急増としてランプ制限に当たり、段階切替は1分ごとに1段ずつ上限を引き上げながら増やせる。",
+      "svg": "<svg viewBox='0 0 640 230' role='img' aria-label='一斉切替は急増で 429 になり、段階切替は1段ずつ増やして通る'><defs><marker id='m-rp-d6-003' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='160' y='28' text-anchor='middle' class='b'>一斉切替</text><line x1='40' y1='190' x2='120' y2='190' stroke='currentColor'/><line x1='120' y1='190' x2='120' y2='60' stroke='currentColor' class='hl' marker-end='url(#m-rp-d6-003)'/><rect class='ngb' x='150' y='60' width='140' height='40' rx='8'/><text x='220' y='85' text-anchor='middle'>429 ランプ制限</text><text x='160' y='215' text-anchor='middle' class='s'>直前の使用量 → 全量</text><text x='480' y='28' text-anchor='middle' class='b'>段階切替</text><polyline points='360,190 400,190 400,165 440,165 440,140 480,140 480,115 520,115 520,90 560,90' fill='none' stroke='currentColor' class='hl'/><rect class='okb' x='500' y='140' width='120' height='40' rx='8'/><text x='560' y='165' text-anchor='middle'>成功が続く</text><text x='480' y='215' text-anchor='middle' class='s'>1分ごとに1段ずつ</text></svg>"
+    },
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" },
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d6-004",
+    "domain": "D6",
+    "topic": "ADR には比較した候補・影響・見直し条件を残す",
+    "type": "single",
+    "scenario": "社内 RAG 基盤の回答生成モデルの選定を ADR に残した。半年後、運用を引き継いだ別チームが「なぜ Haiku ではなく Sonnet なのか」「いつ見直すべきか」を判断できず、同じ比較評価を一からやり直すことになった。残っていた ADR は次の通り。",
+    "code": "ADR-012 回答生成モデルの選定\n状態: Accepted（2026-06-10）\n決定: 回答生成には claude-sonnet-5-5 を使う。\n理由: 品質が高いため。",
+    "question": "この ADR に追記すべき内容として最も適切なものはどれか。",
+    "choices": [
+      "SDK の呼び出しコードとプロンプトの全文を ADR に貼り付け、実装をそのまま再現できる形で保存しておく。",
+      "選定会議の議事録全文と参加者全員の発言を時系列で添付し、決定に至った経緯をすべて追えるようにする。",
+      "状態を Final に変えて編集を禁止し、決定を後から覆す議論は受け付けないことを ADR の冒頭に明記する。",
+      "比較した候補と評価結果、受け入れた影響、退役予定日などの見直し条件を書き、判断を再検証できるようにする。"
+    ],
+    "answer": [3],
+    "why": [
+      "コードやプロンプトはリポジトリで管理するもので、ADR に貼っても「なぜその選択か」は分かりません。変更のたびに内容がずれていきます。",
+      "議事録全文は量が多すぎ、判断の根拠が埋もれます。ADR は決定・根拠・影響を要約して残す文書です。",
+      "見直しを禁じても前提は変わります。モデルには退役予定があり、前提が変われば新しい ADR で置き換えるのが ADR の運用です。",
+      "正解。却下した候補とその理由、評価結果、受け入れたトレードオフ、見直しのきっかけがあれば、後任は評価をやり直さずに判断の妥当性を確かめられます。"
+    ],
+    "explanation": "ADR（Architecture Decision Record）の価値は、後から来た人が「何を比べ、何を根拠に選び、何を受け入れたか」を再構成できる点にあります。「品質が高いため」だけでは、比べた候補（例: Haiku・Opus）、評価セットと結果、コストやレイテンシーのトレードオフが分からず、判断の再検証ができません。また Active なモデルにも「○年○月○日より前ではない」という暫定の退役予定日が示されているため、その日付や後継モデルの登場などを見直し条件として書いておくと、いつ再評価すべきかが明確になります。実装の詳細や議事録の全文は別の場所に置き、ADR からリンクするだけにします。",
+    "takeaway": "ADR は「比べた候補・根拠・受け入れた影響・見直し条件」を残し、後任が判断を再検証できるようにする。",
+    "refs": [
+      { "t": "Model deprecations", "u": "https://platform.claude.com/docs/en/about-claude/model-deprecations" }
+    ]
+  },
+  {
+    "id": "d6-005",
+    "domain": "D6",
+    "topic": "前提が崩れた ADR は書き換えず新しい ADR で置き換える",
+    "type": "single",
+    "scenario": "2025年に承認された ADR-007 は「出力の再現性のため、全呼び出しで temperature=0 を指定する」と決めていた。API バージョン 2026-10-21 への移行で、temperature を送ると全モデルで 400 エラーになると分かり、チームはパラメータを外してプロンプトで出力形式を固定する方針に変えた。担当者は ADR-007 の本文を新方針に書き換えようとしている。",
+    "question": "ADR の運用として最も適切な対応はどれか。",
+    "choices": [
+      "ADR-007 の本文を新方針で上書きして決定日を今日に改め、最新の決定がいつも一か所で読めるようにする。",
+      "新方針を新しい ADR に書いて置き換えを明記し、ADR-007 は Superseded にして相互にリンクする。",
+      "ADR-007 を削除して同じ番号で新方針を書き直し、古い判断が誤って参照されることがないようにする。",
+      "ADR は変更せずにコードだけを直し、API バージョン移行の経緯はプルリクエストの説明欄に残しておく。"
+    ],
+    "answer": [1],
+    "why": [
+      "上書きすると、当時なぜ temperature=0 を選んだのか、何が変わって方針を改めたのかという履歴が消えます。",
+      "正解。ADR は追記型で扱い、新しい決定を別の ADR にして古い ADR を Superseded とし、双方向にリンクすると経緯と現行の決定の両方が追えます。",
+      "削除と番号の再利用は、他の文書やコメントからの参照を壊し、過去の判断の記録も失わせます。",
+      "ADR-007 が Accepted のまま残るため、読んだ人は廃止された方針を現行の決定と誤解します。"
+    ],
+    "explanation": "ADR は決定の時点の文脈と根拠を残す記録なので、前提が変わったときは本文を書き換えず、新しい ADR を起こして古い ADR を置き換えます（古い ADR の状態は Superseded とし、新旧を相互にリンクする）。今回の前提変化は、API バージョン 2026-10-21 で `temperature`・`top_p`・`top_k` が削除され、送ると全モデルで 400 になるという公式の変更です。新しい ADR には、この変更点、代わりにプロンプトで出力形式を固定するという決定、受け入れる影響（評価セットでの再確認など）を書きます。こうしておくと、後任は「なぜ以前は temperature=0 だったのか」「なぜやめたのか」を一続きで追えます。",
+    "takeaway": "前提が崩れた ADR は上書きも削除もせず、新しい ADR で置き換えて旧 ADR を Superseded にする。",
+    "diagram": {
+      "caption": "旧 ADR は Superseded として残し、新しい ADR とリンクして経緯を追えるようにする。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='旧 ADR は Superseded として残り、新しい ADR が置き換える'><defs><marker id='m-rp-d6-005' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='40' width='180' height='60' rx='8'/><text x='110' y='64' text-anchor='middle' class='b'>ADR-007</text><text x='110' y='86' text-anchor='middle' class='s'>temperature=0</text><text x='110' y='124' text-anchor='middle' class='ng-t'>Accepted → Superseded</text><rect class='hlb' x='230' y='40' width='180' height='60' rx='8'/><text x='320' y='64' text-anchor='middle' class='b'>前提の変化</text><text x='320' y='86' text-anchor='middle' class='s'>API 2026-10-21</text><rect class='okb' x='440' y='40' width='180' height='60' rx='8'/><text x='530' y='64' text-anchor='middle' class='b'>ADR-019</text><text x='530' y='86' text-anchor='middle' class='s'>プロンプトで固定</text><text x='530' y='124' text-anchor='middle' class='ok-t'>Accepted</text><line x1='200' y1='70' x2='226' y2='70' stroke='currentColor' marker-end='url(#m-rp-d6-005)'/><line x1='410' y1='70' x2='436' y2='70' stroke='currentColor' marker-end='url(#m-rp-d6-005)'/><line x1='530' y1='140' x2='530' y2='170' stroke='currentColor' class='life'/><line x1='530' y1='170' x2='110' y2='170' stroke='currentColor' class='life'/><line x1='110' y1='170' x2='110' y2='134' stroke='currentColor' class='life' marker-end='url(#m-rp-d6-005)'/><text x='320' y='190' text-anchor='middle' class='s'>相互にリンク（置き換え）</text></svg>"
+    },
+    "refs": [
+      { "t": "API versions", "u": "https://platform.claude.com/docs/en/api/versioning" },
+      { "t": "Model deprecations", "u": "https://platform.claude.com/docs/en/about-claude/model-deprecations" }
+    ]
+  },
+  {
+    "id": "d6-006",
+    "domain": "D6",
+    "topic": "引き渡し前に個人の API キーをサービスアカウントキーへ切り替える",
+    "type": "single",
+    "scenario": "受託開発会社が顧客企業に本番の問い合わせボットを引き渡す。引き渡しチェックリストを確認すると、本番で使う Claude API キーは開発リーダーが自分を Linked account にして作ったもので、リーダーは引き渡し後に顧客の Claude Console 組織から外れる予定になっている。",
+    "code": "運用引き渡しチェックリスト（抜粋）\n[x] 監視ダッシュボードの URL\n[x] 障害時の連絡先\n[x] 本番 API キー: personal key\n      作成者: 開発リーダー / Linked account: 本人 / 有効期限: Never\n[ ] キーの保管場所: 開発リーダーのパスワード管理ツール",
+    "question": "引き渡しの前に行うべき対応として最も適切なものはどれか。",
+    "choices": [
+      "有効期限が Never なので本番キーはそのまま使い、保管場所だけを顧客のシークレット管理ツールへ移す。",
+      "作成者に依存しないよう Linked account なしの workspace key を作り直し、引き渡し後も動くようにする。",
+      "顧客の組織管理者にサービスアカウントキーを作ってもらい、本番を切り替えてから旧キーを無効化・削除する。",
+      "開発リーダーを引き渡し後も顧客組織のメンバーに残し、本番キーが止まらないよう在籍を延長してもらう。"
+    ],
+    "answer": [2],
+    "why": [
+      "personal key は作成者が組織を離れると止まります。有効期限を Never にしていても、作成者の退出で失効する点は変わりません。",
+      "workspace key は legacy で、新しい連携では personal key か service account key を使うよう案内されています。人に紐づかないため監査もしにくくなります。",
+      "正解。共有・無人のワークロードには、人の退出で止まらない service account key を使うよう案内されています。切り替えて動作を確かめてから旧キーを止めます。",
+      "外部の個人を本番のために組織に残し続けるのは、権限管理の面で引き渡しを完了したことになりません。退出した時点で同じ問題が起きます。"
+    ],
+    "explanation": "Developer API キーには種類があり、personal key は作成者として動作し、作成者が組織から外れると止まります。service account key はサービスアカウントとして動作し、サービスアカウントが archive されるまで有効で、作成できるのは組織管理者です。共有・無人のワークロードには service account key を使うよう公式に案内されているため、引き渡し前に顧客側の管理者が作成し、本番の設定を切り替え、旧キーを無効化して動作を確かめてから削除します。チェックリストには、キーの種類と所有者、保管場所（顧客のシークレット管理）、有効期限とローテーションの担当まで含めると、引き渡し後に「誰も止まった理由が分からない」事態を防げます。",
+    "takeaway": "本番のキーは人に紐づく personal key のまま渡さず、service account key に切り替えてから引き渡す。",
+    "diagram": {
+      "caption": "personal key は作成者の退出で止まり、service account key はサービスアカウントが archive されるまで動き続ける。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='personal key は作成者の退出で止まり、service account key は止まらない'><defs><marker id='m-rp-d6-006' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='30' width='170' height='44' rx='8'/><text x='105' y='57' text-anchor='middle'>personal key</text><rect class='box' x='235' y='30' width='170' height='44' rx='8'/><text x='320' y='57' text-anchor='middle'>作成者が組織を退出</text><rect class='ngb' x='450' y='30' width='170' height='44' rx='8'/><text x='535' y='57' text-anchor='middle'>キーが停止</text><line x1='190' y1='52' x2='231' y2='52' stroke='currentColor' marker-end='url(#m-rp-d6-006)'/><line x1='405' y1='52' x2='446' y2='52' stroke='currentColor' marker-end='url(#m-rp-d6-006)'/><rect class='hlb' x='20' y='120' width='170' height='44' rx='8'/><text x='105' y='147' text-anchor='middle'>service account key</text><rect class='box' x='235' y='120' width='170' height='44' rx='8'/><text x='320' y='147' text-anchor='middle'>担当者が交代</text><rect class='okb' x='450' y='120' width='170' height='44' rx='8'/><text x='535' y='147' text-anchor='middle'>動き続ける</text><line x1='190' y1='142' x2='231' y2='142' stroke='currentColor' marker-end='url(#m-rp-d6-006)'/><line x1='405' y1='142' x2='446' y2='142' stroke='currentColor' marker-end='url(#m-rp-d6-006)'/><text x='320' y='190' text-anchor='middle' class='s'>止まるのはサービスアカウントの archive 時</text></svg>"
+    },
+    "refs": [
+      { "t": "Developer API keys", "u": "https://platform.claude.com/docs/en/manage-claude/api-keys" }
+    ]
+  },
+  {
+    "id": "d6-007",
+    "domain": "D6",
+    "topic": "runbook に 429 の種類の見分け方と request_id の扱いを含める",
+    "type": "multi",
+    "scenario": "社内アシスタントの運用が開発チームから運用チームへ引き渡された。runbook には「429 は待って再試行」「5xx は再試行」としか書かれていない。月末に 429 が数時間続き、オンコール担当は SDK の再試行回数を増やしたが回復せず、開発チームに連絡がつくまで原因が分からなかった。当時のログは次の通り。",
+    "code": "2026-11-28T02:14:09Z 429 rate_limit_error\n  message: \"You have reached your API usage limits: your organization\n            has crossed its monthly API usage threshold ...\"\n  error.details.error_code: \"enforced_spend_limit_reached\"\n  retry-after: （ヘッダーなし）\n  request_id: \"req_01...\"",
+    "question": "同じ事態でオンコール担当が自力で対処できるよう、runbook に追記すべき内容はどれか。2つ選べ。",
+    "choices": [
+      "429 を error_code で見分け、月額上限の到達なら再試行をやめて上限引き上げの担当へ連絡する手順。",
+      "429 はすべて同じ原因として扱い、SDK の最大再試行回数を増やせば時間とともに回復するという前提の手順。",
+      "利用量 API を1分単位で常時ポーリングし、その瞬間の消費を即座に検知して上限到達の前に止める手順。",
+      "529 は自組織のレート上限超過を意味するため、発生したら Console から上位 tier を申請するという手順。",
+      "応答の request_id をログのどこに残すかと、障害の問い合わせ時にそれを添えてサポートへ連絡する手順。"
+    ],
+    "answer": [0, 4],
+    "why": [
+      "正解。月額の上限到達による 429 には `retry-after` がなく、翌月の UTC 0時まで再試行しても失敗し続けます。`error_code` で見分けて上限の引き上げを依頼するのが対処です。",
+      "429 には通常のレート上限、ランプ制限、月額の上限到達など原因が複数あります。上限到達では SDK の自動再試行も含めて失敗し続けます。",
+      "利用量データは通常リクエスト完了から約30分後に現れ、時間区切りが終わってから返されます。その瞬間の消費を即座に検知する用途には使えません。",
+      "529 `overloaded_error` は全利用者の高負荷で API が一時的に過負荷のときに返るもので、自組織の上限超過ではありません。tier を上げても解決しません。",
+      "正解。すべての応答に `request-id` があり、エラー本文の `request_id` と同じ値です。サポートに問い合わせる際に添えると調査が早く進みます。"
+    ],
+    "explanation": "運用の引き渡しでは、開発者の頭の中にある「エラーの見分け方と次の一手」を runbook に移すことが欠かせません。同じ 429 `rate_limit_error` でも、`error.details.error_code` が `enforced_spend_limit_reached` なら月額の上限到達で、`retry-after` がなく、翌月まで再試行しても失敗するため、上限引き上げを依頼できる担当者への連絡手順が必要です（`ramp_limit_exceeded` なら量を抑えて段階的に戻します）。また `request_id` をどこに記録し、どの経路でサポートへ連絡するかを書いておけば、開発チーム不在でも調査を依頼できます。利用量 API は集計に遅れがあるため即時の検知には向かず、529 は全体の過負荷で tier とは関係がない点も誤解しやすい所です。",
+    "takeaway": "runbook には 429 を error_code で見分ける手順と、request_id を添えた問い合わせ経路を必ず入れる。",
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" },
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" },
+      { "t": "Usage and Cost API", "u": "https://platform.claude.com/docs/en/manage-claude/usage-cost-api" }
+    ]
+  }
+]
