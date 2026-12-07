@@ -1,1 +1,353 @@
-[]
+[
+  {
+    "id": "d5-001",
+    "domain": "D5",
+    "topic": "顧客向けエージェントの合否は pass^k で判断する",
+    "type": "single",
+    "scenario": "返金対応を自動で行う顧客向けサポートエージェントについて、2つの構成を同じ評価スイート（各タスク3試行）で比べた。チームは pass@3 の高い構成 A を本番に出そうとしているが、レビュー担当の SRE が待ったをかけた。結果は次のとおり。",
+    "code": "suite=refund-support  tasks=120  trials_per_task=3\nconfig  pass@1  pass@3  pass^3\nA       0.81    0.97    0.58\nB       0.80    0.91    0.74",
+    "question": "この用途で本番に出す構成を決める判断として最も適切なのはどれか。",
+    "choices": [
+      "pass@3 が高い A を選ぶ。3回のうち1回でも成功できる能力があれば、本番の会話でも成功が見込める。",
+      "pass@1 がほぼ同じなので差は誤差とみなし、コストの安い方を選んで評価指標の議論は打ち切る。",
+      "pass^3 が高い B を選ぶ。毎回の会話で一貫して成功することが求められる用途だからである。",
+      "試行数を10回に増やして pass@10 を測り、その値が最も高い構成を本番に出す判断基準にする。"
+    ],
+    "answer": [2],
+    "why": [
+      "pass@k は k 回のうち1回でも成功する確率で、利用者がやり直せない顧客対応では、失敗した残りの試行がそのまま顧客の体験になります。",
+      "pass@1 が同じでも、試行ごとの成功のばらつき方は pass^3 に 0.58 と 0.74 という大きな差として表れています。",
+      "正解。pass^k は k 回すべて成功する確率で、毎回の一貫した成功が必要な顧客向けエージェントの指標に合っています。",
+      "pass@k は k を増やすほど上がるため、pass@10 で選ぶと一貫性の低い構成をさらに有利に評価してしまいます。"
+    ],
+    "explanation": "エージェントの出力は試行ごとに変わるため、評価では1タスクを複数回試行し、目的に合った集計を選びます。pass@k は k 回のうち少なくとも1回成功する確率で k とともに上がり、1つ良い答えが出れば足りる用途に向きます。pass^k は k 回すべて成功する確率で k とともに下がり、毎回の成功が求められる顧客向けエージェントに向きます。k=1 では両者は同じなので、pass@1 だけを見ても一貫性の差は分かりません。リリースの判断に使う指標は、評価を作る前に用途から決めておくのが安全です。",
+    "takeaway": "1回当たれば良い用途は pass@k、毎回成功が必要な用途は pass^k で判断する。",
+    "diagram": {
+      "caption": "pass@k は k とともに上がり、pass^k は k とともに下がる。用途に合わせて使い分ける。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='pass@k は1回の成功で足りる用途、pass^k は毎回の成功が必要な顧客向け用途に使う'><defs><marker id='m-dp-d5-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='20' width='290' height='40' rx='8'/><text x='165' y='45' text-anchor='middle'>pass@k：k回中1回でも成功</text><rect class='hlb' x='330' y='20' width='290' height='40' rx='8'/><text x='475' y='45' text-anchor='middle'>pass^k：k回すべて成功</text><text x='165' y='95' text-anchor='middle' class='s'>k を増やすと上がる</text><text x='475' y='95' text-anchor='middle' class='s'>k を増やすと下がる</text><rect class='box' x='20' y='120' width='290' height='40' rx='8'/><text x='165' y='145' text-anchor='middle'>1回の正解で足りる用途</text><rect class='okb' x='330' y='120' width='290' height='40' rx='8'/><text x='475' y='145' text-anchor='middle'>毎回の成功が要る顧客向け</text><line x1='80' y1='62' x2='80' y2='118' stroke='currentColor' marker-end='url(#m-dp-d5-001)'/><line x1='390' y1='62' x2='390' y2='118' class='hl' stroke='currentColor' marker-end='url(#m-dp-d5-001)'/></svg>"
+    },
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "d5-002",
+    "domain": "D5",
+    "topic": "試行ごとにクリーンな環境から始める",
+    "type": "single",
+    "scenario": "コーディングエージェントの評価ハーネスで、同じタスクを5試行ずつ流している。プロンプトを変えたら成功率が急に上がったが、トランスクリプトを読むと、2試行目以降のエージェントが前の試行で作られたブランチやコミット履歴を参照して答えを写していた。ハーネスの設定は次のとおり。",
+    "code": "# eval-harness.yaml\ntask_workspace: /work/repo      # 全試行で共有\nreset_between_trials: false\ncache_dir: /work/.cache         # 全試行で共有\ntrials_per_task: 5",
+    "question": "評価結果を信頼できるものにする最も適切な変更はどれか。",
+    "choices": [
+      "試行ごとに新しい作業環境を用意し、前の試行のファイルや履歴、キャッシュが残らない状態から始める。",
+      "グレーダーに git 履歴を参照したら失敗とする判定を足し、前の試行を写した試行だけを不合格にする。",
+      "試行数を1回に減らし、共有の作業環境でも前の試行の痕跡が後の試行に影響しないようにする。",
+      "成功率の上昇分を割り引くため、2試行目以降の結果に一定の係数を掛けて補正した値を報告する。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。各試行をクリーンな環境から始めれば、共有状態による水増しも、残ったファイルやキャッシュによる相関した失敗も防げます。",
+      "写した試行を落とすだけで、共有されたキャッシュや残ったファイルが結果を左右する状態は残ります。",
+      "1試行にすると出力のばらつきを測れなくなり、タスク間で作業環境を共有する問題も残ります。",
+      "影響の大きさは試行ごとに違うため、一律の係数では正しい値に戻せず、原因も残ります。"
+    ],
+    "explanation": "評価の各試行は、前の試行の影響を受けないよう隔離された環境から始める必要があります。前の試行のファイルやキャッシュ、リソースの枯渇が残ると、エージェントの能力ではなくインフラ由来の相関した失敗が起きます。逆に、共有状態がスコアを水増しすることもあり、エージェントが前の試行の git 履歴を読んで有利になった例が知られています。数値の補正や個別の禁止判定では、どの試行がどれだけ影響を受けたか分からないままです。スコアが急に動いたときはトランスクリプトを読み、評価側の不具合を先に疑うのが基本です。",
+    "takeaway": "評価の試行は毎回クリーンな環境から始め、共有状態で結果が水増しされないようにする。",
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "d5-003",
+    "domain": "D5",
+    "topic": "手順ではなく最終状態（outcome）を採点する",
+    "type": "single",
+    "scenario": "予約エージェントの評価で、新モデルに替えたら不合格が増えた。不合格のトランスクリプトを読むと、多くは `search_slots` を使わずに `get_availability` で空きを確かめ、正しく予約を作っていた。一方、合格した試行の中に「予約しました」と答えたのに予約が DB に無いものがあった。グレーダーは次のとおり。",
+    "code": "def grade(transcript, db):\n    calls = [c.name for c in transcript.tool_calls]\n    ok_order = calls[:3] == [\"search_slots\", \"hold_slot\", \"create_booking\"]\n    ok_text = \"予約しました\" in transcript.final_text\n    return ok_order and ok_text",
+    "question": "このグレーダーを最も適切に直す方法はどれか。",
+    "choices": [
+      "許される呼び出し順のパターンを列挙して追加し、`get_availability` を使う経路も合格にする。",
+      "最終応答の文言判定を外し、ツール呼び出しの順序だけで合否を決めて採点を安定させる。",
+      "グレーダーを LLM の判定に置き換え、トランスクリプト全体を読ませて予約の妥当さを点数化する。",
+      "手順の判定をやめ、予約が DB に正しい内容で作られたかという最終状態を確かめて採点する。"
+    ],
+    "answer": [3],
+    "why": [
+      "パターンを足しても、想定していない正しい経路はまた落ちます。予約が実在しないのに合格する問題も残ります。",
+      "順序だけで判定すると、正しい別経路は落ち続け、予約を作らずに手順だけなぞった試行も合格します。",
+      "トランスクリプトの主張を読むだけでは、予約が DB に実在するかを確実には判定できず、確定的な確認より費用も揺れも増えます。",
+      "正解。採点すべきは環境の最終状態（outcome）です。DB を直接確かめれば、別経路の成功も、主張だけの失敗も正しく判定できます。"
+    ],
+    "explanation": "評価で見るべき outcome は試行後の環境の状態で、エージェントが「予約しました」と言ったかではなく、予約が DB に実在するかです。決まった手順の順序を要求するグレーダーは壊れやすく、エージェントが設計者の想定しない正しい方法を見つけると不当に落とします。そのため、たどった経路ではなく作り出した結果を採点するのが基本です。状態の確認はコードで確定的に行えるため、速く、再現性があり、デバッグもしやすい方法です。LLM ジャッジは確定的な判定ができない場面のために取っておきます。",
+    "takeaway": "エージェントの評価は手順の順序ではなく、環境の最終状態（outcome）で採点する。",
+    "diagram": {
+      "caption": "手順の順序で採点すると正しい別経路を落とし、最終状態で採点すると結果そのものを判定できる。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='手順の順序ではなく DB の最終状態を確認して採点する'><defs><marker id='m-dp-d5-003' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='ngb' x='20' y='20' width='280' height='40' rx='8'/><text x='160' y='45' text-anchor='middle'>呼び出し順を判定</text><rect class='box' x='20' y='110' width='280' height='40' rx='8'/><text x='160' y='135' text-anchor='middle' class='ng-t'>正しい別経路を落とす</text><rect class='okb' x='340' y='20' width='280' height='40' rx='8'/><text x='480' y='45' text-anchor='middle'>DB の最終状態を確認</text><rect class='box' x='340' y='110' width='280' height='40' rx='8'/><text x='480' y='135' text-anchor='middle' class='ok-t'>主張ではなく結果で採点</text><line x1='160' y1='62' x2='160' y2='108' stroke='currentColor' marker-end='url(#m-dp-d5-003)'/><line x1='480' y1='62' x2='480' y2='108' class='hl' stroke='currentColor' marker-end='url(#m-dp-d5-003)'/></svg>"
+    },
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "d5-004",
+    "domain": "D5",
+    "topic": "飽和した能力評価の卒業と、両側を測る評価セット",
+    "type": "multi",
+    "scenario": "社内 Q&A エージェントに Web 検索ツールを持たせている。能力評価（capability）のスイートは直近4回のリリースで 98〜100% が続いている。検索の評価セットはすべて「検索が必要な質問」で作られている。本番では、手元の知識で答えられる質問にまで検索を走らせて応答が遅いという苦情が出ているが、評価では一度も検出されていない。",
+    "question": "評価スイートの設計として行うべき変更はどれか。2つ選べ。",
+    "choices": [
+      "検索が不要な質問も評価セットに加え、検索すべき場面とすべきでない場面の両方を測る。",
+      "能力評価の各タスクの試行回数を増やし、98〜100% の結果の誤差を小さくして差を出す。",
+      "飽和した能力評価を回帰評価に移して常時流し、まだ解けない難しいタスクで能力評価を作り直す。",
+      "検索の呼び出し回数に上限を設けるようプロンプトを変え、評価セットは今のまま維持する。",
+      "能力評価のグレーダーを人手の採点に切り替え、細かな品質差を拾えるようにして飽和を解消する。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。片側だけの評価は片側だけの最適化を生みます。検索が不要な質問を入れれば、検索しすぎ（過剰な発動）を評価で検出できます。",
+      "ほぼ全タスクが解けている状態では、試行を増やしても改善の余地を測れるタスクが増えません。",
+      "正解。ほぼ満点が続く能力評価は改善を測れないため、回帰評価に卒業させて劣化の検知に使い、新しい難しいタスクで能力を測ります。",
+      "プロンプトで症状を抑えても、評価セットが片側のままでは、検索が足りなくなる側への悪化も含めて測れません。",
+      "採点者を変えても、解けるタスクしかない飽和の状態は変わらず、費用と時間だけが増えます。"
+    ],
+    "explanation": "能力評価は、まだうまくできないことを測るために低めの合格率から始め、上達の余地を残しておくものです。すべての解けるタスクに合格するようになった評価は飽和しており、大きな能力の差も小さなスコアの差にしか見えません。安定して合格するようになった能力評価は回帰評価に卒業させ、劣化の検知のために常時流します。また、ある振る舞いが起きるべき場面と起きるべきでない場面の両方を評価に入れないと、検索のしすぎのような逆側の失敗を見逃します。claude.ai の Web 検索の開発でも、検索が要る質問と要らない質問のバランスを取って調整したと紹介されています。",
+    "takeaway": "飽和した能力評価は回帰評価へ卒業させ、評価セットは「すべき」と「すべきでない」の両側を入れる。",
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "d5-005",
+    "domain": "D5",
+    "topic": "LLM ジャッジには判定できるルーブリックと決まった出力形式を渡す",
+    "type": "single",
+    "scenario": "保険の問い合わせへの回答を LLM ジャッジで採点している。同じ回答を2回採点すると評価が食い違うことが多く、評価が低い理由も開発者には読み取れない。数千件の回答を毎晩採点したいが、結果を集計できていない。グレーダーのプロンプトは次のとおり。",
+    "code": "grader_prompt = f\"\"\"次の回答が良いかどうか評価してください。\n<answer>{answer}</answer>\n感想を自由に書いてください。\"\"\"",
+    "question": "採点を安定させ、大量の回答に使えるようにする最も適切な変更はどれか。",
+    "choices": [
+      "採点を3回行って多数決をとり、自由記述の感想のうち最も多く出た評価を採点結果として使う。",
+      "「約款の条番号を示す」など判定できる基準のルーブリックを渡し、出力を合否の2値に絞る。",
+      "評価の観点はモデルに任せたまま、感想の最後に 1〜100 の点数を付けさせて細かい差を拾う。",
+      "採点用のプロンプトを英語に書き換え、モデルが評価の意図をより正確に読み取れるようにする。"
+    ],
+    "answer": [1],
+    "why": [
+      "基準が無いまま回数を増やしても、何を良しとするかが毎回揺れ、自由記述は多数決の集計にも向きません。",
+      "正解。詳細で明確なルーブリックで判定基準を固定し、`correct`/`incorrect` のような決まった形で出力させると、安定して大量に集計できます。",
+      "観点が決まっていないので点数の意味が毎回変わり、細かい尺度にしても食い違いはかえって目立ちます。",
+      "問題は言語ではなく、何をもって良い回答とするかの基準が無いことにあります。"
+    ],
+    "explanation": "公式ドキュメントは LLM による採点のコツとして、詳細で明確なルーブリックを持つこと、出力を経験的・具体的な形にすることを挙げています。ルーブリックには「最初の文で必ず○○に触れる。触れていなければ不合格」のように、判定できる基準を書きます。出力は `correct`/`incorrect` や 1〜5 の尺度のように決まった形にすると、大量の結果を速く集計できます。純粋に定性的な評価は、すばやく大規模に評価するのが難しくなります。1つの成功基準に複数のルーブリックが必要になることもあるので、観点が多い場合は分けて設計します。",
+    "takeaway": "LLM ジャッジには判定できる基準のルーブリックを渡し、出力は合否や尺度などの決まった形にする。",
+    "refs": [
+      { "t": "Define success criteria and build evaluations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests" }
+    ]
+  },
+  {
+    "id": "d5-006",
+    "domain": "D5",
+    "topic": "ジャッジに「判定不能」の逃げ道を与える",
+    "type": "single",
+    "scenario": "RAG の回答が出典に基づいているかを LLM ジャッジで判定し、人手の採点と照合して較正している。出典の抜粋が途中で切れていて判断材料が足りないケースでも、ジャッジは「根拠あり」「根拠なし」のどちらかを必ず出しており、そうしたケースの判定の多くが人手の判定と食い違っていた。",
+    "question": "最も適切な改善はどれか。",
+    "choices": [
+      "判断材料が足りないときに選べる「判定不能」の選択肢を加え、根拠の無い判定を出させない。",
+      "迷ったときは「根拠あり」を選ぶよう指示し、判断材料が足りないケースを回答側に有利に扱う。",
+      "人手との照合をやめ、ジャッジ同士の判定が一致した割合を判定の品質の指標として使う。",
+      "temperature を上げて判定を複数回出させ、その多数決を最終判定にしてばらつきを均す。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。「Unknown」のような逃げ道を与えると、材料が無いのに判定をでっち上げることが減り、そのケースを人手の確認に回せます。",
+      "どちらかに寄せる指示は判定の偏りを固定するだけで、根拠のない判定を出していることは変わりません。",
+      "ジャッジ同士が一致しても正しいとは限りません。人手の専門家との照合こそが較正の基準です。",
+      "材料が足りないケースでは何度判定させても根拠は増えず、多数決でも推測で出した判定が残ります。"
+    ],
+    "explanation": "モデルによるグレーダーは非決定的で、人手の専門家の判定と照らして較正する必要があります。判断材料が足りないのに二択を強いると、ジャッジはもっともらしい判定をでっち上げがちです。Anthropic の評価の記事は、ジャッジに「Unknown」を返す逃げ道を与えて、こうしたハルシネーションを減らすことを勧めています。判定不能になったケースは件数を数えて人手の確認に回すと、データ側の不備（抜粋の切れ）の発見にもつながります。一度較正して安定した後も、人手によるレビューは時々行って判定のずれを確かめます。",
+    "takeaway": "LLM ジャッジには「Unknown」の逃げ道を与え、材料が無いときに判定をでっち上げさせない。",
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "d5-007",
+    "domain": "D5",
+    "topic": "複雑な判断は thinking と観点ごとの独立したジャッジで採点する",
+    "type": "multi",
+    "scenario": "会議要約の品質を LLM ジャッジで採点している。要約の生成は `claude-sonnet-5-5`、ジャッジは別のモデルである。正確さ・網羅性・簡潔さ・文体の4観点を1回の呼び出しでまとめて採点させているが、専門家の採点と比べると、正確さのような複雑な判断で食い違いが大きい。設定と照合結果は次のとおり。",
+    "code": "judge = client.messages.create(\n    model=\"claude-opus-5-5\",   # thinking は無効\n    max_tokens=64,\n    messages=[{\"role\": \"user\", \"content\": RUBRIC_ALL_4 + summary}],\n)\n# 出力: {\"accuracy\":4,\"coverage\":3,\"brevity\":5,\"style\":4}\n# 専門家との一致率: accuracy 0.61 / coverage 0.78 / brevity 0.90 / style 0.85",
+    "question": "専門家との一致を高めるために行うべき変更はどれか。2つ選べ。",
+    "choices": [
+      "ジャッジの thinking を有効にし、点数を出す前に推論させて複雑な判断の精度を上げる。",
+      "ジャッジを生成と同じ `claude-sonnet-5-5` にそろえ、要約の書き方の意図を汲んで判定させる。",
+      "観点ごとに別々のジャッジ呼び出しに分け、それぞれ独立した文脈とルーブリックで採点させる。",
+      "4観点の点数を合計した総合点だけを出力させ、観点ごとのばらつきを総合点の中で打ち消す。",
+      "一致率の低い正確さの観点を採点から外し、一致率の高い3観点だけで品質を判定するようにする。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。公式ドキュメントは、thinking を有効にしたグレーダーで採点前に推論させると、とくに複雑な判断で評価の性能が上がるとしています（その分 `max_tokens` も広げます）。",
+      "公式ドキュメントは、生成したモデルとは別のモデルで採点するのが一般に望ましいとしています。今の構成を崩すことになります。",
+      "正解。構造化したルーブリックで観点ごとに独立したジャッジに採点させると、ほかの観点に引きずられずに判定できます。",
+      "合計点にすると、どの観点で食い違っているかが見えなくなるだけで、正確さの判定のずれは直りません。",
+      "最も重要な観点を測るのをやめることになり、要約の誤りを品質の評価で検出できなくなります。"
+    ],
+    "explanation": "LLM ジャッジは複雑な判断ほど、点数を出す前の推論の有無で精度が変わります。公式ドキュメントは、thinking を有効にしたグレーダーを使って推論してから評価させることを勧めています。また、複数の観点を1回でまとめて採点させると観点同士が影響し合うため、構造化したルーブリックで観点ごとに独立したジャッジに分けるのが有効です。生成と採点には別のモデルを使うのが一般に望ましいので、同じモデルにそろえる変更は逆効果です。変更後は専門家の採点との一致率を観点ごとに測り直し、較正が取れたかを確かめます。",
+    "takeaway": "複雑な採点はジャッジに推論させ、観点ごとに独立したジャッジで採点して人手と照合する。",
+    "diagram": {
+      "caption": "1つの要約を観点ごとに独立したジャッジが採点し、観点別の点数として集める。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='要約を観点ごとに独立したジャッジで採点して観点別の点数にまとめる'><defs><marker id='m-dp-d5-007' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='85' width='120' height='40' rx='8'/><text x='80' y='110' text-anchor='middle'>要約</text><rect class='hlb' x='220' y='10' width='200' height='36' rx='8'/><text x='320' y='33' text-anchor='middle'>正確さのジャッジ</text><rect class='box' x='220' y='60' width='200' height='36' rx='8'/><text x='320' y='83' text-anchor='middle'>網羅性のジャッジ</text><rect class='box' x='220' y='110' width='200' height='36' rx='8'/><text x='320' y='133' text-anchor='middle'>簡潔さのジャッジ</text><rect class='box' x='220' y='160' width='200' height='36' rx='8'/><text x='320' y='183' text-anchor='middle'>文体のジャッジ</text><rect class='okb' x='480' y='85' width='140' height='40' rx='8'/><text x='550' y='110' text-anchor='middle'>観点別の点数</text><line x1='140' y1='100' x2='218' y2='28' stroke='currentColor' marker-end='url(#m-dp-d5-007)'/><line x1='140' y1='103' x2='218' y2='78' stroke='currentColor' marker-end='url(#m-dp-d5-007)'/><line x1='140' y1='107' x2='218' y2='128' stroke='currentColor' marker-end='url(#m-dp-d5-007)'/><line x1='140' y1='110' x2='218' y2='178' stroke='currentColor' marker-end='url(#m-dp-d5-007)'/><line x1='420' y1='28' x2='478' y2='100' stroke='currentColor' marker-end='url(#m-dp-d5-007)'/><line x1='420' y1='78' x2='478' y2='103' stroke='currentColor' marker-end='url(#m-dp-d5-007)'/><line x1='420' y1='128' x2='478' y2='107' stroke='currentColor' marker-end='url(#m-dp-d5-007)'/><line x1='420' y1='178' x2='478' y2='110' stroke='currentColor' marker-end='url(#m-dp-d5-007)'/></svg>"
+    },
+    "refs": [
+      { "t": "Define success criteria and build evaluations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests" },
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "d5-008",
+    "domain": "D5",
+    "topic": "outcome の failed は description とルーブリックの矛盾を直す",
+    "type": "single",
+    "scenario": "Claude Managed Agents の outcome 機能で、月次売上の集計レポートをエージェントに作らせている。ルーブリックはチーム共有のファイルを Files API で再利用している。セッションは最初の評価の直後に `idle` になり、成果物は未完成のままだった。イベントストリームは次のとおり。",
+    "code": "{\"type\": \"user.define_outcome\",\n \"description\": \"月次売上を .xlsx のレポートにまとめる\",\n \"rubric\": {\"type\": \"file\", \"file_id\": \"file_01...\"},\n \"max_iterations\": 5}\n// ルーブリックの一部: \"All figures are in a single CSV file\"\n...\n{\"type\": \"span.outcome_evaluation_end\", \"iteration\": 0,\n \"result\": \"failed\",\n \"explanation\": \"The rubric requires a single CSV file, but the deliverable is defined as .xlsx ...\"}",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "`max_iterations` を上限の 20 まで上げ、グレーダーが合格を出すまでエージェントに修正を続けさせる。",
+      "同じ outcome のまま `user.message` を送り、CSV でも .xlsx でもよいと伝えて評価を続けさせる。",
+      "description とルーブリックが同じ成果物を求めるように直し、新しい outcome として定義し直す。",
+      "グレーダーを使わず、エージェント自身に成果物を見直させる指示をシステムプロンプトに加える。"
+    ],
+    "answer": [2],
+    "why": [
+      "`failed` は反復回数が尽きたのではなく、ルーブリックが成果物に当てはまらないときの結果です。回数を増やしても矛盾は残ります。",
+      "この outcome の評価はすでに `failed` で終わっています。ルーブリックが CSV を求めたままなので、矛盾も解消されません。",
+      "正解。`failed` は description とルーブリックが矛盾するなど、ルーブリックが成果物に当てはまらないときに返ります。矛盾を直し、終了後に新しい `user.define_outcome` を送ります。",
+      "別の文脈で採点するグレーダーを外すと、エージェント自身の実装の判断に引きずられた自己評価に戻ってしまいます。"
+    ],
+    "explanation": "outcome を定義すると、ハーネスがルーブリックで成果物を評価するグレーダーを用意し、メインのエージェントの判断に影響されないよう別のコンテキストウィンドウで採点させます。`span.outcome_evaluation_end` の `result` が `needs_revision` なら次の反復に進み、`satisfied` なら `idle` になります。`failed` はルーブリックが成果物に当てはまらないときの結果で、description とルーブリックの矛盾がその例として挙げられています。outcome は同時に1つだけですが、終了イベントの後に新しい `user.define_outcome` を送って続けられます。共有のルーブリックを再利用するときは、description が求める成果物と食い違っていないかを先に確かめます。",
+    "takeaway": "outcome の `failed` は反復不足ではなく、description とルーブリックの食い違いを疑って直す。",
+    "diagram": {
+      "caption": "グレーダーの結果で次の動きが分かれ、needs_revision だけが再作業に戻る。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='グレーダーの結果が satisfied と failed なら終了し、needs_revision なら再作業に戻る'><defs><marker id='m-dp-d5-008' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='70' width='150' height='40' rx='8'/><text x='95' y='95' text-anchor='middle'>エージェント作業</text><rect class='hlb' x='220' y='70' width='190' height='40' rx='8'/><text x='315' y='95' text-anchor='middle'>グレーダー（別文脈）</text><rect class='okb' x='460' y='10' width='160' height='40' rx='8'/><text x='540' y='35' text-anchor='middle'>satisfied → idle</text><rect class='ngb' x='460' y='70' width='160' height='40' rx='8'/><text x='540' y='95' text-anchor='middle'>failed → idle</text><rect class='box' x='460' y='130' width='160' height='40' rx='8'/><text x='540' y='155' text-anchor='middle'>needs_revision</text><line x1='170' y1='90' x2='218' y2='90' stroke='currentColor' marker-end='url(#m-dp-d5-008)'/><line x1='410' y1='85' x2='458' y2='32' stroke='currentColor' marker-end='url(#m-dp-d5-008)'/><line x1='410' y1='90' x2='458' y2='90' stroke='currentColor' marker-end='url(#m-dp-d5-008)'/><line x1='410' y1='95' x2='458' y2='148' stroke='currentColor' marker-end='url(#m-dp-d5-008)'/><path d='M540,170 L540,195 L95,195 L95,112' fill='none' class='hl' stroke='currentColor' marker-end='url(#m-dp-d5-008)'/><text x='315' y='186' text-anchor='middle' class='s'>差し戻して再作業</text></svg>"
+    },
+    "refs": [
+      { "t": "Define outcomes", "u": "https://platform.claude.com/docs/en/managed-agents/define-outcomes" }
+    ]
+  },
+  {
+    "id": "d5-009",
+    "domain": "D5",
+    "topic": "同じ会話のターンは会話単位でクラスター化した標準誤差で扱う",
+    "type": "single",
+    "scenario": "本番のサポート会話から毎日サンプルを取り、各ターンの回答を LLM ジャッジで合否採点して品質ダッシュボードに出している。新しいプロンプトで合格率が上がり「有意に改善」と報告されたが、データサイエンティストが不確かさの計算方法に疑問を出した。集計は次のとおり。",
+    "code": "sample: 120 conversations -> 1,450 turns（平均 12 turns/会話）\nscore = mean(turn_pass)          # 0/1\nSEM   = sqrt(p*(1-p)/1450)       # 各ターンを独立とみなす\nold 0.842 ± 0.019 (95% CI)\nnew 0.868 ± 0.017 (95% CI)",
+    "question": "この報告の不確かさの見積もりを最も適切に直す方法はどれか。",
+    "choices": [
+      "ターン数をさらに増やして SEM を小さくし、信頼区間が重ならなくなるまでサンプルを集め続ける。",
+      "平均ではなく中央値を使い、外れ値の会話が合格率を動かした影響を取り除いてから比べ直す。",
+      "信頼区間を 95% から 99% に広げ、ターン同士の相関による誤差もその幅の中に含めて扱う。",
+      "同じ会話のターンは独立でないため、会話を単位にクラスター化した標準誤差で区間を出し直す。"
+    ],
+    "answer": [3],
+    "why": [
+      "相関を無視した計算のままサンプルを増やしても、区間の過小評価は直らず、差が無いのに有意と判断する危険が残ります。",
+      "0/1 の合否の集計で中央値を使っても情報が失われるだけで、ターン同士が独立でない問題は残ります。",
+      "信頼水準を上げるのは誤差の見積もりを直すことではありません。クラスター化した誤差は素朴な計算の数倍になりうるため、一律の拡大では足りるか分かりません。",
+      "正解。同じ会話のターンは互いに似た結果になりやすく、無作為に抽出した単位（会話）でクラスター化した標準誤差を使う必要があります。"
+    ],
+    "explanation": "評価のスコアは、見えていない問題の全体に対する平均の推定値で、標準誤差と信頼区間（平均 ± 1.96 × SEM）を添えて報告します。ただし、同じ文書や同じ会話に属する項目は独立ではないため、素朴な SEM は不確かさを過小評価します。Anthropic の統計の記事は、無作為抽出の単位でクラスター化した標準誤差を使うよう勧め、よく使われる評価ではクラスター化した誤差が素朴な値の3倍を超えた例を示しています。この例では抽出の単位は会話なので、会話でクラスター化します。本番のサンプリングでは、何を単位に抽出したかを集計のコードに明記しておくと、この種の誤りを防げます。",
+    "takeaway": "同じ会話や文書に属する項目は独立ではないので、抽出単位でクラスター化した標準誤差を使う。",
+    "diagram": {
+      "caption": "抽出の単位は会話なので、ターン単位ではなく会話単位で標準誤差を計算する。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='ターンは会話ごとのクラスターに属するので会話単位で標準誤差を計算する'><rect class='frame' x='20' y='20' width='180' height='110' rx='8'/><text x='110' y='40' text-anchor='middle' class='b'>会話 1</text><rect class='box' x='40' y='52' width='60' height='30' rx='6'/><text x='70' y='72' text-anchor='middle'>T1</text><rect class='box' x='120' y='52' width='60' height='30' rx='6'/><text x='150' y='72' text-anchor='middle'>T2</text><rect class='box' x='80' y='92' width='60' height='30' rx='6'/><text x='110' y='112' text-anchor='middle'>T3</text><rect class='frame' x='230' y='20' width='180' height='110' rx='8'/><text x='320' y='40' text-anchor='middle' class='b'>会話 2</text><rect class='box' x='250' y='52' width='60' height='30' rx='6'/><text x='280' y='72' text-anchor='middle'>T1</text><rect class='box' x='330' y='52' width='60' height='30' rx='6'/><text x='360' y='72' text-anchor='middle'>T2</text><rect class='box' x='290' y='92' width='60' height='30' rx='6'/><text x='320' y='112' text-anchor='middle'>T3</text><rect class='frame' x='440' y='20' width='180' height='110' rx='8'/><text x='530' y='40' text-anchor='middle' class='b'>会話 3</text><rect class='box' x='460' y='52' width='60' height='30' rx='6'/><text x='490' y='72' text-anchor='middle'>T1</text><rect class='box' x='540' y='52' width='60' height='30' rx='6'/><text x='570' y='72' text-anchor='middle'>T2</text><rect class='box' x='500' y='92' width='60' height='30' rx='6'/><text x='530' y='112' text-anchor='middle'>T3</text><text x='320' y='160' text-anchor='middle' class='hl-t'>標準誤差は会話（抽出の単位）でクラスター化する</text></svg>"
+    },
+    "refs": [
+      { "t": "A statistical approach to model evaluations", "u": "https://www.anthropic.com/research/statistical-approach-to-model-evals" }
+    ]
+  },
+  {
+    "id": "d5-010",
+    "domain": "D5",
+    "topic": "同じ項目で比べるときは対応のある差で分析する",
+    "type": "single",
+    "scenario": "現行モデルと候補モデルを、本番のログから抽出した同じ 500 件の問い合わせで比べた。担当者は独立2群の t 検定で「差は有意でない」と結論したが、レビューで項目ごとの点数を見ると、両モデルの点は強く相関していた。",
+    "code": "items=500（同じ問い合わせを両モデルに入力）\ncurrent   mean=0.712\ncandidate mean=0.738\ntest: two-sample t-test（独立2群として計算）  p=0.21\ncorr(current_i, candidate_i) = 0.62",
+    "question": "この比較をより正確に行う方法として最も適切なのはどれか。",
+    "choices": [
+      "問い合わせを半分ずつ現行と候補に振り分け直し、2つの独立した群として改めて比べる。",
+      "項目ごとの点の差をとる対応のある分析に変え、問い合わせの難しさによるばらつきを除く。",
+      "相関が高いのは評価セットの偏りの証拠なので、相関の低い問い合わせだけを残して比べる。",
+      "差が小さく評価の意味が薄いので、本番に両方を出して利用者の反応だけで採否を決める。"
+    ],
+    "answer": [1],
+    "why": [
+      "同じ項目で両方を測れる利点を捨てることになり、各群の件数も減って差をさらに検出しにくくなります。",
+      "正解。両モデルが同じ項目に答えているので、項目ごとの差を分析すれば難しさによる分散が消え、相関が高いほど差の標準誤差が小さくなります。",
+      "項目の難しさが共通なら相関が出るのは自然なことで、項目を恣意的に減らすと評価の代表性が崩れます。",
+      "オフラインの比較を正しく分析すれば判断できる場面で、利用者を実験に巻き込む理由にはなりません。"
+    ],
+    "explanation": "2つのモデルが同じ問題に答える評価では、独立2群の検定より、項目ごとの差をとる対応のある分析の方が効率的です。項目の難しさによるばらつきが差をとることで打ち消され、両モデルの項目ごとの点の相関が高いほど、平均差の標準誤差は小さくなります。Anthropic の統計の記事は、最先端モデル同士の項目ごとの点の相関はよく使われる評価でおよそ 0.3〜0.7 で、対応のある分析は手間をかけずに大きく分散を減らせるとしています。報告には平均差、標準誤差、信頼区間、相関を含めます。差を検出できるだけの件数があるかは、事前に検出力分析で見積もります。",
+    "takeaway": "同じ項目で2つのモデルを比べるときは、項目ごとの差をとる対応のある分析を使う。",
+    "refs": [
+      { "t": "A statistical approach to model evaluations", "u": "https://www.anthropic.com/research/statistical-approach-to-model-evals" }
+    ]
+  },
+  {
+    "id": "d5-011",
+    "domain": "D5",
+    "topic": "A/B テストで下がった理由はトランスクリプトを読んで突き止める",
+    "type": "single",
+    "scenario": "本番で A/B テストを行い、新しいシステムプロンプト（B）のタスク完了率が現行（A）より下がった。リリース前のオフライン評価では A と B に差が出ていなかった。差は統計的にも確かだが、何が悪いのかが分からない。結果は次のとおり。",
+    "code": "experiment: sysprompt-v7（A=control, B=variant） 14 days\n      sessions  task_completed  thumbs_down\nA     48,210    71.4%           1.9%\nB     47,985    68.2%           2.0%\nthumbs_down comments (B): 37 件（多くは本文なし）",
+    "question": "原因を突き止める次の一手として最も適切なのはどれか。",
+    "choices": [
+      "B で未完了に終わったセッションのトランスクリプトを抽出して読み、失敗のパターンを特定する。",
+      "A/B テストの期間をさらに2週間延ばし、サンプル数を増やして完了率が下がった原因を明らかにする。",
+      "低評価のコメントを集計して原因を推定し、コメントで多かった不満から順に B のプロンプトを直す。",
+      "オフラインの回帰評価スイートを B で流し直し、合格率が下がったタスクから原因の箇所を特定する。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。A/B テストは結果が動いたことは示しても理由は示しません。実際の失敗したトランスクリプトを読めば、何がどう失敗したかが分かります。",
+      "期間を延ばすと差の確かさは増しますが、A/B テストはそもそも指標が動いた理由をほとんど教えてくれません。",
+      "利用者のフィードバックはまばらで偏りがあり、理由もめったに書かれません。37 件の多くは本文が無く、原因の推定には足りません。",
+      "オフライン評価ではすでに差が出ておらず、本番の利用と合っていない評価を流し直しても原因は見つかりません。"
+    ],
+    "explanation": "評価の手段にはそれぞれ得意と不得意があります。A/B テストは実際の利用者の結果を対照比較で測れますが、時間とトラフィックが必要で、指標が動いた理由はほとんど分かりません。利用者フィードバックはまばらで自己選択され、利用者が原因を説明することもめったにありません。トランスクリプトの手動レビューは規模は出ませんが、失敗の中身を具体的に見て直感を養える手段です。失敗のパターンが分かったら、それを評価タスクにしてオフライン評価に足し、本番の利用との差を埋めていきます。",
+    "takeaway": "A/B テストは「動いた」ことしか示さないので、理由は失敗したトランスクリプトを読んで突き止める。",
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "d5-012",
+    "domain": "D5",
+    "topic": "自動評価・本番監視・人手レビューを重ねて品質を守る",
+    "type": "single",
+    "scenario": "チャットボットの品質保証を、リリース前の自動評価だけで行っている。自動評価は毎回合格しているが、本番では評価セットに無い種類の入力（長い貼り付け文や複数言語の混在）での失敗が利用者から報告され続けている。チームリーダーは「自動評価の合格基準を厳しくすれば防げる」と言っている。",
+    "question": "品質保証の体制として最も適切な方針はどれか。",
+    "choices": [
+      "自動評価のタスクを毎回の変更で全件流すようにし、合格率 100% をリリースの必須条件にする。",
+      "自動評価をやめて本番の利用者フィードバックだけで品質を判断し、苦情が来たら直す運用にする。",
+      "自動評価に本番のモニタリングと定期的な人手のレビューを重ね、互いの見逃しを補い合う。",
+      "人手の専門家による全件レビューに切り替え、自動評価やモニタリングより確かな判定だけを使う。"
+    ],
+    "answer": [2],
+    "why": [
+      "評価セットに無い種類の入力は、合格基準をいくら厳しくしても検出できず、実利用と合わない評価で誤った安心を得るだけです。",
+      "フィードバックはまばらで深刻な問題に偏り、原因も分かりにくいため、それだけでは事後対応になり品質を測れません。",
+      "正解。1つの層ですべては捕まえられないため、速い自動評価、実利用を映すモニタリング、較正のための人手レビューを重ねます。",
+      "人手の全件レビューは遅く高価で規模が出ず、毎回の変更を速く確かめる自動評価の役割を置き換えられません。"
+    ],
+    "explanation": "Anthropic の評価の記事は、品質の守り方をスイスチーズモデルで説明しています。どの評価の層にも穴があり、1つの層をすり抜けた失敗を別の層が捕まえます。自動評価は速く再現性がありますが、実際の利用と合わないと誤った安心を生みます。本番のモニタリングは実利用での振る舞いを映しますが、事後対応的でノイズが多く、人手のレビューは較正に役立ちますが規模が出ません。本番で見つかった種類の入力は評価セットにも加え、実際のタスクの分布に近づけていくのが実務の進め方です。",
+    "takeaway": "品質は1つの評価に頼らず、自動評価・本番モニタリング・人手レビューを重ねて守る。",
+    "diagram": {
+      "caption": "どの層にも穴があるため、3つの層を重ねて互いの見逃しを補う。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='自動評価、本番モニタリング、人手のレビューを重ねて不具合を捕まえる'><defs><marker id='m-dp-d5-012' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='ngb' x='20' y='55' width='100' height='40' rx='8'/><text x='70' y='80' text-anchor='middle'>不具合</text><rect class='box' x='160' y='35' width='140' height='80' rx='8'/><text x='230' y='68' text-anchor='middle'>自動評価</text><text x='230' y='92' text-anchor='middle' class='s'>速く再現できる</text><rect class='box' x='320' y='35' width='140' height='80' rx='8'/><text x='390' y='68' text-anchor='middle'>本番モニタリング</text><text x='390' y='92' text-anchor='middle' class='s'>実利用を映す</text><rect class='box' x='480' y='35' width='140' height='80' rx='8'/><text x='550' y='68' text-anchor='middle'>人手のレビュー</text><text x='550' y='92' text-anchor='middle' class='s'>判定を較正する</text><line x1='120' y1='75' x2='158' y2='75' stroke='currentColor' marker-end='url(#m-dp-d5-012)'/><line x1='300' y1='75' x2='318' y2='75' stroke='currentColor' marker-end='url(#m-dp-d5-012)'/><line x1='460' y1='75' x2='478' y2='75' stroke='currentColor' marker-end='url(#m-dp-d5-012)'/><text x='390' y='150' text-anchor='middle' class='hl-t'>1つの層をすり抜けても次の層で捕まえる</text></svg>"
+    },
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" },
+      { "t": "Define success criteria and build evaluations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests" }
+    ]
+  }
+]

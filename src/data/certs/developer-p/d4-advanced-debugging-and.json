@@ -1,1 +1,299 @@
-[]
+[
+  {
+    "id": "d4-001",
+    "domain": "D4",
+    "topic": "max_tokens で途中切れした tool_use は上限を上げて送り直す",
+    "type": "single",
+    "scenario": "SRE チームが、調査結果を `write_report` ツールで保存するエージェントを Messages API で運用している。長い調査のときだけ保存が失敗し、アプリは同じリクエストを3回送り直したが毎回同じ所で失敗した。ログは次のとおり。",
+    "code": "model=claude-opus-5-5 max_tokens=1024\nreq#1 stop_reason=max_tokens usage.output_tokens=1024\n      content[-1].type=tool_use name=write_report（input が途中で切れている）\napp:  ToolInputError: 'sections' の JSON が不完全\napp:  retry 1/3 同一リクエストを再送 -> stop_reason=max_tokens\napp:  retry 2/3 同一リクエストを再送 -> stop_reason=max_tokens",
+    "question": "この失敗を最も直接的に直す変更はどれか。",
+    "choices": [
+      "不完全な入力を `is_error: true` の tool_result で返し、Claude に同じツール呼び出しをやり直させる。",
+      "`max_tokens` で切れて末尾が tool_use なら、`max_tokens` を上げて同じ要求を送り直す。",
+      "ツール定義に `strict: true` を付け、スキーマに合う入力だけを生成させて途中切れの発生そのものを防ぐ。",
+      "途中で切れた tool_use を assistant の末尾に置いて送り、続きの部分だけを生成させて入力を完成させる。"
+    ],
+    "answer": [1],
+    "why": [
+      "出力上限が同じままなので、やり直した呼び出しもまた途中で切れやすく、原因が残ります。",
+      "正解。公式の手順どおり、`max_tokens` で切れて不完全な tool_use が残った場合は、より大きい `max_tokens` で要求を送り直して完全なツール呼び出しを得ます。",
+      "strict tool use はスキーマへの適合を保証するものですが、出力が `max_tokens` で打ち切られること自体は防げません。",
+      "Claude 4.6 以降のモデルは assistant の prefill に対応しておらず、最後が assistant のメッセージを送ると 400 エラーになります。"
+    ],
+    "explanation": "`stop_reason` が `max_tokens` のとき、応答は上限で打ち切られています。末尾が tool_use だと入力の JSON が途中で終わっているため、そのまま実行しても失敗します。公式ドキュメントは、この場合は `max_tokens` を上げて要求を再送するよう示しています。上限を変えずに再送したり、ツールのエラーとして返したりしても同じ所で切れるだけです。実務では `stop_reason` で分岐する処理を最初から書き、`max_tokens` をツール失敗と区別してログに残すと、この種の障害をすぐ見分けられます。",
+    "takeaway": "tool_use が途中で切れたら、ツールの失敗ではなく `max_tokens` 不足として上限を上げて再送する。",
+    "diagram": {
+      "caption": "応答の `stop_reason` で分岐し、`max_tokens` ならツールを実行せず上限を上げて再送する。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='stop_reason が tool_use ならツールを実行し、max_tokens なら上限を上げて再送する'><defs><marker id='m-dp-d4-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='70' width='120' height='40' rx='8'/><text x='80' y='95' text-anchor='middle'>応答を受信</text><rect class='hlb' x='180' y='70' width='170' height='40' rx='8'/><text x='265' y='95' text-anchor='middle'>stop_reason を判定</text><rect class='okb' x='410' y='20' width='210' height='40' rx='8'/><text x='515' y='45' text-anchor='middle'>tool_use: ツールを実行</text><rect class='okb' x='410' y='120' width='210' height='40' rx='8'/><text x='515' y='145' text-anchor='middle'>max_tokens: 上げて再送</text><line x1='140' y1='90' x2='178' y2='90' stroke='currentColor' marker-end='url(#m-dp-d4-001)'/><line x1='350' y1='85' x2='408' y2='45' stroke='currentColor' marker-end='url(#m-dp-d4-001)'/><line x1='350' y1='95' x2='408' y2='135' class='hl' stroke='currentColor' marker-end='url(#m-dp-d4-001)'/></svg>"
+    },
+    "refs": [
+      { "t": "Handling stop reasons", "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons" },
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d4-002",
+    "domain": "D4",
+    "topic": "一部の会話だけ 400 になる原因は redacted_thinking の取りこぼし",
+    "type": "single",
+    "scenario": "ある開発チームは、ログの量を減らすため、ツールループで assistant の応答を送り返す前に content ブロックを種類で絞り込むようにした。その後、大半の会話は正常なのに、一部の会話だけが次の 400 エラーで止まるようになった。",
+    "code": "# model=claude-opus-5-5（thinking は常に有効）\nkept = [b for b in resp.content\n        if b.type in (\"thinking\", \"text\", \"tool_use\")]\nmessages.append({\"role\": \"assistant\", \"content\": kept})\nmessages.append({\"role\": \"user\", \"content\": tool_results})\n\n# 一部の会話でのみ発生\n400 invalid_request_error: messages.5.content.1: `thinking` or\n`redacted_thinking` blocks in the latest assistant message cannot be\nmodified. These blocks must remain as they were in the original response.",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "`thinking` を `disabled` に設定し、思考ブロックが応答に含まれないようにして不一致をなくす。",
+      "`prefix_mismatch_behavior` を `drop_block` にし、合わない思考ブロックを捨てさせる。",
+      "失敗した要求を同じ履歴のまま間隔を空けて数回送り直し、一時的な不整合であれば自然に解消させる。",
+      "絞り込みをやめて content をそのまま返すか、`redacted_thinking` も残す条件に改める。"
+    ],
+    "answer": [3],
+    "why": [
+      "Claude Opus 5.5 では thinking が常に有効で、`disabled` を送ると 400 エラーになります。",
+      "`drop_block` は、思考ブロックが別の会話に結び付いているという prefix check のエラー向けの設定で、ブロックを改変したこのエラーは解消しない場合があります。",
+      "履歴の中身が同じなので、何度送り直しても同じ検証で失敗します。",
+      "正解。ツール利用では、assistant の `thinking` と `redacted_thinking` を受け取ったとおりに返す必要があります。種類で絞り込むなら両方を含めます。"
+    ],
+    "explanation": "このエラーは、最新の assistant メッセージの思考ブロックが元の応答と一致しないときに出ます。絞り込み条件に `thinking` はあっても `redacted_thinking` が無いため、応答にそのブロックが含まれた会話だけが失敗し、症状が散発的に見えました。公式ドキュメントは、ツール利用中は空の思考ブロックも含めて受け取ったとおりに返し、種類で絞り込む場合は両方の型を含めるよう求めています。thinking を無効にする、別のエラー向けの設定を使う、再送する、はいずれも原因に届きません。一部だけ失敗する障害では、失敗した応答に含まれるブロックの種類を成功例と比べるのが近道です。",
+    "takeaway": "ツールループでは assistant の content を改変せず返し、絞り込むなら `redacted_thinking` も残す。",
+    "refs": [
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d4-003",
+    "domain": "D4",
+    "topic": "breakpoint を毎回変わるブロックに置くとキャッシュが読まれない",
+    "type": "single",
+    "scenario": "サポート用アシスタントのリリース後、入力トークンの費用が急に増えた。リリース前は `cache_read_input_tokens` がほぼ毎回 6,000 前後だった。今回のリリースでは、system に現在時刻と顧客 ID を入れるブロックを追加した。使用量ログと構成は次のとおり。",
+    "code": "system = [\n  {\"type\": \"text\", \"text\": STATIC_RULES},   # 約6,000トークン、毎回同じ\n  {\"type\": \"text\", \"text\": f\"現在時刻: {now} 顧客ID: {cid}\",\n   \"cache_control\": {\"type\": \"ephemeral\"}}\n]\n\nreq  cache_creation_input_tokens  cache_read_input_tokens  input_tokens\n101  6,214                        0                        388\n102  6,209                        0                        412\n103  6,217                        0                        397",
+    "question": "キャッシュの読み込みを回復させる変更として最も適切なものはどれか。",
+    "choices": [
+      "`cache_control` を固定の指示のブロックへ移し、時刻と顧客 ID のブロックはその後ろに置く。",
+      "キャッシュの有効期間を長くする設定に変え、時間がたっても書き込んだ内容を後の要求で読み込めるようにする。",
+      "breakpoint は時刻のブロックに残したまま、ルックバックで手前にある固定部分の一致を見つけさせる。",
+      "固定の指示を短く削って毎回書き込むトークン数を減らし、キャッシュ書き込みの費用の増加を抑える。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。breakpoint を毎回同じ最後のブロックに置けば、そこまでの接頭辞が一致して読み込みが起きます。変わる部分はその後ろに置きます。",
+      "要求ごとに時刻が変わり接頭辞のハッシュがそもそも一致しないので、有効期間を延ばしても読み込みは起きません。",
+      "ルックバックは過去の要求が自分の breakpoint で書いたエントリしか見つけられず、固定部分の手前に書き込みが無ければ当たりません。",
+      "書き込む量が減るだけで読み込みは0のままです。症状を小さくするだけで原因は残ります。"
+    ],
+    "explanation": "キャッシュの書き込みは breakpoint の位置で行われ、そこまでの接頭辞が完全に一致したときだけ読み込みが起きます。毎回変わる時刻を含むブロックに breakpoint を置くと、書き込みは毎回起きても次の要求で一致せず、ログのように creation が毎回発生して read が0になります。公式ドキュメントも、時刻を含むブロックではなく最後の固定ブロックに `cache_control` を移す例を示しています。ルックバックは以前に書かれたエントリを探すだけで、固定部分を自動で見つけるわけではありません。キャッシュの回帰は `cache_creation_input_tokens` と `cache_read_input_tokens` の推移を並べると見つけやすくなります。",
+    "takeaway": "breakpoint は毎回同じ最後のブロックに置き、時刻など変わる値はその後ろに回す。",
+    "diagram": {
+      "caption": "毎回変わるブロックに breakpoint を置くと一致せず、固定ブロックに置けば読み込みが起きる。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='breakpoint を時刻入りブロックに置くと一致せず、固定ブロックに置くと読み込みが起きる'><defs><marker id='m-dp-d4-003' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='20' y='28' class='b'>変更後（読み込み 0）</text><rect class='box' x='20' y='40' width='150' height='40' rx='8'/><text x='95' y='65' text-anchor='middle'>tools</text><rect class='box' x='210' y='40' width='170' height='40' rx='8'/><text x='295' y='65' text-anchor='middle'>固定の指示</text><rect class='ngb' x='420' y='40' width='200' height='40' rx='8'/><text x='520' y='65' text-anchor='middle'>時刻＋breakpoint</text><text x='20' y='128' class='b'>修正後（読み込みあり）</text><rect class='box' x='20' y='140' width='150' height='40' rx='8'/><text x='95' y='165' text-anchor='middle'>tools</text><rect class='okb' x='210' y='140' width='170' height='40' rx='8'/><text x='295' y='165' text-anchor='middle'>固定＋breakpoint</text><rect class='box' x='420' y='140' width='200' height='40' rx='8'/><text x='520' y='165' text-anchor='middle'>時刻・顧客 ID</text><line x1='170' y1='60' x2='208' y2='60' stroke='currentColor' marker-end='url(#m-dp-d4-003)'/><line x1='380' y1='60' x2='418' y2='60' stroke='currentColor' marker-end='url(#m-dp-d4-003)'/><line x1='170' y1='160' x2='208' y2='160' stroke='currentColor' marker-end='url(#m-dp-d4-003)'/><line x1='380' y1='160' x2='418' y2='160' stroke='currentColor' marker-end='url(#m-dp-d4-003)'/><text x='520' y='200' text-anchor='middle' class='s'>毎回変わる部分は後ろへ</text></svg>"
+    },
+    "refs": [
+      { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+    ]
+  },
+  {
+    "id": "d4-004",
+    "domain": "D4",
+    "topic": "PreToolUse フックが止めないときは matcher と終了コードを確かめる",
+    "type": "multi",
+    "scenario": "プラットフォームチームは、Claude Code が社内の MCP サーバー `db` 経由で `DROP TABLE` を実行しないよう PreToolUse フックを入れた。ところが検証環境で `mcp__db__execute_sql` による DROP TABLE が実行されてしまった。デバッグログにはこのフックの実行記録が無かった。設定とスクリプトは次のとおり。",
+    "code": "// .claude/settings.json\n{\"hooks\": {\"PreToolUse\": [{\"matcher\": \"mcp__db\",\n  \"hooks\": [{\"type\": \"command\", \"command\": \"/opt/hooks/guard-sql.sh\"}]}]}}\n\n# /opt/hooks/guard-sql.sh\ninput=$(cat)\nif echo \"$input\" | grep -qi 'drop table'; then\n  echo \"DROP TABLE は禁止\" >&2\n  exit 1\nfi\nexit 0",
+    "question": "DROP TABLE を確実に止めるために必要な修正はどれか。2つ選べ。",
+    "choices": [
+      "フックを `PostToolUse` に移し、ツールの実行結果を見てから DROP を検知して止めるようにする。",
+      "matcher を `mcp__db__.*` に直し、db サーバーのすべてのツールでフックが起動するようにする。",
+      "メッセージを stderr ではなく stdout に出し、Claude Code にブロックの理由を読ませるようにする。",
+      "フックの `timeout` を延ばし、スクリプトが判定を終える前に打ち切られないようにする。",
+      "DROP を検出したときの終了コードを 2 にし、`PreToolUse` でツール呼び出しを止めさせる。"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "`PostToolUse` はツールが実行された後に動くため、終了コード 2 でもツールの実行は止まりません。",
+      "正解。MCP ツール名は `mcp__<server>__<tool>` で、`mcp__db` という matcher はどのツールにも一致しません。サーバー全体なら `mcp__db__.*` と書きます。",
+      "終了コード 2 でブロックするときの理由は stderr から取られます。出力先を変えても、ブロックされない問題は直りません。",
+      "フックの記録そのものが無いので打ち切りが原因ではありません。既定のタイムアウトも短すぎるものではありません。",
+      "正解。終了コード 1 は非ブロッキングのエラーとして扱われ、ツールはそのまま実行されます。止めるには 2 で終了します。"
+    ],
+    "explanation": "この設定には2つの欠陥が重なっています。まず matcher の `mcp__db` は英数字と `_` だけなので完全一致として扱われ、`mcp__db__execute_sql` に一致しないためフックが起動しません。公式ドキュメントも、サーバー全体には `.*` が必要だと明記しています。次に、起動したとしても終了コード 1 は非ブロッキングのエラーで、終了コードでツールを止めるには 2 を返す必要があります。片方だけ直しても止まらないので、両方を直したうえで `claude --debug` で起動を確かめるのが確実です。",
+    "takeaway": "MCP ツールの matcher は `mcp__<server>__.*`、ブロックしたいフックは終了コード 2 で終える。",
+    "refs": [
+      { "t": "Hooks reference", "u": "https://code.claude.com/docs/en/hooks" }
+    ]
+  },
+  {
+    "id": "d4-005",
+    "domain": "D4",
+    "topic": "tool_result の後に text を足すと空の end_turn が返る",
+    "type": "single",
+    "scenario": "Messages API で自前のツールループを書いた調査エージェントが、数ターンに1回、何も出力せずに会話を終えてしまう。エラーは出ていない。ツール結果を返す部分のコードと、問題の応答のログは次のとおり。",
+    "code": "# ツール結果を返す部分\nmessages.append({\"role\": \"user\", \"content\": [\n    *tool_results,\n    {\"type\": \"text\", \"text\": \"ツールの結果です。\"}\n]})\n\n# 問題の応答\nstop_reason=end_turn  content=[]  usage.output_tokens=3",
+    "question": "この症状を最も直接的に直す変更はどれか。",
+    "choices": [
+      "空の応答をそのまま assistant として履歴に加えて送り直し、Claude に続きを書かせる。",
+      "`max_tokens` を大きくし、応答が途中で打ち切られて空になる状態を起こりにくくする。",
+      "tool_result の後ろの text をやめ、user メッセージを tool_result だけにする。",
+      "text を tool_result より前に移し、結果を読む前に続きの指示が Claude へ確実に伝わるようにする。"
+    ],
+    "answer": [2],
+    "why": [
+      "公式ドキュメントは、空の応答をそのまま送り返しても解決しないとしています。",
+      "`stop_reason` は `end_turn` で、上限で打ち切られた `max_tokens` ではありません。上限を上げても関係しません。",
+      "正解。tool_result の直後に text を足すと、ツール使用のたびに user の入力が来るパターンができ、Claude はそれに合わせてターンを終えてしまいます。tool_result だけを送ります。",
+      "user メッセージの中では tool_result を先頭に置く必要があり、text を前に置くと 400 エラーになります。"
+    ],
+    "explanation": "`end_turn` なのに content が空、出力トークンが数個という応答は、ツール結果の直後に text ブロックを足しているときによく起きます。毎回のツール使用の後に user の発言が続くパターンが生まれ、Claude がそれに従ってターンを終えるためです。公式ドキュメントは、まず tool_result の後に text を足すのをやめ、空の応答をそのまま再送しないこと、それでも残る場合の最終手段として新しい user メッセージで続きを促すことを示しています。text を前に移すのは形式違反で 400 になります。エラーにならない異常終了は、`stop_reason` と出力トークン数をログに残すと見つけやすくなります。",
+    "takeaway": "ツール結果を返す user メッセージは tool_result だけにし、後ろに text を足さない。",
+    "refs": [
+      { "t": "Handling stop reasons", "u": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons" },
+      { "t": "Handle tool calls", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls" }
+    ]
+  },
+  {
+    "id": "d4-006",
+    "domain": "D4",
+    "topic": "支出上限の 429 は error_code で見分けて再試行を止める",
+    "type": "single",
+    "scenario": "夜間に文書の要約を Messages API で処理するワーカーが、すべての 429 を最大50回まで再試行する独自ロジックを持っていた。ある夜、処理がまったく進まず、オンコール担当がログを確認した。",
+    "code": "10:02:11 POST /v1/messages -> 429 rate_limit_error\n         error.details.error_code=enforced_spend_limit_reached\n         retry-after: (なし)  request_id=req_018E...\n10:02:12 worker: backoff 1s -> retry 1/50 -> 429（同じ error_code）\n10:02:14 worker: backoff 2s -> retry 2/50 -> 429（同じ error_code）\n...\n10:41:55 worker: retry 50/50 -> 429  キューに 1,800 件が滞留",
+    "question": "オンコール担当がとるべき対応として最も適切なものはどれか。",
+    "choices": [
+      "`retry-after` が無いので指数バックオフの上限を延ばし、回復するまで再試行を続けさせる。",
+      "`error_code` で支出上限への到達と判定し、再試行を止めて上限への対応を管理者に引き継ぐ。",
+      "同時実行数を半分に絞ってレート制限の範囲に収め、429 が返ってくる頻度を少しずつ下げていく。",
+      "`error.message` の文言を正規表現で照合し、支出上限かどうかを判定して処理を分ける。"
+    ],
+    "answer": [1],
+    "why": [
+      "支出上限による 429 は `retry-after` を持たず、アクセスが再開されるまで失敗し続けます。待ち時間を延ばしても進みません。",
+      "正解。Messages API では支出上限の 429 に `enforced_spend_limit_reached` のコードが付きます。再試行では解消しないので止め、上限の対応を担う人に引き継ぎます。",
+      "原因はレート制限ではなく支出上限なので、流量を絞っても同じ 429 が返り続けます。",
+      "コードで判定できるのに文言を照合すると、文言の変更で壊れます。公式ドキュメントも message を照合しないよう述べています。"
+    ],
+    "explanation": "429 `rate_limit_error` には、レート制限と月の支出上限への到達という異なる原因が含まれます。Messages API では後者に `error.details.error_code` として `enforced_spend_limit_reached` が付き、`retry-after` ヘッダーはありません。この 429 はアクセスが再開されるまで失敗し続けるため、公式ドキュメントは 429 の後の再試行回数を制限するよう求めています。一律に再試行するロジックは、時間と処理枠を空費するだけでなく、根本の上限問題の発見も遅らせます。障害対応では、まず種類とコードで原因を切り分け、再試行で直るものとそうでないものを分けることが重要です。",
+    "takeaway": "429 は `error_code` で支出上限とレート制限を分け、支出上限なら再試行せず人に引き継ぐ。",
+    "diagram": {
+      "caption": "429 は `error_code` で切り分け、支出上限なら再試行を止め、レート制限なら待って再試行する。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='429 を受けたら error_code を確認し、支出上限なら再試行を止め、レート制限なら retry-after で待つ'><defs><marker id='m-dp-d4-006' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='70' width='130' height='40' rx='8'/><text x='85' y='95' text-anchor='middle'>429 を受信</text><rect class='hlb' x='190' y='70' width='160' height='40' rx='8'/><text x='270' y='95' text-anchor='middle'>error_code を確認</text><rect class='ngb' x='390' y='20' width='230' height='40' rx='8'/><text x='505' y='45' text-anchor='middle'>支出上限: 再試行を止める</text><rect class='okb' x='390' y='120' width='230' height='40' rx='8'/><text x='505' y='145' text-anchor='middle'>レート制限: 待って再試行</text><line x1='150' y1='90' x2='188' y2='90' stroke='currentColor' marker-end='url(#m-dp-d4-006)'/><line x1='350' y1='85' x2='388' y2='45' class='hl' stroke='currentColor' marker-end='url(#m-dp-d4-006)'/><line x1='350' y1='95' x2='388' y2='135' stroke='currentColor' marker-end='url(#m-dp-d4-006)'/></svg>"
+    },
+    "refs": [
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d4-007",
+    "domain": "D4",
+    "topic": "障害掲載の無い 5xx は request ID を添えて問い合わせる",
+    "type": "single",
+    "scenario": "契約書レビュー機能で、PDF を添付した要求だけが 500 エラーで失敗し続けている。SDK の既定の再試行は働いているが回復しない。オンコール担当が集めた情報は次のとおり。",
+    "code": "2026-12-03T10:14:07Z POST /v1/messages status=500 type=api_error\n2026-12-03T10:14:09Z SDK retry 1/2 -> 500\n2026-12-03T10:14:12Z SDK retry 2/2 -> 500\n... PDF 添付の要求だけが 2 時間で 37 件失敗\nstatus.claude.com: 該当する障害の掲載なし\napp log fields: ts, path, status, type   # request ID は記録していない",
+    "question": "次にとるべき対応として最も適切なものはどれか。",
+    "choices": [
+      "500 は要求の書き方が原因と考え、プロンプトと添付ファイルの形式を見直して要求を作り直す。",
+      "SDK の `max_retries` を大きくし、成功するまで同じ要求を自動で何度でも送り続けさせる。",
+      "529 の過負荷と同じ扱いにして流量を絞り、混雑が収まるのを待ってから処理をすべて再開する。",
+      "応答の `request-id` をログに残すよう直し、失敗した要求の ID を添えてサポートに問い合わせる。"
+    ],
+    "answer": [3],
+    "why": [
+      "500 `api_error` は Anthropic のシステム内部で起きた予期しないエラーを表し、要求の書き方の誤りは 400 などで返ります。",
+      "回復しない 500 を送り続けても失敗が増えるだけです。`x-should-retry` が `false` なら再試行すべきでもありません。",
+      "529 は過負荷を表す別のエラーです。500 を過負荷として扱っても原因の調査は進みません。",
+      "正解。500 が続くときは request ID を添えてサポートに連絡するよう公式ドキュメントが示しています。ID は `request-id` ヘッダーや SDK の `_request_id` で得られます。"
+    ],
+    "explanation": "500 `api_error` は Anthropic 側の予期しない内部エラーです。公式ドキュメントは、`x-should-retry` が `false` なら再試行せず、続く場合は request ID を添えてサポートに連絡するよう示しています。すべての応答には `request-id` ヘッダーがあり、エラー本文の `request_id` や SDK の `_request_id` でも読めます。ステータスページに掲載が無い障害は特定の要求でだけ起きている可能性があり、ID が無いと調べてもらう手がかりがありません。普段からすべての要求の ID をログに残しておくことが、インシデント時の調査時間を大きく縮めます。",
+    "takeaway": "障害掲載の無い 5xx が続くときは、request ID を添えてサポートに渡せるよう普段から ID を記録する。",
+    "diagram": {
+      "caption": "5xx が続いたらステータスページを確認し、掲載が無ければ request ID を添えて問い合わせる。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='5xx が続いたらステータスページを確認し、障害があれば待ち、無ければ request ID を添えて問い合わせる'><defs><marker id='m-dp-d4-007' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='70' width='130' height='40' rx='8'/><text x='85' y='95' text-anchor='middle'>5xx が続く</text><rect class='hlb' x='190' y='70' width='140' height='40' rx='8'/><text x='260' y='95' text-anchor='middle'>status を確認</text><rect class='box' x='370' y='20' width='250' height='40' rx='8'/><text x='495' y='45' text-anchor='middle'>障害あり: 復旧を待つ</text><rect class='okb' x='370' y='120' width='250' height='40' rx='8'/><text x='495' y='145' text-anchor='middle'>障害なし: ID を添えて問い合わせ</text><line x1='150' y1='90' x2='188' y2='90' stroke='currentColor' marker-end='url(#m-dp-d4-007)'/><line x1='330' y1='85' x2='368' y2='45' stroke='currentColor' marker-end='url(#m-dp-d4-007)'/><line x1='330' y1='95' x2='368' y2='135' class='hl' stroke='currentColor' marker-end='url(#m-dp-d4-007)'/></svg>"
+    },
+    "refs": [
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" },
+      { "t": "Error reference（Claude Code）", "u": "https://code.claude.com/docs/en/errors" }
+    ]
+  },
+  {
+    "id": "d4-008",
+    "domain": "D4",
+    "topic": "Claude Code の 529 は利用上限ではなく容量の問題",
+    "type": "multi",
+    "scenario": "平日の午後、開発チームの複数人の Claude Code に同時に次のエラーが出て、作業が止まった。チャットでは「使用量の上限に達したのでは」という声が上がっている。",
+    "code": "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually\ntemporary. Try again in a moment. If it persists, check https://status.claude.com.",
+    "question": "チームがとるべき対応として適切なものはどれか。2つ選べ。",
+    "choices": [
+      "status.claude.com で容量に関する告知が出ていないか確かめ、状況をチーム全員に共有する。",
+      "使用量の上限に達したと判断し、上限がリセットされるまで全員の Claude Code での作業を止めて待つ。",
+      "`/rewind` で直前のチェックポイントに戻り、壊れた会話履歴を取り除いてから再開する。",
+      "`/model` で別のモデルに切り替え、別に管理されているモデルの容量で作業を続ける。",
+      "`/clear` で会話を消して文脈を小さくし、要求を軽くして過負荷を避けるようにする。"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。529 はサービス全体の容量の問題なので、まずステータスページで容量の告知を確かめるよう公式ドキュメントが示しています。",
+      "529 は利用上限ではなく、クォータにも数えられません。上限のリセットを待つのは誤った切り分けです。",
+      "`/rewind` は tool_use と tool_result の不整合などで履歴が壊れたときの対処で、529 には関係しません。",
+      "正解。容量はモデルごとに管理されているため、`/model` で別のモデルに切り替えれば作業を続けられます。",
+      "529 はすべての利用者にまたがる API 側の容量不足で、自分の会話を小さくしても解消しません。"
+    ],
+    "explanation": "このメッセージは、Claude Code が既に何度か再試行した後に表示されるもので、API が全利用者にわたって一時的に容量不足になっていることを表します。529 は利用上限ではなくクォータにも数えられないので、上限のリセットを待つのは誤った判断です。公式ドキュメントは、ステータスページで告知を確かめる、少し待って再試行する、容量はモデルごとなので `/model` で別のモデルに切り替える、という対処を示しています。`/rewind` や `/clear` は別の種類の問題への対処です。インシデント時はエラーの種類で原因の側（自分か提供側か）を先に切り分けると、無駄な対処を避けられます。",
+    "takeaway": "Claude Code の 529 は利用上限ではない。ステータスを確かめ、必要なら `/model` で別のモデルに切り替える。",
+    "refs": [
+      { "t": "Error reference（Claude Code）", "u": "https://code.claude.com/docs/en/errors" }
+    ]
+  },
+  {
+    "id": "d4-009",
+    "domain": "D4",
+    "topic": "障害の失敗例を評価タスクにして回帰評価に育てる",
+    "type": "single",
+    "scenario": "サポートエージェントが、特定の条件の返金申請に誤った規定を当てはめるインシデントが起きた。プロンプトを修正して症状は収まった。事後レビューで、同じ種類の失敗を再発させない仕組みを決めることになった。手元には、問い合わせ窓口とバグ管理に集まった失敗例が 40 件ある。",
+    "question": "再発防止の仕組みとして最も適切なものはどれか。",
+    "choices": [
+      "集まった失敗例を評価タスクにし、安定して通るようになったら回帰評価として CI で毎回実行する。",
+      "修正したプロンプトの変更履歴を残しておき、同じ症状が出たら担当者がその変更を見直す運用にする。",
+      "利用者からの低評価の件数を監視し、件数が増えたときにだけ原因を調べて対応する運用にする。",
+      "評価セットを公開ベンチマークに置き換え、汎用の能力の指標で品質の低下を測るようにする。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。実際の失敗から作ったタスクは実利用を反映します。通るようになった能力評価は、ほぼ100%の合格が前提の回帰評価に移して後退を検知させます。",
+      "変更履歴は調査には役立ちますが、症状が利用者に出るまで再発に気づけません。",
+      "利用者のフィードバックだけに頼ると、問題に気づく前に利用者が被害を受けます。監視は評価と組み合わせて使うものです。",
+      "公開ベンチマークは自社の返金規定のような実際の使われ方を反映せず、今回の失敗を捉えられません。"
+    ],
+    "explanation": "Anthropic のエージェント評価の記事は、バグ管理や問い合わせ窓口の失敗例を評価タスクにすると評価セットが実際の使われ方を反映すると述べています。最初は合格率の低い能力評価として改善の目標にし、安定して通るようになったら、ほぼ100%の合格率を保つべき回帰評価に移して後退を検知させます。自動評価はリリース前に CI で回し、本番の監視と利用者のフィードバックで評価が拾えない問題を補う、という組み合わせが勧められています。変更履歴や低評価の監視だけでは、再発を利用者より先に見つけられません。",
+    "takeaway": "インシデントの失敗例は評価タスクにし、通るようになったら回帰評価として CI に組み込む。",
+    "diagram": {
+      "caption": "失敗例を評価タスクにし、能力評価で改善した後に回帰評価として CI で回し続ける。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='障害の失敗例を評価タスクにし、能力評価から回帰評価へ移して CI で回し、新しい失敗も追加し続ける'><defs><marker id='m-dp-d4-009' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='ngb' x='15' y='50' width='130' height='44' rx='8'/><text x='80' y='77' text-anchor='middle'>障害の失敗例</text><rect class='box' x='175' y='50' width='130' height='44' rx='8'/><text x='240' y='77' text-anchor='middle'>評価タスク化</text><rect class='hlb' x='335' y='50' width='130' height='44' rx='8'/><text x='400' y='77' text-anchor='middle'>能力評価</text><rect class='okb' x='495' y='50' width='130' height='44' rx='8'/><text x='560' y='77' text-anchor='middle'>回帰評価（CI）</text><line x1='145' y1='72' x2='173' y2='72' stroke='currentColor' marker-end='url(#m-dp-d4-009)'/><line x1='305' y1='72' x2='333' y2='72' stroke='currentColor' marker-end='url(#m-dp-d4-009)'/><line x1='465' y1='72' x2='493' y2='72' class='hl' stroke='currentColor' marker-end='url(#m-dp-d4-009)'/><text x='480' y='40' text-anchor='middle' class='s'>通ったら移す</text><path d='M560,94 L560,150 L80,150 L80,96' fill='none' class='life' stroke='currentColor' marker-end='url(#m-dp-d4-009)'/><text x='320' y='175' text-anchor='middle' class='s'>本番で見つかった新しい失敗も追加</text></svg>"
+    },
+    "refs": [
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  },
+  {
+    "id": "d4-010",
+    "domain": "D4",
+    "topic": "散発的な品質低下は経路と時刻で集計し変更履歴と突き合わせる",
+    "type": "single",
+    "scenario": "3つの提供環境で同じ Claude ベースの機能を運用している。2週間ほど前から「たまに回答が崩れる」という報告が散発し、症状も環境によって違うため、チームは原因をつかめずにいる。オフラインの評価では合格率に変化が無い。集めたデータは次のとおり。",
+    "code": "日付    環境A  環境B  環境C  変更履歴\n11/25   2      1      0      環境B: 推論ゲートウェイの設定を変更\n11/29   3      14     1      LB の振り分けを変更（B に流れる割合が増加）\n12/01   2      16     2\n12/03   1      15     1\n# 数値は品質に関する報告の件数。オフライン評価: 全期間で合格率に変化なし",
+    "question": "インシデント対応と再発防止として最も適切なものはどれか。",
+    "choices": [
+      "オフライン評価の合格率に変化が無いので、報告は利用者側のノイズとみなして経過を観察する。",
+      "直近1か月のすべての変更を一度に巻き戻し、それで症状が消えるかどうかで原因を確かめる。",
+      "報告を環境と時刻で集計して変更履歴と突き合わせ、本番系でも品質評価を継続して回す。",
+      "全会話を調べられるよう利用者のプライバシー保護の設定を一時的に外し、ログを洗い出す。"
+    ],
+    "answer": [2],
+    "why": [
+      "オフライン評価が本番の劣化を捉えられないことは珍しくありません。表では環境B の報告が変更の後に明確に増えています。",
+      "原因を特定しないまま全部を巻き戻すと影響が大きく、どの変更が原因だったかも分からず学びが残りません。",
+      "正解。環境別・時刻別に見ると環境B の設定変更と LB 変更の後に報告が増えています。本番系での継続的な品質評価があれば、次は報告より先に検知できます。",
+      "プライバシー保護を外すのは利用者との約束に反します。調査はフィードバックとして提出されたデータなど許された範囲で行います。"
+    ],
+    "explanation": "Anthropic が公開した障害の事後分析では、複数の不具合が重なり、環境ごとに症状と頻度が違ったため、報告がばらばらの劣化に見えて原因の特定が遅れました。標準の評価は利用者の報告した劣化を捉えられず、日常的な負荷分散の変更と報告の急増をすぐには結び付けられなかったことも挙げられています。対策として、正常と異常をより確実に見分ける評価を作り、本番系で品質評価を継続して実行し、プライバシーを守ったまま利用者のフィードバックを調べる道具を整えるとしています。散発的な品質低下では、報告を経路と時刻で分けて変更履歴と並べることが、原因に近づく最短の手順です。",
+    "takeaway": "散発的な劣化は環境と時刻で分けて変更履歴と突き合わせ、本番系で品質評価を回し続ける。",
+    "refs": [
+      { "t": "A postmortem of three recent issues", "u": "https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues" },
+      { "t": "Demystifying evals for AI agents", "u": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" }
+    ]
+  }
+]

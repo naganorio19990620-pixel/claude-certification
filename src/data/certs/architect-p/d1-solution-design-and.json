@@ -1,1 +1,537 @@
-[]
+[
+  {
+    "id": "d1-001",
+    "domain": "D1",
+    "topic": "取り消せない操作の前に人の承認を置く分担",
+    "type": "single",
+    "scenario": "経理部門が IT コスト削減エージェントを設計している。エージェントは SaaS の利用ログと請求データを読み、使われていないライセンスを見つけて、解約まで自動で実行する案になっている。ただし解約は取り消せず、年契約の違約金や「繁忙期だけ使う部署がある」といった事情はデータに現れないことがある。",
+    "question": "Claude と人の役割分担として最も適切な設計はどれか。",
+    "choices": [
+      "解約の判断も実行もエージェントに任せ、誤った解約が起きたら後から再契約して元に戻す運用にする。",
+      "エージェントには分析結果を報告させるだけにとどめ、削減案の作成から解約までを人が手作業で行う。",
+      "利用状況の分析と削減案の作成はエージェントに任せ、解約や格下げの実行前に担当者の承認を必須にする。",
+      "解約の前にエージェントに自分の判断を再確認させ、確信度が高いと答えた案だけを自動で実行させる。"
+    ],
+    "answer": [2],
+    "why": [
+      "解約は取り消せず、違約金なども発生し得るため、事後に戻す前提は成り立ちません。データに現れない事情を確認する人の機会もなくなります。",
+      "大量のログの分析や案の作成という、エージェントが速く正確にこなせる部分まで人に戻すことになり、自動化の価値を失います。",
+      "正解。分析と提案は自律的に任せ、影響が大きく取り消せない実行の直前だけ人の承認を挟むことで、自律性と人による統制を両立できます。",
+      "自己確認をさせても、データに現れない契約条件や部署の事情という欠けた文脈は補えません。確信度の高さは正しさを保証しません。"
+    ],
+    "explanation": "Anthropic は信頼できるエージェントの原則として、エージェントが自律的に働けることと、重大な判断の前に人が統制を保てることの両立を挙げ、ソフトウェア契約の解約や格下げの前に人の承認を得る例を示しています。エージェントが望まれない行動をとる原因の一つは文脈の欠落であり、契約条件や部署の事情のようにデータに現れない情報はその典型です。そのため、分析や提案のように誤っても実害がない工程は任せ、取り消せない実行の直前に承認点を置くのが適切です。すべてを人に戻すと価値が失われ、すべてを任せると取り返しのつかない誤りが起き、自己確認では欠けた文脈を補えません。",
+    "takeaway": "分析と提案は Claude に任せ、取り消せない実行の直前に人の承認を置く。",
+    "diagram": {
+      "caption": "分析と削減案の作成は Claude が担い、取り消せない解約の直前にだけ人の承認を挟む。",
+      "svg": "<svg viewBox='0 0 640 170' role='img' aria-label='分析と削減案は Claude、解約の前に人が承認し、その後に実行する'><defs><marker id='m-rp-d1-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='50' width='120' height='44' rx='8'/><text x='80' y='77' text-anchor='middle'>利用状況を分析</text><rect class='box' x='180' y='50' width='120' height='44' rx='8'/><text x='240' y='77' text-anchor='middle'>削減案を作成</text><rect class='hlb' x='340' y='50' width='120' height='44' rx='8'/><text x='400' y='77' text-anchor='middle' class='b'>人が承認</text><rect class='box' x='500' y='50' width='120' height='44' rx='8'/><text x='560' y='77' text-anchor='middle'>解約を実行</text><line x1='140' y1='72' x2='176' y2='72' stroke='currentColor' marker-end='url(#m-rp-d1-001)'/><line x1='300' y1='72' x2='336' y2='72' stroke='currentColor' marker-end='url(#m-rp-d1-001)'/><line x1='460' y1='72' x2='496' y2='72' stroke='currentColor' marker-end='url(#m-rp-d1-001)'/><text x='160' y='125' text-anchor='middle' class='s'>Claude が自律的に担う</text><text x='400' y='125' text-anchor='middle' class='hl-t'>取り消せない操作の直前</text><text x='560' y='125' text-anchor='middle' class='s'>承認後に Claude</text><line x1='20' y1='108' x2='300' y2='108' stroke='currentColor' class='life'/></svg>"
+    },
+    "refs": [
+      { "t": "Our framework for developing safe and trustworthy agents", "u": "https://www.anthropic.com/news/our-framework-for-developing-safe-and-trustworthy-agents" },
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" }
+    ]
+  },
+  {
+    "id": "d1-002",
+    "domain": "D1",
+    "topic": "承認が要るツールだけを always_ask にする",
+    "type": "single",
+    "scenario": "カスタマーサポート部門が Claude Managed Agents で返金対応エージェントを作った。請求システムの MCP サーバーには `get_invoice`（請求書の参照）と `issue_refund`（返金の実行）がある。開発中に承認待ちが煩わしかったため、MCP ツールセット全体を自動実行にしたところ、本番で担当者の確認なしに返金が実行されていた。参照系のツールは今後も止めずに動かしたい。",
+    "code": "tools:\n  - type: agent_toolset_20260401\n    default_config:\n      permission_policy: {type: always_allow}\n  - type: mcp_toolset\n    mcp_server_name: billing\n    default_config:\n      permission_policy: {type: always_allow}",
+    "question": "要件を満たす最も適切な変更はどれか。",
+    "choices": [
+      "`configs` で `issue_refund` だけを `always_ask` に上書きし、返金の前だけ承認を待たせる。",
+      "billing ツールセット全体を `always_ask` に戻し、参照も返金もすべて担当者の承認を経てから実行させる。",
+      "`issue_refund` を自前のカスタムツールに作り直し、その定義に `always_ask` を付けて承認を待たせる。",
+      "システムプロンプトに「返金の前に必ず担当者へ確認すること」と書き足し、エージェント自身に確認を任せる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。permission policy はツールセットの既定を `configs` で個別のツールごとに上書きできます。返金だけを `always_ask` にすれば、参照系は止めずに返金の前でセッションが承認待ちになります。",
+      "返金は止まりますが、参照のたびに承認待ちが発生し、参照系は止めずに動かすという要件に反します。",
+      "permission policy はサーバー側で実行するツールに適用され、カスタムツールはアプリ側で実行されるため対象外です。承認はアプリのコードで作り込む必要があります。",
+      "プロンプトの指示は守られる保証がなく、承認を待たずに実行される余地が残ります。設定で実行を止める仕組みが必要です。"
+    ],
+    "explanation": "Managed Agents の permission policy は、組み込みのエージェントツールセットと MCP ツールセットに適用され、`always_allow`、`always_ask`、`auto` の3種類があります。`always_ask` ではセッションが一時停止し、承認されるまでツールは実行されません。既定は MCP ツールセットが `always_ask`、エージェントツールセットが `always_allow` で、ツールセットの `default_config` に加えて `configs` で個別ツールを上書きできます。人の確認が必要なのが返金だけなら、そのツールだけを `always_ask` にするのが最小の変更です。なお、更新は以後に作成するセッションに適用され、実行中のセッションは作成時の設定のまま動く点にも注意します。",
+    "takeaway": "人の承認は、影響の大きいツールだけに permission policy の always_ask で掛ける。",
+    "refs": [
+      { "t": "Permission policies", "u": "https://platform.claude.com/docs/en/managed-agents/permission-policies" },
+      { "t": "Claude Managed Agents overview", "u": "https://platform.claude.com/docs/en/managed-agents/overview" }
+    ]
+  },
+  {
+    "id": "d1-003",
+    "domain": "D1",
+    "topic": "コーディングエージェントで人が関与すべき地点",
+    "type": "multi",
+    "scenario": "プラットフォームチームが、社内ライブラリの API 変更に合わせて数十のサービスを修正する作業をコーディングエージェントに任せようとしている。各サービスには自動テストがあり、変更の正しさはかなりの部分をテストで確かめられる。一方、一部のサービスでは新 API への対応方針が仕様書に書かれていない。",
+    "question": "人の関与を置く場所として適切なものを2つ選べ。",
+    "choices": [
+      "エージェントのツール呼び出しを1回ずつ人が承認し、ファイルの読み取りも含めて事前に確認する運用にする。",
+      "テストが通った変更であっても、本番ブランチに取り込む前に人がコードレビューして承認する手順を置く。",
+      "自動テストを使わずに、変更のたびに人が手元で動作を確かめてからエージェントを次の作業に進ませる。",
+      "対応方針が決まっていない箇所では作業を止めさせ、担当者に方針を確認してから続きを進めさせる。",
+      "テストが通る限り人は関与せず、エージェントの判断だけで本番ブランチまで変更を取り込ませる。"
+    ],
+    "answer": [1, 3],
+    "why": [
+      "読み取りまで1回ずつ承認させると、人の確認が律速になり自律的に進める価値が失われます。承認は影響の大きい操作に絞ります。",
+      "正解。コーディングはテストで検証して反復できますが、テストが要件を網羅するとは限らないため、取り込み前の人のレビューは重要です。",
+      "テストで確かめられる部分まで人の手作業に戻すと、検証の自動化という利点を捨てることになり、時間がかかるだけです。",
+      "正解。エージェントは障害や判断のつかない点で止まり、人の判断を求めるべきです。仕様にない方針を推測で埋めさせない設計にします。",
+      "テストが網羅していない誤りがそのまま本番に入ります。テストの合格だけを取り込みの条件にするのは関与が少なすぎます。"
+    ],
+    "explanation": "Building effective agents は、エージェントが計画と実行を自律的に進めつつ、チェックポイントや障害に当たったときに人の判断を求めて一時停止する設計を勧めています。コーディングは自動テストで結果を検証して反復できるためエージェントに向く領域ですが、同記事は人によるレビューが依然として重要だとも述べています。したがって、人の関与は「本番への取り込み」と「仕様にない判断」という結果を左右する地点に置き、テストで確かめられる部分や読み取りのような低リスクの操作には置きません。関与が多すぎれば価値が消え、少なすぎれば誤りが本番に入ります。",
+    "takeaway": "人は取り込み前のレビューと判断のつかない点に置き、テストで済む確認は任せる。",
+    "refs": [
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" },
+      { "t": "Our framework for developing safe and trustworthy agents", "u": "https://www.anthropic.com/news/our-framework-for-developing-safe-and-trustworthy-agents" }
+    ]
+  },
+  {
+    "id": "d1-004",
+    "domain": "D1",
+    "topic": "self-hosted sandbox でもコンプライアンス対象は変わらない",
+    "type": "single",
+    "scenario": "医療系 SaaS の案件で、ベンダーが次の構成案を出してきた。あなたはアーキテクチャレビューの担当として、この案を評価する。",
+    "code": "【要件】\n- 患者記録を扱うため、HIPAA の BAA の対象となる経路で処理すること\n- 1件の処理は数十分〜数時間かかる非同期ジョブ\n\n【提案】\n- 実行基盤: Claude Managed Agents\n- 環境: self-hosted sandbox（患者ファイルは自社ワーカー上に置く）\n- 根拠: 「ファイルが自社ネットワークの外に出ないため、BAA の要件を満たせる」",
+    "question": "この提案に対する指摘として最も適切なものはどれか。",
+    "choices": [
+      "self-hosted sandbox ならファイルが自社内に留まるため、提案どおり BAA の要件を満たせると評価する。",
+      "cloud environment に切り替えれば Anthropic が環境を管理するため、BAA の対象として扱えると評価する。",
+      "web search と web fetch を無効にすれば外部への送信がなくなるので、BAA の要件を満たせると評価する。",
+      "Managed Agents は sandbox の置き場所によらず BAA の対象外なので、実行基盤の選定から見直すよう指摘する。"
+    ],
+    "answer": [3],
+    "why": [
+      "ファイルはワーカーに留まっても、会話履歴とツールの結果は Managed Agents のサービスに送られます。sandbox の場所はコンプライアンスの対象範囲を変えません。",
+      "Managed Agents は環境の種類にかかわらず HIPAA の BAA の対象外とされています。cloud environment にしても対象にはなりません。",
+      "web 系ツールを止めても、会話履歴とツール結果はサービス側に送られ保持されます。対象外であるという前提は変わりません。",
+      "正解。Managed Agents はセッションの履歴などをサーバー側に保持する設計のため HIPAA の BAA の対象外で、self-hosted sandbox もこの扱いを変えません。要件を満たす別の実行基盤を検討する必要があります。"
+    ],
+    "explanation": "Managed Agents はセッションが長く続き、会話履歴や sandbox の状態、出力をサーバー側に保存する設計のため、Zero Data Retention や HIPAA の BAA の対象外とされています。self-hosted sandbox ではファイルやプロセスは自社のワーカーに留まりますが、モデルが結果を受け取るために、会話履歴とツールの結果は Anthropic が運用するサービスに送られます。公式ドキュメントも、どちらの環境を選んでもコンプライアンスの対象範囲や履歴の保持期間は変わらないと明記しています。構成を評価するときは「データがどこに置かれるか」だけでなく「どの経路がどの制度の対象か」を要件と突き合わせ、対象外なら実行基盤そのものを選び直します。",
+    "takeaway": "self-hosted sandbox はファイルの置き場所を変えるだけで、Managed Agents の対象制度は変えない。",
+    "diagram": {
+      "caption": "self-hosted sandbox でもファイルは自社に残るが、会話履歴とツール結果は Managed Agents のサービスに届く。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='自社ワーカーのファイルは社内に残るが、ツール結果と会話履歴は Anthropic 側のサービスに送られる'><defs><marker id='m-rp-d1-004' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='frame' x='20' y='20' width='250' height='160' rx='10'/><text x='145' y='44' text-anchor='middle' class='b'>自社ネットワーク</text><rect class='box' x='45' y='60' width='200' height='40' rx='8'/><text x='145' y='85' text-anchor='middle'>ワーカー（ツール実行）</text><rect class='okb' x='45' y='120' width='200' height='40' rx='8'/><text x='145' y='145' text-anchor='middle'>患者ファイル（残る）</text><rect class='frame' x='370' y='20' width='250' height='160' rx='10'/><text x='495' y='44' text-anchor='middle' class='b'>Managed Agents</text><rect class='ngb' x='395' y='60' width='200' height='40' rx='8'/><text x='495' y='85' text-anchor='middle'>会話履歴・ツール結果</text><rect class='box' x='395' y='120' width='200' height='40' rx='8'/><text x='495' y='145' text-anchor='middle'>Claude（次の判断）</text><line x1='245' y1='80' x2='391' y2='80' stroke='currentColor' marker-end='url(#m-rp-d1-004)'/><text x='318' y='72' text-anchor='middle' class='s'>結果を送信</text></svg>"
+    },
+    "refs": [
+      { "t": "Claude Managed Agents overview", "u": "https://platform.claude.com/docs/en/managed-agents/overview" },
+      { "t": "Choosing an agent environment", "u": "https://platform.claude.com/docs/en/managed-agents/choosing-an-environment" }
+    ]
+  },
+  {
+    "id": "d1-005",
+    "domain": "D1",
+    "topic": "状態を持つエージェントの障害復旧とデプロイ",
+    "type": "multi",
+    "scenario": "調査レポートを作るマルチエージェントシステムを本番運用しているチームが、運用ログを見ながらシステム全体を評価している。1件のジョブは数十分かかり、途中でリードエージェントが複数のサブエージェントを動かす。",
+    "code": "14:02 job-311 リードがサブエージェント4体を起動（検索と要約）\n14:19 job-311 search ツールが 503 を返し、サブエージェント2が停止\n14:19 job-311 ジョブ全体を失敗扱いにし、最初から再実行（3回目）\n14:30 deploy  プロンプト v2 を反映するため全ワーカーを一斉に入れ替え\n14:30 job-311 ほか実行中の12ジョブが中断し、すべて最初からやり直し",
+    "question": "このシステムの改善として適切なものを2つ選べ。",
+    "choices": [
+      "失敗した地点から再開できるようチェックポイントを残し、ツールの失敗はエージェントに伝えて対処させる。",
+      "ツールの失敗時は再試行せずにジョブを即座に失敗させ、利用者に最初から依頼し直してもらう運用にする。",
+      "新旧の版を並行して動かし、実行中のジョブは旧版のまま完了させつつ、新規の分から順に新版へ移していく。",
+      "サブエージェントを1体に減らして障害の起きる箇所を少なくし、ジョブ全体の再実行の回数を抑える。",
+      "デプロイは夜間にまとめて行い、実行中のジョブがあっても全ワーカーを一斉に入れ替えて切り替えを早める。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。状態を持つエージェントでは誤りが積み重なるため、最初からやり直すのは高くつきます。再試行とチェックポイントを組み合わせ、失敗地点から再開させます。",
+      "1つのツール障害で数十分の作業を捨てることになり、ログに見える無駄な再実行の問題がむしろ利用者側に移るだけです。",
+      "正解。実行中のエージェントはどの段階にもいるため、一斉の入れ替えは処理を壊します。旧版と新版を並行させ、流量を段階的に移す方式にします。",
+      "並列で調べる利点を捨てるうえ、ツール障害そのものは減らず、失敗時に最初からやり直す構造も変わりません。",
+      "時間帯を変えても長時間ジョブが動いている限り一斉の入れ替えで中断が起き、根本の問題は残ります。"
+    ],
+    "explanation": "Anthropic の multi-agent research system の記事は、エージェントは長時間にわたって状態を保ちながら動くため、小さな失敗が大きな手戻りにつながると述べています。そこで、失敗時に最初から再起動するのではなく、再試行とチェックポイントを組み合わせて失敗した地点から再開し、ツールの失敗はエージェントに伝えて適応させる方式をとっています。また、更新時に実行中のエージェントを壊さないよう、新旧の版を並行させて流量を段階的に移す rainbow deployment を使っています。システム全体を評価するときは、モデルやプロンプトの品質だけでなく、障害時の再開とデプロイ方式が長時間処理に合っているかを確認します。",
+    "takeaway": "長時間のエージェントは失敗地点から再開でき、デプロイで実行中の処理を壊さない構成にする。",
+    "refs": [
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" }
+    ]
+  },
+  {
+    "id": "d1-006",
+    "domain": "D1",
+    "topic": "hybrid パターンには SessionStore が必須",
+    "type": "single",
+    "scenario": "社内のプロジェクト管理アシスタントを Agent SDK で自前ホストしている。利用者は数日おきに話しかけるだけなので、費用を抑えるためにアイドル時はコンテナを止め、利用者が戻ったら起動して前回のセッションを再開する構成にした。ところが、翌日に戻った利用者から「前回の続きにならない」という報告が相次いでいる。",
+    "code": "# agent-deploy.yaml\npattern: hybrid            # アイドル時にコンテナを停止、戻ったら起動\nidle_timeout: 15m\nsdk_options:\n  resume: ${SESSION_ID}    # 利用者ごとに DB から引く\n  # sessionStore: 未設定\nstorage: ローカルディスクのみ（永続ボリュームなし）",
+    "question": "この問題を最も直接的に直す変更はどれか。",
+    "choices": [
+      "アイドル時の停止までの時間を長く延ばし、利用者が戻ってくるまでコンテナを止めないようにする。",
+      "SessionStore アダプターを設定して記録を永続ストレージに写し、再開時にそこから読み込ませる。",
+      "再開のたびに新しいセッションを始め、前回の要約をシステムプロンプトに入れて続きを作業させる。",
+      "常時起動の long-running 構成に切り替えて、すべての利用者のセッションをメモリ上に保持し続ける。"
+    ],
+    "answer": [1],
+    "why": [
+      "停止までの時間を延ばしても、いずれ止まれば記録は失われます。症状を先送りするだけで、費用を抑えるという狙いも崩れます。",
+      "正解。セッションの記録は既定でコンテナのローカルディスクにあり、停止で消えます。hybrid パターンは SessionStore で記録を写し、起動時にそこから再開する前提です。",
+      "要約では細部が抜け、セッションの再開ではなく別の会話になります。記録が消える原因そのものは残ります。",
+      "常時起動は費用が増えるうえ、再起動やノードの移動が起きればローカルの記録はやはり失われます。"
+    ],
+    "explanation": "Agent SDK はセッションごとに `claude` CLI のサブプロセスを起動し、会話の記録（transcript）をコンテナのローカルディスクに書きます。この記録はコンテナの再起動や縮退、別ノードへの移動で失われます。アイドル時に止めて戻ったら起こす hybrid パターンでは、SessionStore アダプターで記録を永続ストレージに写し、`resume` で再開することが必須とされています。なお SessionStore が写すのは会話の記録だけで、CLAUDE.md や作業ディレクトリの成果物は別途ボリュームなどで保存する必要があります。停止時間の延長や常時起動は症状の先送りで、要約の注入は再開になりません。",
+    "takeaway": "コンテナを止めて再開する構成では、SessionStore で会話の記録を外に写す。",
+    "refs": [
+      { "t": "Hosting the Agent SDK", "u": "https://code.claude.com/docs/en/agent-sdk/hosting" }
+    ]
+  },
+  {
+    "id": "d1-007",
+    "domain": "D1",
+    "topic": "入力の種類で処理を分けるならルーティング",
+    "type": "single",
+    "scenario": "EC 事業者の問い合わせ窓口では、全件を高性能モデルと1つの大きなプロンプトで処理している。問い合わせの約7割は配送状況や返品方法などの定型的な質問で、残りは請求の二重計上の調査など複雑な案件である。複雑な案件向けに手順を書き足すと定型質問の回答が冗長になり、逆に定型質問向けに調整すると複雑な案件の精度が落ちる。費用の大半も定型質問が占めている。",
+    "question": "この状況に最も適した構成はどれか。",
+    "choices": [
+      "全カテゴリーの対応手順を1つのプロンプトにさらに詳しく書き足し、どの問い合わせも同じ流れで処理する。",
+      "問い合わせごとにオーケストレーターが作業を動的に分解し、複数のワーカーに割り振ってから統合させる。",
+      "すべての問い合わせを小型のモデルで処理して費用を抑え、答えられなかった分だけを人の担当者に回す。",
+      "最初に問い合わせを分類し、種類ごとの専用プロンプトと、難しさに見合った規模のモデルへ振り分ける。"
+    ],
+    "answer": [3],
+    "why": [
+      "ある種類向けの調整が別の種類の品質を下げるという、今起きている問題をそのまま強めます。費用も下がりません。",
+      "定型質問は分解の必要がなく、毎回オーケストレーターとワーカーを動かすと費用と遅延がかえって増えます。",
+      "複雑な案件の精度が下がり、人への引き継ぎが増えます。種類によって必要な能力が違うことを無視しています。",
+      "正解。入力が明確に異なる種類に分かれ、分類を正確にできるなら、ルーティングで種類ごとに最適化できます。定型質問を小型モデルに回せば費用も下がります。"
+    ],
+    "explanation": "Building effective agents のルーティングは、入力を分類して専用の後続処理に振り分けるワークフローです。種類ごとに扱いを分けたほうがうまくいく明確なカテゴリーがあり、分類を正確に行えるときに向くとされ、簡単な質問を小型モデルに、難しい質問を高性能モデルに回す例が挙げられています。1つのプロンプトで全種類を扱うと、ある入力向けの最適化が別の入力の性能を下げやすくなります。分類の誤りは品質に直結するため、実務では分類の精度を評価セットで確かめ、自信の低いものを高性能側に倒す設計にします。",
+    "takeaway": "種類ごとに最適な扱いが違う入力は、分類してから専用の処理とモデルに振り分ける。",
+    "diagram": {
+      "caption": "最初に問い合わせを分類し、定型質問は小型モデル、複雑な案件は高性能モデルの専用処理へ送る。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='問い合わせを分類器で振り分け、定型は小型モデル、複雑な案件は高性能モデルへ送る'><defs><marker id='m-rp-d1-007' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='78' width='120' height='44' rx='8'/><text x='80' y='105' text-anchor='middle'>問い合わせ</text><rect class='hlb' x='190' y='78' width='120' height='44' rx='8'/><text x='250' y='105' text-anchor='middle' class='b'>分類</text><rect class='box' x='380' y='30' width='240' height='44' rx='8'/><text x='500' y='57' text-anchor='middle'>定型質問 → 小型モデル</text><rect class='box' x='380' y='126' width='240' height='44' rx='8'/><text x='500' y='153' text-anchor='middle'>複雑な案件 → 高性能モデル</text><line x1='140' y1='100' x2='186' y2='100' stroke='currentColor' marker-end='url(#m-rp-d1-007)'/><line x1='310' y1='92' x2='376' y2='56' stroke='currentColor' marker-end='url(#m-rp-d1-007)'/><line x1='310' y1='108' x2='376' y2='144' stroke='currentColor' marker-end='url(#m-rp-d1-007)'/></svg>"
+    },
+    "refs": [
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" }
+    ]
+  },
+  {
+    "id": "d1-008",
+    "domain": "D1",
+    "topic": "明確な基準で反復改善できるなら評価者・最適化者",
+    "type": "single",
+    "scenario": "SaaS 企業がアプリの画面文言を日本語化するパイプラインを設計している。要件と、試作段階で分かったことは次のとおり。",
+    "code": "【基準】\n- 用語集の訳語を必ず使う\n- ボタン文言は全角10文字以内\n- 敬体（です・ます）で統一する\n\n【試作の観察】\n- 1回目の訳文は約3割がいずれかの基準に違反する\n- 違反箇所を具体的に指摘して直させると、2回目でほぼ解消する",
+    "question": "この要件に最も適したワークフローはどれか。",
+    "choices": [
+      "生成役と評価役を分け、評価役が基準に照らした指摘を返し、基準を満たすまで生成役に直させる。",
+      "同じ文言の翻訳を複数回並列に生成し、最も多く出た訳文を多数決で採用してばらつきを抑える。",
+      "オーケストレーターに翻訳作業を動的に分解させ、文言ごとに別々のワーカーに割り振って統合させる。",
+      "翻訳を1回だけ生成し、基準違反は公開後に利用者からの報告を受けて担当者が都度修正する運用にする。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。評価の基準が明確で、指摘を返すと実際に改善することが観察されているため、生成と評価を繰り返す評価者・最適化者パターンが合います。",
+      "多数決は同じ誤りを繰り返す訳文が選ばれ得るうえ、どの基準に違反したかを返して直させる仕組みがないため、違反は減りません。",
+      "文言ごとの分割は事前に決められるので動的な分解は不要です。違反を検出して直すループがない点も解決しません。",
+      "約3割の違反がそのまま公開されます。試作で分かった「指摘すれば直る」という性質を活かしていません。"
+    ],
+    "explanation": "Building effective agents の評価者・最適化者パターンは、一方の LLM が出力を生成し、もう一方が評価してフィードバックを返すループです。評価基準が明確で、反復による改善が測定できるときに向くとされ、文芸翻訳が例に挙がっています。この案件では、用語集・文字数・文体という明確な基準があり、指摘すれば2回目で直ることが試作で確かめられているため、条件にそのまま当てはまります。文字数や用語集の照合のように機械的に判定できる基準はコードで検査し、文体のような判断が要る基準を評価役に任せると、ループの信頼性と費用の両方が改善します。",
+    "takeaway": "明確な基準があり指摘で改善するなら、生成と評価を分けて繰り返す。",
+    "diagram": {
+      "caption": "生成役の訳文を評価役が基準で判定し、違反があれば指摘を返して直させ、満たしたら出力する。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='生成役と評価役のループで、基準を満たすまで指摘と修正を繰り返す'><defs><marker id='m-rp-d1-008' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='76' width='110' height='44' rx='8'/><text x='75' y='103' text-anchor='middle'>原文</text><rect class='hlb' x='180' y='76' width='130' height='44' rx='8'/><text x='245' y='103' text-anchor='middle' class='b'>生成役</text><rect class='hlb' x='360' y='76' width='130' height='44' rx='8'/><text x='425' y='103' text-anchor='middle' class='b'>評価役</text><rect class='okb' x='530' y='76' width='90' height='44' rx='8'/><text x='575' y='103' text-anchor='middle'>出力</text><line x1='130' y1='98' x2='176' y2='98' stroke='currentColor' marker-end='url(#m-rp-d1-008)'/><line x1='310' y1='90' x2='356' y2='90' stroke='currentColor' marker-end='url(#m-rp-d1-008)'/><text x='333' y='60' text-anchor='middle' class='s'>訳文</text><path d='M425,120 L425,160 L245,160 L245,124' fill='none' stroke='currentColor' class='hl' marker-end='url(#m-rp-d1-008)'/><text x='335' y='182' text-anchor='middle' class='hl-t'>基準違反の指摘</text><line x1='490' y1='98' x2='526' y2='98' stroke='currentColor' marker-end='url(#m-rp-d1-008)'/><text x='508' y='60' text-anchor='middle' class='ok-t'>合格</text></svg>"
+    },
+    "refs": [
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" }
+    ]
+  },
+  {
+    "id": "d1-009",
+    "domain": "D1",
+    "topic": "自律的なエージェントが見合う仕事を見分ける",
+    "type": "single",
+    "scenario": "情報システム部門が、Claude を使った自動化の候補を4つ挙げ、どれを自律的なエージェントとして設計し、どれを決まった手順のワークフローや単発の呼び出しにするかを決めようとしている。",
+    "code": "A: 請求書 PDF から決まった10項目を抽出し、会計システムに登録する（手順は常に同じ）\nB: 社内チャットの質問に、FAQ 文書を1回検索して回答する（多くは1往復で足りる）\nC: 障害報告を受けて原因を調べ、複数リポジトリにまたがる修正を作る（必要な手順は報告ごとに大きく違う）\nD: 毎朝、前日の売上を決まった形式で集計し、定型レポートを作る",
+    "question": "自律的なエージェントとして設計するのが最も適切な候補と設計はどれか。",
+    "choices": [
+      "A をエージェントにし、抽出する項目や登録の順序もモデルが毎回判断して決められるようにする。",
+      "B をエージェントにし、回答に納得がいくまで検索と回答の見直しを何度でも繰り返させるようにする。",
+      "C をエージェントにし、反復回数の上限と sandbox での検証を備えたうえで、手順をモデルに任せる。",
+      "D をエージェントにし、集計の方法や対象期間もその日の状況に応じてモデルが選べるようにする。"
+    ],
+    "answer": [2],
+    "why": [
+      "手順が常に同じ仕事を自律に任せると、予測可能性が下がり費用と遅延が増えるだけです。決まった手順のワークフローが向きます。",
+      "1回の検索と回答で足りる仕事に反復を許すと、費用と遅延が増えます。検索を組み合わせた単発の呼び出しで十分です。",
+      "正解。必要な手順が事前に予測できない開かれた問題はエージェントに向きます。費用と誤りの積み重なりに備え、停止条件と sandbox での検証を組み込みます。",
+      "定型のレポートで集計方法が日ごとに変わると、結果の一貫性が失われます。決まった手順で処理すべき仕事です。"
+    ],
+    "explanation": "Building effective agents は、あらかじめ決めたコードの経路で LLM とツールを動かすワークフローと、LLM が自分で手順とツールの使い方を決めるエージェントを区別しています。エージェントは手順の数を予測できない、決め打ちできない開かれた問題に向き、複数ファイルにまたがる課題を解くコーディングエージェントが例に挙がっています。一方で、エージェントは費用が高く誤りが積み重なりやすいため、sandbox での十分なテストや、最大反復回数のような停止条件が必要です。手順が決まった仕事はワークフローで、1回の呼び出しで足りる仕事は検索や例を加えた単発の呼び出しで済ませるのが、最も単純な解から始めるという原則に沿います。",
+    "takeaway": "自律的なエージェントは、手順を予測できない仕事に、停止条件と検証を付けて使う。",
+    "refs": [
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" }
+    ]
+  },
+  {
+    "id": "d1-010",
+    "domain": "D1",
+    "topic": "作業の種類でなく文脈の境界で分割する",
+    "type": "single",
+    "scenario": "開発チームが機能追加を自動化するため、planner、implementer、tester、reviewer の4体のサブエージェントを順につなぐ構成を作った。品質が安定せず費用も高いため、1件あたりのトークンの内訳と失敗の原因を集計した。",
+    "code": "機能追加1件あたりのトークン内訳（平均）\n  planner → implementer への引き継ぎ要約    18%\n  implementer → tester への引き継ぎ要約     21%\n  tester から implementer への仕様の問い合わせ 24%\n  コード変更とテスト実行そのもの            37%\n\n失敗の最多原因: tester が実装の意図を誤解し、的外れなテストを書く",
+    "question": "この構成の再設計として最も適切なものはどれか。",
+    "choices": [
+      "各段の引き継ぎ要約をより詳しく書かせる指示を足し、tester が実装の意図を誤解しないようにする。",
+      "機能を実装する担当にそのテストも書かせ、検証は成果物と合格基準だけを受け取る別の役に任せる。",
+      "planner と reviewer を外して implementer と tester の2体にし、引き継ぎの回数を減らして費用を抑える。",
+      "各サブエージェントのモデルを高性能なものに替え、少ない引き継ぎ情報からでも前段の意図を推測させる。"
+    ],
+    "answer": [1],
+    "why": [
+      "引き継ぎを詳しくするほど調整のためのトークンが増え、それでも文脈は要約の分だけ欠けます。伝言ゲームの構造は変わりません。",
+      "正解。密に結びついた実装とテストを同じ文脈で扱えば引き継ぎの損失がなくなります。検証は少ない文脈で済むため、別の役に分けても伝言ゲームになりません。",
+      "段数は減りますが、実装とテストという密に結びついた作業を別の文脈に分けたままなので、意図の誤解は残ります。",
+      "欠けているのは能力ではなく文脈です。前段の会話にあった情報は、モデルを替えても推測では補えません。"
+    ],
+    "explanation": "claude.com の multi-agent システムの記事は、作業の種類で分ける問題中心の分割（機能の実装役、テスト役、レビュー役など）は引き継ぎのたびに文脈が失われるため逆効果になりやすく、文脈の境界で分ける分割のほうが有効だと述べています。実際に planner・implementer・tester・reviewer に分けた実験では、サブエージェントが作業そのものより調整に多くのトークンを使ったと報告されています。良い境界は独立した調査の筋、インターフェースのはっきりした部品、ブラックボックスの検証で、同じ作業の連続した段階や密に結びついた部品は悪い境界です。集計で引き継ぎと問い合わせが6割を占めるのは、まさにこの失敗の兆候です。",
+    "takeaway": "サブエージェントは作業の種類でなく、文脈を共有しなくて済む境界で分ける。",
+    "diagram": {
+      "caption": "作業の種類で分けると引き継ぎのたびに文脈が欠けるが、文脈の境界で分ければ実装とテストが同じ文脈に収まり、検証だけを切り出せる。",
+      "svg": "<svg viewBox='0 0 640 220' role='img' aria-label='作業の種類による分割は引き継ぎが多く、文脈による分割は実装とテストを一体にして検証だけを分ける'><defs><marker id='m-rp-d1-010' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='20' y='30' class='ng-t b'>作業の種類で分割</text><rect class='ngb' x='20' y='44' width='120' height='40' rx='8'/><text x='80' y='69' text-anchor='middle'>計画</text><rect class='ngb' x='180' y='44' width='120' height='40' rx='8'/><text x='240' y='69' text-anchor='middle'>実装</text><rect class='ngb' x='340' y='44' width='120' height='40' rx='8'/><text x='400' y='69' text-anchor='middle'>テスト</text><rect class='ngb' x='500' y='44' width='120' height='40' rx='8'/><text x='560' y='69' text-anchor='middle'>レビュー</text><line x1='140' y1='64' x2='176' y2='64' stroke='currentColor' marker-end='url(#m-rp-d1-010)'/><line x1='300' y1='64' x2='336' y2='64' stroke='currentColor' marker-end='url(#m-rp-d1-010)'/><line x1='460' y1='64' x2='496' y2='64' stroke='currentColor' marker-end='url(#m-rp-d1-010)'/><text x='320' y='104' text-anchor='middle' class='s'>引き継ぎのたびに文脈が欠ける</text><text x='20' y='140' class='ok-t b'>文脈の境界で分割</text><rect class='okb' x='20' y='154' width='360' height='44' rx='8'/><text x='200' y='181' text-anchor='middle'>計画・実装・テスト（同じ文脈）</text><rect class='okb' x='440' y='154' width='180' height='44' rx='8'/><text x='530' y='181' text-anchor='middle'>検証役</text><line x1='380' y1='176' x2='436' y2='176' stroke='currentColor' marker-end='url(#m-rp-d1-010)'/><text x='408' y='212' text-anchor='middle' class='s'>成果物と基準だけ</text></svg>"
+    },
+    "refs": [
+      { "t": "Building multi-agent systems: when and how to use them", "u": "https://claude.com/blog/building-multi-agent-systems-when-and-how-to-use-them" }
+    ]
+  },
+  {
+    "id": "d1-011",
+    "domain": "D1",
+    "topic": "検証サブエージェントの早すぎる合格判定",
+    "type": "single",
+    "scenario": "コーディングエージェントの成果物を、専用の検証サブエージェントが確認してから人のレビューに回す構成を運用している。最近、検証役が合格とした変更から回帰バグが続けて見つかった。検証役の指示とトレースは次のとおり。",
+    "code": "[verifier の指示]\n変更が正しく動くか確認して、問題がなければ OK と返してください。\n\n[trace]\nverifier tool_use Bash {\"command\": \"pytest tests/test_login.py -k happy_path\"}\nverifier tool_result \"2 passed\"\nverifier final: \"OK。主要な動作を確認しました。\"",
+    "question": "この問題を最も直接的に直す変更はどれか。",
+    "choices": [
+      "検証役を廃止し、実装を担当したエージェント自身に最後のテスト実行と合否の判断までを任せる。",
+      "検証役に実装時の会話履歴をすべて渡し、実装の意図を理解したうえで変更を確認させるようにする。",
+      "検証役のモデルを高性能なものに替え、少数のテストの結果からでも正しく合否を判断できるようにする。",
+      "検証役の指示に具体的な合格基準を書き、テストスイート全体と異常系のテストを必ず実行させる。"
+    ],
+    "answer": [3],
+    "why": [
+      "独立した確認の機会がなくなります。実装したエージェントも同じく少数のテストで完了とみなす恐れがあり、問題は解決しません。",
+      "検証は成果物と基準があれば済み、少ない文脈で動けるのが利点です。履歴を渡しても、テストを2件で打ち切る行動は変わりません。",
+      "合格の基準が曖昧なままなので、モデルを替えても「主要な動作を確認した」で終える余地が残ります。",
+      "正解。検証役が1〜2件のテストで成功を宣言する早すぎる勝利は既知の失敗です。具体的な基準、網羅的なテストと異常系のテスト、全スイートの実行を明示して防ぎます。"
+    ],
+    "explanation": "検証サブエージェントは、成果物と明確な合格基準と検証用のツールを受け取って主エージェントの出力を確かめる構成で、引き継ぐ文脈が少ないため伝言ゲームになりにくい分割です。ただし claude.com の記事は、検証役がテストを1つか2つ実行しただけで成功を宣言する「早すぎる勝利」の問題を挙げ、具体的な基準、網羅的なテストと異常系のテスト、テストスイート全体を実行する明示的な指示で対処するよう勧めています。トレースの「happy_path を2件だけ実行して OK」はその典型です。検証役を置くこと自体は正しく、直すべきは何をもって合格とするかの指示です。",
+    "takeaway": "検証役には具体的な合格基準と、全スイートと異常系を実行する指示を与える。",
+    "refs": [
+      { "t": "Building multi-agent systems: when and how to use them", "u": "https://claude.com/blog/building-multi-agent-systems-when-and-how-to-use-them" }
+    ]
+  },
+  {
+    "id": "d1-012",
+    "domain": "D1",
+    "topic": "Managed Agents で多数のエージェントを動かす方式",
+    "type": "single",
+    "scenario": "プラットフォームチームが、Claude Managed Agents で100リポジトリの依存ライブラリ移行を行う設計を考えている。設計メモの案は「コーディネーターが5体のチームリード役サブエージェントに作業を渡し、各チームリードがさらに20体ずつのワーカー役サブエージェントを起動して、1体が1リポジトリを担当する」というものである。",
+    "question": "この設計に対する修正として最も適切なものはどれか。",
+    "choices": [
+      "動的ワークフローを使わせ、多数のエージェントを段階的に動かして結果を統合するプログラムを書かせる。",
+      "チームリード役のサブエージェントの指示に、配下のワーカーを起動する手順を書き足して階層を作らせる。",
+      "コーディネーターから100体のサブエージェントを同時に起動させ、1リポジトリずつ直接割り当てさせる。",
+      "1体のエージェントに100リポジトリを順に処理させ、文脈があふれたら要約して作業を続けさせる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。動的ワークフローは、多数のエージェントを段階的に動かして結果をまとめるプログラムをエージェントに書かせる方式で、移行のように部品が多い並列作業に向きます。",
+      "Managed Agents のサブエージェントへの委任は1段までです。チームリードがさらにワーカーを起動する階層は作れません。",
+      "1つのセッションが同時に持てる子スレッドは、アイドルのものも含めて最大25です。100体を同時に起動する設計は成り立ちません。",
+      "100件分の作業が1つの文脈に積み重なり、要約で情報が欠けていくうえ、並列化できる作業を逐次にするため完了も遅くなります。"
+    ],
+    "explanation": "Managed Agents のマルチエージェント機能には、エージェントが自ら委任して報告を読むサブエージェント、多数のエージェントを段階的に動かして結果を統合するプログラムを書く動的ワークフロー、主スレッドが助言を受けるアドバイザーの3つがあります。サブエージェントへの委任は1段までで、1つのセッションが持てる子スレッドはアイドルのものも含めて同時に最大25とされています。公式ドキュメントは、部品が多い仕事や並列の仕事の多くに動的ワークフローを勧め、監査や移行を例に挙げています。ただしワークフロー内の各エージェントもトークンを消費するため、規模に応じた費用の見積もりを設計に含めます。",
+    "takeaway": "Managed Agents で多数を並列に動かすなら、1段のサブエージェントでなく動的ワークフローを使う。",
+    "diagram": {
+      "caption": "サブエージェントは1段・同時25スレッドまでのため、多数のリポジトリは動的ワークフローで段階的に処理して統合する。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='主エージェントがワークフローを書き、多数のエージェントを段階的に動かして結果を統合する'><defs><marker id='m-rp-d1-012' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='83' width='130' height='44' rx='8'/><text x='85' y='110' text-anchor='middle'>主エージェント</text><rect class='frame' x='190' y='20' width='290' height='170' rx='10'/><text x='335' y='44' text-anchor='middle' class='b'>ワークフロー実行</text><rect class='hlb' x='210' y='60' width='120' height='34' rx='8'/><text x='270' y='82' text-anchor='middle'>段階1: 調査</text><rect class='hlb' x='210' y='110' width='120' height='34' rx='8'/><text x='270' y='132' text-anchor='middle'>段階2: 移行</text><rect class='ghost' x='350' y='60' width='110' height='34' rx='8'/><text x='405' y='82' text-anchor='middle'>多数の並列</text><rect class='ghost' x='350' y='110' width='110' height='34' rx='8'/><text x='405' y='132' text-anchor='middle'>多数の並列</text><text x='335' y='175' text-anchor='middle' class='s'>結果をプログラムで受け渡す</text><rect class='okb' x='520' y='83' width='100' height='44' rx='8'/><text x='570' y='110' text-anchor='middle'>統合</text><line x1='150' y1='105' x2='186' y2='105' stroke='currentColor' marker-end='url(#m-rp-d1-012)'/><line x1='480' y1='105' x2='516' y2='105' stroke='currentColor' marker-end='url(#m-rp-d1-012)'/><line x1='270' y1='94' x2='270' y2='106' stroke='currentColor' marker-end='url(#m-rp-d1-012)'/></svg>"
+    },
+    "refs": [
+      { "t": "Multiagent orchestration", "u": "https://platform.claude.com/docs/en/managed-agents/multiagent-orchestration" }
+    ]
+  },
+  {
+    "id": "d1-013",
+    "domain": "D1",
+    "topic": "トークン消費に見合う価値がある仕事にだけ複雑な構成を使う",
+    "type": "single",
+    "scenario": "経営企画部門の AI 基盤の担当者が、社内の2つのワークロードを「運用を一本化するため、両方ともマルチエージェントの調査構成に統一する」案を出した。あなたはアーキテクトとして、この案の可否を判断する。",
+    "code": "ワークロード        件数/日   1件の業務価値   現行構成と現状\n社内 FAQ 回答       20,000    低い            検索＋単発の呼び出し、正答率 96%\nM&A 候補企業の調査  5         非常に高い      単発の呼び出し、多数の情報源を網羅できず不足が多い",
+    "question": "最も適切な判断はどれか。",
+    "choices": [
+      "両方をマルチエージェント構成に統一し、運用する構成を1種類にそろえて保守の手間と費用を下げる。",
+      "費用を抑えるためにすべて単発の呼び出しにそろえ、M&A の調査も1回の呼び出しで回答させ続ける。",
+      "M&A の調査にだけマルチエージェント構成を使い、社内 FAQ は現行の検索と単発の呼び出しを続ける。",
+      "社内 FAQ をマルチエージェントにして正答率を上げ、そこで浮いた人手を M&A の調査に回して補う。"
+    ],
+    "answer": [2],
+    "why": [
+      "マルチエージェントはチャットの数倍以上のトークンを使います。1日2万件の低価値な問い合わせに適用すると、保守の手間の削減を大きく上回る費用が出ます。",
+      "幅広い情報源を並列に調べる必要がある高価値の調査で、不足が多いという現状の問題を放置することになります。",
+      "正解。マルチエージェントは多くのトークンを使う代わりに、幅広く並列に調べる仕事の性能を上げます。価値の高い M&A 調査には見合い、既に十分な FAQ には見合いません。",
+      "正答率が既に高い低価値の仕事に高い構成を使っても得るものが小さく、件数が多いため費用だけが大きく増えます。"
+    ],
+    "explanation": "Anthropic の multi-agent research system の記事によると、エージェントはチャットの約4倍、マルチエージェントは約15倍のトークンを使います。そのため、性能の向上に見合うだけ価値の高い仕事に使うべきで、幅広く並列に調べる仕事や1つの文脈に収まらない情報を扱う仕事に向くとされています。件数が多く価値の低い FAQ は既に正答率が高く、構成を重くしても得るものはほとんどありません。構成の一本化は保守の観点では魅力的ですが、ワークロードごとに価値と費用を比べて判断するのがアーキテクトの役割です。",
+    "takeaway": "マルチエージェントは大量のトークンに見合う高価値で幅広い仕事にだけ使う。",
+    "refs": [
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" },
+      { "t": "Building effective agents", "u": "https://www.anthropic.com/engineering/building-effective-agents" }
+    ]
+  },
+  {
+    "id": "d1-014",
+    "domain": "D1",
+    "topic": "自前ホストのエージェントは基盤よりトークン費用が支配的",
+    "type": "single",
+    "scenario": "Agent SDK で社内の調査エージェントを自前ホストしている。財務部門から費用削減を求められ、インフラチームは「まずコンテナ基盤を削る」案を出した。あなたは月次の費用の集計を見て、どこから手を付けるかを判断する。",
+    "code": "月次の費用（社内集計）\n  コンテナ基盤（long-running、常時 40 台）   $1,900\n  Claude API のトークン                     $38,000\n\n観察\n  1セッションの平均ターン数: 64（max_turns は未設定）\n  一部のセッションは同じ検索を何十回も繰り返している",
+    "question": "費用削減の方針として最も適切なものはどれか。",
+    "choices": [
+      "コンテナを安価なインスタンス種別に移して台数も半分に減らし、基盤の費用を削ることを最優先にする。",
+      "セッションごとのトークン消費を計測し、ターン数の上限の設定などでトークンの費用を優先して削る。",
+      "常時起動をやめて全セッションを ephemeral に切り替え、コンテナが動いている時間を最小限に抑える。",
+      "エージェントの利用を業務時間内に限り、夜間はすべてのコンテナを止めて基盤の費用を引き下げる。"
+    ],
+    "answer": [1],
+    "why": [
+      "基盤は費用全体の約5%にすぎず、半分にしても効果は小さいうえ、同時に扱えるセッション数が減ります。",
+      "正解。トークンの費用が基盤より1桁以上大きいため、ここを削るのが最も効きます。セッション全体の時間制限はないので、ターン数の上限で暴走を抑えます。",
+      "コンテナが動く時間は減っても、費用の大半を占めるトークンは変わりません。会話を続けるセッションの再開もしにくくなります。",
+      "削れるのは基盤の費用の一部だけで、昼間に発生している大量のトークン消費には効きません。"
+    ],
+    "explanation": "Agent SDK のホスティングのドキュメントは、Anthropic のトークン費用がコンテナ基盤の費用を通常1桁以上上回り、最小構成のコンテナは1時間あたり数セント程度なのに対し、長いエージェントのセッション1つで数ドル分のトークンを使い得ると述べています。集計もそのとおりで、基盤を削っても全体への効果は限られます。また、セッション全体の時間制限はないため、`maxTurns`（Python では `max_turns`）でターン数を制限することが勧められています。費用の判断では、直感的に削りやすい項目ではなく、内訳の大きい項目から手を付けるのが価値に基づく設計判断です。",
+    "takeaway": "自前ホストのエージェントの費用は、基盤よりもトークン消費から削る。",
+    "refs": [
+      { "t": "Hosting the Agent SDK", "u": "https://code.claude.com/docs/en/agent-sdk/hosting" }
+    ]
+  },
+  {
+    "id": "d1-015",
+    "domain": "D1",
+    "topic": "マルチエージェント化を正当化する根拠",
+    "type": "multi",
+    "scenario": "法務部門向けの契約レビューアシスタントは、現在1体のエージェントで動いている。開発チームから「マルチエージェント構成に作り直したい」という提案があり、アーキテクトとして、提案書に挙がった根拠のうち構成変更を正当化するものを見極める。",
+    "question": "マルチエージェント化の根拠として適切なものを2つ選べ。",
+    "choices": [
+      "条項の抽出、リスクの判定、修正案の作成が順に進み、各段が前段の結果全体に依存している。",
+      "1件あたりのトークン費用を下げたく、作業を複数のエージェントに分ければ安くなると見込んでいる。",
+      "1件で参照する契約書と判例が多く、1つの文脈に収めると後半で前半の内容を見落としている。",
+      "単一エージェントのプロンプトの改善はまだ試していないが、構成を変えれば品質も上がると見込む。",
+      "複数の法域の規制調査が互いに独立しており、それぞれを並行して漏れなく調べる必要がある。"
+    ],
+    "answer": [2, 4],
+    "why": [
+      "同じ作業の連続した段階で前段の結果全体が必要な場合、分けると引き継ぎで文脈が失われます。分割に向かない境界です。",
+      "マルチエージェントは同じ仕事に通常数倍のトークンを使います。費用の削減は根拠になりません。",
+      "正解。文脈に情報が詰め込まれて性能が落ちている状態は、文脈を分けることで改善できる典型的な状況です。",
+      "単一エージェントのプロンプト改善だけで同等の結果に達した例もあります。より単純な手段を試す前の構成変更は根拠が弱いです。",
+      "正解。互いに独立した調査の筋は並列に実行でき、文脈を共有しなくて済むため、分割の良い境界になります。"
+    ],
+    "explanation": "claude.com の記事は、マルチエージェントが一貫して有利になる状況として、文脈の汚染で性能が落ちる場合、作業を並列に実行できる場合、専門化でツールの選択や集中が改善する場合の3つを挙げ、それ以外では調整の費用が利点を上回りやすいとしています。マルチエージェントは同じ仕事に3〜10倍のトークンを使うのが一般的で、費用削減の手段にはなりません。また、精巧なマルチエージェント構成を何か月もかけて作った後で、単一エージェントのプロンプト改善で同じ結果に達したチームもあると述べています。最も単純な方法から始め、根拠が示されたときだけ複雑さを足すのが原則です。",
+    "takeaway": "マルチエージェント化は、文脈の汚染・並列性・専門化のいずれかが実在するときだけ。",
+    "refs": [
+      { "t": "Building multi-agent systems: when and how to use them", "u": "https://claude.com/blog/building-multi-agent-systems-when-and-how-to-use-them" },
+      { "t": "How we built our multi-agent research system", "u": "https://www.anthropic.com/engineering/multi-agent-research-system" }
+    ]
+  },
+  {
+    "id": "d1-016",
+    "domain": "D1",
+    "topic": "AWS を唯一のデータ処理者にするなら Claude in Amazon Bedrock",
+    "type": "single",
+    "scenario": "AWS を全面的に使う金融機関で、Claude を組み込んだ社内アプリの提供経路を選んでいる。セキュリティ部門から次の要件が出ている。",
+    "code": "【要件】\n1. 推論のデータ処理者は AWS のみとすること（他社を処理者に加えない）\n2. 請求と認証は AWS の仕組み（IAM）にそろえること\n3. アプリは Messages API の形式で Claude を呼び出すこと\n\n【参考】\n- 当面、Agent Skills やサーバー側の code execution は使わない",
+    "question": "要件を満たす提供経路として最も適切なものはどれか。",
+    "choices": [
+      "Claude in Amazon Bedrock を使い、AWS が運用する基盤の上で Messages API の形式のまま呼び出す。",
+      "Claude Platform on AWS を使い、AWS Marketplace の請求と IAM 認証で Anthropic 運用の基盤を呼ぶ。",
+      "Claude API を直接契約し、AWS の VPC からだけ接続を許すことでデータ処理者の要件を満たしたことにする。",
+      "Claude Platform on AWS で ZDR を申請し、Anthropic が保持しない契約にして AWS 単独の要件を満たす。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。Claude in Amazon Bedrock は AWS が運用する基盤で動き、Messages API の形式で呼べます。AWS を唯一の処理者にしたい組織には Bedrock を使うよう公式に案内されています。",
+      "請求と認証は AWS でそろいますが、Claude Platform on AWS は Anthropic が運用し、推論の入出力の処理者は Anthropic です。要件1を満たしません。",
+      "接続元を絞っても、推論のデータを処理するのは Anthropic のままです。要件1も要件2も満たしません。",
+      "ZDR はデータの保持に関する扱いで、処理者が誰かは変わりません。Claude Platform on AWS では Anthropic が処理者のままです。"
+    ],
+    "explanation": "Claude in Amazon Bedrock（bedrock-mantle）は AWS が管理する基盤で動き、`/anthropic/v1/messages` で Messages API と同じ形式のリクエストを受け付けます。一方、Claude Platform on AWS は AWS の認証と Marketplace の請求を使いますが、運用するのは Anthropic で、推論の入出力の処理者も Anthropic です。公式ドキュメントは、FedRAMP High が必要な組織や AWS を唯一の処理者にする必要がある組織は Claude in Amazon Bedrock を使うべきだとしています。ただし Bedrock では Agent Skills、code execution、Files API などが使えないため、要件の参考欄のように必要な機能も突き合わせてから選びます。",
+    "takeaway": "AWS を唯一の処理者にするなら Bedrock、Anthropic の全機能を AWS 請求で使うなら Claude Platform on AWS。",
+    "diagram": {
+      "caption": "Bedrock は AWS が運用して処理者も AWS、Claude Platform on AWS は請求と認証が AWS でも運用と処理は Anthropic である。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='Bedrock は AWS が運用し、Claude Platform on AWS は Anthropic が運用する'><rect class='okb' x='20' y='20' width='290' height='160' rx='10'/><text x='165' y='48' text-anchor='middle' class='b'>Claude in Amazon Bedrock</text><text x='165' y='82' text-anchor='middle'>運用: AWS</text><text x='165' y='110' text-anchor='middle'>処理者: AWS</text><text x='165' y='138' text-anchor='middle'>請求・認証: AWS</text><text x='165' y='166' text-anchor='middle' class='s'>一部の機能は使えない</text><rect class='box' x='330' y='20' width='290' height='160' rx='10'/><text x='475' y='48' text-anchor='middle' class='b'>Claude Platform on AWS</text><text x='475' y='82' text-anchor='middle'>運用: Anthropic</text><text x='475' y='110' text-anchor='middle'>処理者: Anthropic</text><text x='475' y='138' text-anchor='middle'>請求・認証: AWS</text><text x='475' y='166' text-anchor='middle' class='s'>機能は Claude API に近い</text></svg>"
+    },
+    "refs": [
+      { "t": "Claude in Amazon Bedrock (bedrock-mantle)", "u": "https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock" },
+      { "t": "Claude Platform on AWS", "u": "https://platform.claude.com/docs/en/build-with-claude/claude-platform-on-aws" }
+    ]
+  },
+  {
+    "id": "d1-017",
+    "domain": "D1",
+    "topic": "Managed Agents を使える提供経路を確かめる",
+    "type": "single",
+    "scenario": "製造業の情報システム部門が、数時間かかる設計書の点検を Claude Managed Agents で自動化したいと考えている。この会社は Microsoft Azure と Google Cloud とだけ契約しており、調達部門は「新しいサービスの費用は既存のクラウド契約の請求にまとめること」を条件にしている。",
+    "question": "この条件のもとで最も適切な提供経路はどれか。",
+    "choices": [
+      "Microsoft Foundry に Hosted on Anthropic の配備を作り、Azure の請求で Managed Agents を使う。",
+      "Claude Models on Google Cloud の Google managed（Agent Platform）経由で Managed Agents を呼ぶ。",
+      "Claude API を直接契約して Managed Agents を使い、費用は後から社内で Google Cloud 分に付け替える。",
+      "Claude Models on Google Cloud の Anthropic managed を使い、Google Cloud の請求で Managed Agents を使う。"
+    ],
+    "answer": [3],
+    "why": [
+      "Microsoft Foundry は、配備の種類にかかわらず Claude Managed Agents を未対応の機能として挙げています。Hosted on Anthropic を選んでも使えません。",
+      "Google が運用する Google managed の提供形態は、Claude Managed Agents を未対応の機能として挙げています。",
+      "Managed Agents は使えますが、請求が既存のクラウド契約にまとまらず、調達部門の条件を満たしません。社内の付け替えは請求の統合ではありません。",
+      "正解。Anthropic が運用する Anthropic managed の提供形態は Managed Agents に対応しており、費用は Google Cloud Marketplace 経由で Google Cloud の請求に載ります。"
+    ],
+    "explanation": "Managed Agents の概要ページは、対応する提供経路として Claude API、Amazon Bedrock、Claude Platform on AWS、Claude Models on Google Cloud（Anthropic managed）を挙げています。一方、Microsoft Foundry と Claude Models on Google Cloud（Google managed）の各ページは、Managed Agents を未対応の機能として明記しています。Google Cloud には運用者の異なる2つの提供形態があり、Anthropic managed は Claude API と同じ形式で Google Cloud Marketplace 経由の請求、Google managed は Agent Platform の予測エンドポイントで Google Cloud の利用料として請求されます。クラウド経由の提供は「どのクラウドか」だけでなく「誰が運用する形態か」で使える機能が変わるため、必要な機能を各ページの対応表で確かめてから選びます。",
+    "takeaway": "同じクラウドでも運用者の違う提供形態があり、Managed Agents が使えるかは形態ごとに違う。",
+    "diagram": {
+      "caption": "Managed Agents は Google Cloud の Anthropic managed では使えるが、Google managed と Microsoft Foundry では使えない。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='Managed Agents は Anthropic managed で使え、Google managed と Foundry では使えない'><text x='320' y='28' text-anchor='middle' class='b'>Managed Agents の対応（Azure・Google Cloud の経路）</text><rect class='okb' x='20' y='50' width='190' height='120' rx='10'/><text x='115' y='80' text-anchor='middle' class='b'>Google Cloud</text><text x='115' y='104' text-anchor='middle'>Anthropic managed</text><text x='115' y='145' text-anchor='middle' class='ok-t'>対応</text><rect class='ngb' x='225' y='50' width='190' height='120' rx='10'/><text x='320' y='80' text-anchor='middle' class='b'>Google Cloud</text><text x='320' y='104' text-anchor='middle'>Google managed</text><text x='320' y='145' text-anchor='middle' class='ng-t'>未対応</text><rect class='ngb' x='430' y='50' width='190' height='120' rx='10'/><text x='525' y='80' text-anchor='middle' class='b'>Microsoft Foundry</text><text x='525' y='104' text-anchor='middle'>どちらの配備も</text><text x='525' y='145' text-anchor='middle' class='ng-t'>未対応</text></svg>"
+    },
+    "refs": [
+      { "t": "Claude Managed Agents overview", "u": "https://platform.claude.com/docs/en/managed-agents/overview" },
+      { "t": "Claude in Microsoft Foundry", "u": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry" },
+      { "t": "Claude Models on Google Cloud (Google managed)", "u": "https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed" },
+      { "t": "Claude Models on Google Cloud", "u": "https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/overview" }
+    ]
+  },
+  {
+    "id": "d1-018",
+    "domain": "D1",
+    "topic": "Agent SDK の自前ホストと Managed Agents の選び分け",
+    "type": "multi",
+    "scenario": "SaaS 企業が、顧客ごとの月次分析レポートを作るエージェントを新しく作る。実行基盤として、Agent SDK を自社のコンテナで動かす案と、Claude Managed Agents を使う案を比べている。",
+    "question": "Agent SDK の自前ホストではなく Managed Agents を選ぶ根拠として適切なものを2つ選べ。",
+    "choices": [
+      "顧客との契約で ZDR が必須なので、データを保持しない Managed Agents の cloud environment を選ぶ。",
+      "エージェントループや sandbox、ツール実行の層を自社で作って運用する体制がなく、それを任せたい。",
+      "自社の Python アプリのプロセス内でエージェントを動かし、独自のフックで細かく挙動を制御したい。",
+      "請求を Microsoft Foundry の契約にまとめる必要があり、Foundry の上でエージェントを動かしたい。",
+      "1件に数十分から数時間かかり、cron で定期実行して、途中で止めても再開できるセッションが要る。"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "Managed Agents はセッションの履歴などをサーバー側に保持する設計で、ZDR の対象外です（自己ホスト版の一部の例外を除く）。根拠として逆です。",
+      "正解。Managed Agents はエージェントループ、sandbox、ツール実行の層をまとめて提供するため、それらを自前で作らずに済みます。",
+      "自社のプロセス内でエージェントを動かし、フックなどの機能を組み込むのは Agent SDK の用途です。Managed Agents を選ぶ根拠にはなりません。",
+      "Microsoft Foundry は Managed Agents に対応していません。この要件はむしろ Managed Agents を選べない理由になります。",
+      "正解。長時間の実行、セッションの状態の保持と再開、scheduled deployments による cron での定期実行は、Managed Agents が向くとされる用途です。"
+    ],
+    "explanation": "Agent SDK は Claude Code と同じツール、エージェントループ、文脈管理をライブラリとして自社のアプリに組み込み、自分が運用するプロセスで動かすためのものです。一方 Managed Agents は、Anthropic がエージェントループをホストし、ツールは Anthropic 管理の cloud sandbox か自社の self-hosted sandbox で実行されます。公式ドキュメントは Managed Agents が向く用途として、数分〜数時間の長時間実行、自前でループや sandbox を作らない最小限の基盤、状態を持つセッション、cron によるスケジュール実行などを挙げています。逆に ZDR が必須の場合や、Managed Agents に対応していない提供経路を使う場合は、自前ホストなど別の選択肢を検討します。",
+    "takeaway": "ループと実行基盤を任せたい長時間・定期の仕事は Managed Agents、自社プロセスに組み込むなら Agent SDK。",
+    "diagram": {
+      "caption": "Agent SDK は自社のプロセスでループを動かし、Managed Agents は Anthropic がループをホストして sandbox を選べる。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='Agent SDK は自社がループを運用し、Managed Agents は Anthropic がループを運用する'><rect class='frame' x='20' y='20' width='290' height='170' rx='10'/><text x='165' y='46' text-anchor='middle' class='b'>Agent SDK（自前ホスト）</text><rect class='box' x='40' y='62' width='250' height='36' rx='8'/><text x='165' y='85' text-anchor='middle'>自社アプリのプロセス</text><rect class='hlb' x='40' y='108' width='250' height='36' rx='8'/><text x='165' y='131' text-anchor='middle'>ループ・ツール実行: 自社</text><text x='165' y='170' text-anchor='middle' class='s'>保存・拡張・運用も自社</text><rect class='frame' x='330' y='20' width='290' height='170' rx='10'/><text x='475' y='46' text-anchor='middle' class='b'>Managed Agents</text><rect class='box' x='350' y='62' width='250' height='36' rx='8'/><text x='475' y='85' text-anchor='middle'>イベントを送って結果を受信</text><rect class='hlb' x='350' y='108' width='250' height='36' rx='8'/><text x='475' y='131' text-anchor='middle'>ループ: Anthropic</text><text x='475' y='170' text-anchor='middle' class='s'>sandbox は cloud か自社</text></svg>"
+    },
+    "refs": [
+      { "t": "Agent SDK overview", "u": "https://code.claude.com/docs/en/agent-sdk/overview" },
+      { "t": "Claude Managed Agents overview", "u": "https://platform.claude.com/docs/en/managed-agents/overview" },
+      { "t": "Hosting the Agent SDK", "u": "https://code.claude.com/docs/en/agent-sdk/hosting" }
+    ]
+  }
+]

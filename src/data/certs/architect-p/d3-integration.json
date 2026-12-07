@@ -1,1 +1,616 @@
-[]
+[
+  {
+    "id": "d3-001",
+    "domain": "D3",
+    "topic": "allowedTools は自動承認であり、bypassPermissions を絞らない",
+    "type": "single",
+    "scenario": "社内文書を調べるエージェントを Agent SDK で本番運用している。読み取りだけの仕事なので `allowedTools` に Read・Glob・Grep を並べたが、承認の確認を出さないために `permissionMode` は `bypassPermissions` にしてある。監査ログを確認したところ、エージェントが Bash でファイルを書き換えた記録が見つかった。",
+    "code": "const options = {\n  allowedTools: [\"Read\", \"Glob\", \"Grep\"],\n  permissionMode: \"bypassPermissions\"\n};",
+    "question": "読み取り専用という意図どおりに道具を絞る変更として、最も適切なものはどれか。",
+    "choices": [
+      "`canUseTool` で Bash と Write を拒否する関数を追加し、`bypassPermissions` のまま運用を続ける。",
+      "`permissionMode` を `dontAsk` にし、`allowedTools` 以外で承認が要る呼び出しを拒否させる。",
+      "system prompt の冒頭に読み取り以外の道具を使わないよう明記し、書き込みを避ける判断をモデル自身に任せる。",
+      "`allowedTools` から Glob も外して自動承認の対象を減らし、エージェントが使える道具の範囲をさらに狭める。"
+    ],
+    "answer": [1],
+    "why": [
+      "`bypassPermissions` では呼び出しが callback より前の段階で承認されるため、`canUseTool` はほとんど呼ばれず、拒否の処理が働きません。",
+      "正解。`dontAsk` は確認が必要な呼び出しを確認せずに拒否するので、`allowedTools` と組み合わせると挙げた道具だけが承認される固い構成になります。",
+      "指示は従う可能性を上げるだけで、権限の境界にはなりません。`bypassPermissions` のままでは書き込みは承認され続けます。",
+      "`allowedTools` は挙げた道具を事前承認するだけで、`bypassPermissions` を制限しません。項目を減らしても Bash は承認されます。"
+    ],
+    "explanation": "Agent SDK の `allowedTools` は「挙げた道具を自動承認する」設定で、挙げていない道具を使えなくするものではありません。`bypassPermissions` では、拒否ルール・ask ルール・hook に当たらない呼び出しは承認されるため、`allowedTools` に Bash がなくても Bash は実行されます。公式ドキュメントは、固く絞ったエージェントには `allowedTools` と `permissionMode: \"dontAsk\"` を組み合わせる構成を示しています。特定の組み込み道具を Claude から完全に隠したいときは `disallowedTools` に道具名を書くと、その定義が要求から外れます。また `canUseTool` は自動承認された呼び出しには呼ばれないため、承認済みの呼び出しも検査したいときは `PreToolUse` hook を使います。",
+    "takeaway": "`allowedTools` は自動承認であって制限ではない。絞るなら `dontAsk` か `disallowedTools` を使う。",
+    "refs": [
+      { "t": "Configure permissions（Agent SDK）", "u": "https://code.claude.com/docs/en/agent-sdk/permissions" }
+    ]
+  },
+  {
+    "id": "d3-002",
+    "domain": "D3",
+    "topic": "MCP toolset は既定無効＋必要な道具だけ有効の許可リストにする",
+    "type": "single",
+    "scenario": "営業向けの読み取り専用アシスタントを、Messages API の MCP connector で作っている。接続先の CRM の MCP サーバーには検索や参照の道具のほか、`delete_contact` や `export_all_contacts` のような削除・一括出力の道具もあり、今後も道具が追加される予定である。現在の設定では、サーバーの道具がすべて有効になっている。",
+    "code": "\"tools\": [\n  {\n    \"type\": \"mcp_toolset\",\n    \"mcp_server_name\": \"crm\"\n  }\n]",
+    "question": "最小権限の観点で、toolset の設定として最も適切なものはどれか。",
+    "choices": [
+      "`configs` で `delete_contact` と `export_all_contacts` だけを無効にし、他の道具はすべて有効のまま残す。",
+      "system prompt に削除と一括出力の禁止を明記し、道具の定義は全部渡したまま使い分けをモデルに任せる。",
+      "`authorization_token` を外して未認証で接続し、サーバー側の権限によって書き込みが失敗するようにする。",
+      "`default_config` を `enabled: false` にし、`configs` で検索と参照の道具だけを有効にする。"
+    ],
+    "answer": [3],
+    "why": [
+      "拒否リストは今ある危険な道具しか止められず、後から追加される書き込み系の道具は既定で有効になってしまいます。",
+      "指示は境界になりません。定義が渡っている限り、モデルの誤りやプロンプトインジェクションで呼ばれる余地が残ります。",
+      "認証がなければ参照の道具まで使えなくなるうえ、安全をサーバー側の挙動任せにすることになります。",
+      "正解。既定を無効にして必要な道具だけを有効にする許可リストなら、新しく追加された道具も明示するまで使われません。"
+    ],
+    "explanation": "MCP connector の `mcp_toolset` では、`default_config` で全道具の既定値を、`configs` で道具ごとの上書きを指定でき、`configs` の設定が優先されます。`default_config` に `enabled: false` を置き、必要な道具だけを `configs` で有効にすると許可リストになります。公式ドキュメントには、読み取り専用アシスタントで書き込み系や破壊的な道具を拒否リストで外す例もありますが、道具が増え続けるサーバーでは拒否リストは新しい道具を取りこぼします。最小権限は「使ってよいものを列挙する」形で表すほうが、サーバー側の変化に強くなります。",
+    "takeaway": "道具が増えるサーバーには、既定無効＋必要な道具だけ有効の許可リストで臨む。",
+    "refs": [
+      { "t": "MCP connector", "u": "https://platform.claude.com/docs/en/agents-and-tools/mcp-connector" }
+    ]
+  },
+  {
+    "id": "d3-003",
+    "domain": "D3",
+    "topic": "秘密を除いた読み取り専用マウントと外部プロキシで境界を作る",
+    "type": "multi",
+    "scenario": "顧客から預かったリポジトリを解析するエージェントを、コンテナで動かす計画である。リポジトリには第三者が書いた README やスクリプトが含まれ、エージェントは解析結果を社内の課題管理 API に登録する。セキュリティ担当は「プロンプトインジェクションで操られても被害が広がらない構成」を求めている。",
+    "question": "最小権限の考え方に沿った対策を2つ選べ。",
+    "choices": [
+      "system prompt で .env を読まないよう指示し、作業ディレクトリ全体を書き込み可能でマウントする。",
+      "コードは読み取り専用でマウントし、.env や鍵ファイルなどの秘密は渡す前に取り除いておく。",
+      "調査の手間を減らすため ~/.aws と ~/.ssh も読み取り専用でマウントし、必要時だけ参照させる。",
+      "課題管理 API のトークンを環境変数でコンテナに渡し、エージェントのコードから直接付けさせる。",
+      "外部への通信はコンテナ外のプロキシに限り、プロキシで宛先の許可と認証情報の付与を行う。"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "指示は境界にならず、書き込み可能なマウントは改ざんできる範囲を広げます。最小権限とは逆向きの設定です。",
+      "正解。読み取り専用なら改変できず、秘密を除いておけば読み取りからの漏えいも防げます。読み取り専用でも秘密は読めてしまう点が要注意です。",
+      "読み取り専用でもクラウドや SSH の認証情報は読めてしまいます。公式ドキュメントもこれらのディレクトリはマウントしないよう警告しています。",
+      "エージェントが資格情報そのものを見られる構成で、操られたときに持ち出される危険があります。",
+      "正解。プロキシ方式ならエージェントは資格情報を見ずに API を呼べ、許可していない宛先への持ち出しも止められます。"
+    ],
+    "explanation": "Agent SDK の安全な運用ガイドは、最小権限の具体策として「必要なディレクトリだけを、できれば読み取り専用でマウントする」「ネットワークはプロキシ経由で特定の宛先に限る」「資格情報は直接渡さずプロキシで付与する」を挙げています。読み取り専用のマウントでも、.env、~/.aws/credentials、~/.ssh などが含まれていれば秘密は読めるため、渡す前に除外する必要があります。資格情報をエージェントの境界の外に置けば、エージェントが乗っ取られても資格情報そのものは守られます。指示で禁止するだけの対策は、モデルが誤ったり操られたりしたときに効きません。",
+    "takeaway": "秘密を除いた読み取り専用マウントと、資格情報を付与する外部プロキシで境界を作る。",
+    "diagram": {
+      "caption": "コンテナには秘密を除いたコードを読み取り専用で渡し、外部への通信は境界の外のプロキシが宛先を絞って認証情報を付ける。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='エージェントは秘密を除いた読み取り専用コードだけを見て、外部通信は境界外のプロキシが認証情報を付与する'><defs><marker id='m-rp-d3-003' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='frame' x='20' y='20' width='310' height='160' rx='10'/><text x='260' y='40' text-anchor='middle' class='s'>コンテナ</text><rect class='box' x='40' y='50' width='120' height='40' rx='8'/><text x='100' y='75' text-anchor='middle'>エージェント</text><rect class='okb' x='40' y='120' width='150' height='40' rx='8'/><text x='115' y='145' text-anchor='middle'>読み取り専用コード</text><rect class='ghost' x='205' y='120' width='110' height='40' rx='8'/><text x='260' y='145' text-anchor='middle' class='s'>.env は除外</text><line x1='100' y1='90' x2='100' y2='116' stroke='currentColor' marker-end='url(#m-rp-d3-003)'/><rect class='hlb' x='370' y='50' width='110' height='40' rx='8'/><text x='425' y='75' text-anchor='middle' class='b'>プロキシ</text><rect class='box' x='520' y='50' width='100' height='40' rx='8'/><text x='570' y='75' text-anchor='middle'>社内 API</text><line x1='160' y1='70' x2='366' y2='70' stroke='currentColor' marker-end='url(#m-rp-d3-003)'/><line x1='480' y1='70' x2='516' y2='70' stroke='currentColor' marker-end='url(#m-rp-d3-003)'/><text x='425' y='120' text-anchor='middle' class='s'>宛先を許可制</text><text x='425' y='142' text-anchor='middle' class='s'>トークンを付与</text></svg>"
+    },
+    "refs": [
+      { "t": "Securely deploying AI agents", "u": "https://code.claude.com/docs/en/agent-sdk/secure-deployment" }
+    ]
+  },
+  {
+    "id": "d3-004",
+    "domain": "D3",
+    "topic": "ID プロバイダーのある CI は Workload Identity Federation で短命トークンを使う",
+    "type": "single",
+    "scenario": "GitHub Actions のジョブが Claude API で PR の要約を作っている。現在は Developer API キーをリポジトリのシークレットに保存して使っているが、過去に一度キーがジョブのログに漏れた。セキュリティ方針は「長期間有効な静的な秘密を CI に置かない」「呼び出し元をサービス単位の ID で識別する」ことを求めている。",
+    "question": "方針を満たす認証の構成として、最も適切なものはどれか。",
+    "choices": [
+      "Workload Identity Federation で CI の OIDC トークンを短命のアクセストークンに交換させる。",
+      "API キーを毎月自動でローテーションする仕組みを作り、万一漏えいした場合でも悪用できる期間を短く抑える。",
+      "Admin API キーに切り替え、組織の管理権限のもとで要約の生成と使用状況の取得を同じキーで行う。",
+      "ジョブの中で `ant auth login` を実行し、開発者個人のサインインで得たアクセストークンを CI の要求に使わせる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。WIF は CI の ID プロバイダーが発行する署名付きトークンを使い、1つのワークスペースに限った短命のトークンをサービスアカウントとして得ます。保存する秘密がなくなります。",
+      "漏えい時の被害期間は縮みますが、長期間有効な静的な秘密を CI に置くことに変わりはなく、方針を満たしません。",
+      "Admin API キーは組織の管理や報告のための鍵で、Claude を呼び出せません。権限も過大になります。",
+      "CLI サインインは手元のコンピューターで本人として使う方法で、ブラウザーでのログインが要ります。サービス単位の ID にもなりません。"
+    ],
+    "explanation": "Claude API の資格情報は、コードが動く場所で選びます。CI やサーバー、クラスターで ID プロバイダーがある場合は Workload Identity Federation（WIF）が案内されており、コードはサービスアカウントとして1つのワークスペースに限った短命のアクセストークンを得ます。作成・コピー・ローテーションする鍵がないため、シークレットの漏えいという経路そのものがなくなります。GitHub Actions、AWS、Google Cloud、Kubernetes は、ワークロードに署名付きの ID トークン（OIDC トークン）を渡せます。ID プロバイダーがない環境に限って Developer API キーを使い、鍵のローテーションはその場合の補助策と考えます。",
+    "takeaway": "ID プロバイダーのある CI・サーバーは WIF で短命トークン。静的な API キーは最後の手段。",
+    "diagram": {
+      "caption": "CI ジョブは ID プロバイダーの OIDC トークンを Claude API で短命のアクセストークンに交換し、保存する秘密を持たない。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='CI の OIDC トークンを短命トークンに交換して Messages を呼ぶので、保存する秘密が要らない'><defs><marker id='m-rp-d3-004' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='60' width='140' height='44' rx='8'/><text x='90' y='87' text-anchor='middle'>CI ジョブ</text><rect class='hlb' x='250' y='60' width='140' height='44' rx='8'/><text x='320' y='87' text-anchor='middle' class='b'>トークン交換</text><rect class='okb' x='470' y='60' width='150' height='44' rx='8'/><text x='545' y='87' text-anchor='middle'>Messages 呼び出し</text><line x1='160' y1='82' x2='246' y2='82' stroke='currentColor' marker-end='url(#m-rp-d3-004)'/><line x1='390' y1='82' x2='466' y2='82' stroke='currentColor' marker-end='url(#m-rp-d3-004)'/><text x='205' y='130' text-anchor='middle' class='s'>OIDC トークン</text><text x='430' y='130' text-anchor='middle' class='s'>短命トークン</text><text x='320' y='175' text-anchor='middle' class='ok-t'>CI に保存する秘密がない</text></svg>"
+    },
+    "refs": [
+      { "t": "Authentication", "u": "https://platform.claude.com/docs/en/manage-claude/authentication" }
+    ]
+  },
+  {
+    "id": "d3-005",
+    "domain": "D3",
+    "topic": "資格情報はバックエンドに置き、ブラウザーの要求は新しい要求として送る",
+    "type": "single",
+    "scenario": "社内向けのブラウザーアプリが、TypeScript SDK の `dangerouslyAllowBrowser` を有効にして Claude API を直接呼んでいた。組織がゼロデータ保持（ZDR）の取り決めを結んだ翌日から、すべての要求が次のエラーで失敗し始めた。担当者は API キーが壊れたと考え、再発行を提案している。",
+    "code": "HTTP 401 authentication_error\nCORS requests are not allowed for this Organization because of custom retention settings.",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "API キーを再発行して古いキーと置き換え、資格情報の不備で起きている 401 をまず解消する。",
+      "`anthropic-dangerous-direct-browser-access` ヘッダーを明示し、ブラウザーからの呼び出しを許可させる。",
+      "自社のバックエンドに資格情報を置き、ブラウザーの要求を受けて新しい要求として API を呼ぶ。",
+      "バックエンドを中継に置き、ブラウザーから届いた要求をヘッダーも含めてそのまま API に転送する。"
+    ],
+    "answer": [2],
+    "why": [
+      "このエラーは資格情報の問題ではなく、組織の設定がブラウザーからの要求を拒んでいるものです。キーを替えても直りません。",
+      "ZDR などの設定による拒否は、このヘッダーを付けても解除されません。Console の設定で上書きすることもできません。",
+      "正解。バックエンドが新しく要求を作れば Origin ヘッダーが付かず、資格情報も利用者のブラウザーに露出しません。",
+      "そのまま転送すると Origin ヘッダーも残るため、API はブラウザーからの要求とみなし、同じ 401 が返ります。"
+    ],
+    "explanation": "ブラウザーで動くコードに置いた資格情報は、そのページの利用者なら誰でも読めます。公式ドキュメントは、Claude API は自社のバックエンドから呼び、フロントエンドはバックエンドを呼ぶ構成を基本としています。さらに ZDR や顧客管理の暗号鍵などの設定は、ブラウザーが付ける Origin ヘッダーを含む要求を拒み、資格情報が有効でも 401 を返します。このとき、メッセージの末尾が「because of custom retention settings」なら保持に関する取り決めが原因です。バックエンドで中継するときは、届いた要求を転送せずに新しい要求を作る点が要です。",
+    "takeaway": "資格情報はバックエンドに置き、ブラウザーの要求は転送でなく新しい要求として送り直す。",
+    "refs": [
+      { "t": "Authentication", "u": "https://platform.claude.com/docs/en/manage-claude/authentication" },
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d3-006",
+    "domain": "D3",
+    "topic": "MCP connector の OAuth トークンは取得も更新も利用側の責任",
+    "type": "single",
+    "scenario": "OAuth が必須の社内ナレッジ検索 MCP サーバーに、Messages API の MCP connector で接続している。開発中は MCP Inspector で取得したアクセストークンを `authorization_token` に設定して動かしていたが、本番に出すと1時間ほどで MCP の道具呼び出しが認証エラーで失敗するようになった。チームは「トークンの更新は Anthropic 側が行ってくれる」と考えていた。",
+    "question": "本番の構成として最も適切な対応はどれか。",
+    "choices": [
+      "`authorization_token` を外して接続し、OAuth の認可とトークン更新を API 側に任せて自動で行わせる。",
+      "アプリ側で OAuth フローとトークン更新を行い、有効なアクセストークンを各要求に渡す。",
+      "MCP Inspector で取得したトークンを設定し、期限が切れるたびに運用担当が手で貼り替える。",
+      "有効期限のない個人アクセストークンを発行して埋め込み、更新の手間そのものをなくしてしまう。"
+    ],
+    "answer": [1],
+    "why": [
+      "MCP connector は OAuth フローを代行しません。トークンがなければ認証が必要なサーバーには接続できません。",
+      "正解。MCP connector では、利用側が OAuth フローを行ってアクセストークンを取得し、必要に応じて更新したうえで `authorization_token` に渡します。",
+      "MCP Inspector はテスト用にトークンを得る手段として紹介されているもので、手作業の貼り替えは本番の可用性を保てません。",
+      "期限のない個人のトークンは漏えい時の影響が大きく、特定の個人の権限で全利用者が動く構成にもなります。"
+    ],
+    "explanation": "MCP connector では、`mcp_servers` の各サーバー定義に `authorization_token` を渡せます。公式ドキュメントは、OAuth が必要なサーバーについて「API の利用者が API 呼び出しの前に OAuth フローを行ってアクセストークンを得て、必要に応じて更新する」ことを求めています。MCP Inspector でトークンを得る手順は、テスト目的のものとして案内されています。Managed Agents では、セッションが vault を参照して資格情報を渡すため、秘密をエージェント定義に書かずに済みます。どの経路でも、トークンの寿命と更新を誰が担うかを設計に明記することが要点です。",
+    "takeaway": "MCP connector は OAuth を代行しない。取得と更新はアプリが担い、毎回有効なトークンを渡す。",
+    "diagram": {
+      "caption": "アプリが認可サーバーからトークンを取得・更新し、要求に同梱して Claude API に渡す。API はそのトークンで MCP サーバーを呼ぶ。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='トークンの取得と更新はアプリが行い、要求に同梱して Claude API 経由で MCP サーバーを呼ぶ'><defs><marker id='m-rp-d3-006' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='40' y='40' width='130' height='44' rx='8'/><text x='105' y='67' text-anchor='middle' class='b'>アプリ</text><rect class='box' x='250' y='40' width='130' height='44' rx='8'/><text x='315' y='67' text-anchor='middle'>Claude API</text><rect class='box' x='460' y='40' width='150' height='44' rx='8'/><text x='535' y='67' text-anchor='middle'>MCP サーバー</text><rect class='box' x='40' y='140' width='130' height='44' rx='8'/><text x='105' y='167' text-anchor='middle'>認可サーバー</text><line x1='170' y1='62' x2='246' y2='62' stroke='currentColor' marker-end='url(#m-rp-d3-006)'/><line x1='380' y1='62' x2='456' y2='62' stroke='currentColor' marker-end='url(#m-rp-d3-006)'/><line x1='105' y1='88' x2='105' y2='136' stroke='currentColor' marker-start='url(#m-rp-d3-006)' marker-end='url(#m-rp-d3-006)'/><text x='208' y='32' text-anchor='middle' class='s'>トークン同梱</text><text x='418' y='32' text-anchor='middle' class='s'>代理で呼出</text><text x='122' y='117' text-anchor='start' class='hl-t'>取得と更新はアプリの責任</text></svg>"
+    },
+    "refs": [
+      { "t": "MCP connector", "u": "https://platform.claude.com/docs/en/agents-and-tools/mcp-connector" }
+    ]
+  },
+  {
+    "id": "d3-007",
+    "domain": "D3",
+    "topic": "ITPM が律速なら共通部分をキャッシュして読み取り分を上限の計算から外す",
+    "type": "single",
+    "scenario": "問い合わせの分類サービスでは、すべての要求の system prompt に同じ約6万トークンの製品マニュアルを入れ、その後ろに短い問い合わせ文を付けて送っている。ピーク時に 429 が多発しており、ログを見ると入力トークン毎分（ITPM）の上限に達している。出力トークン毎分（OTPM）には十分な余裕がある。",
+    "code": "[ログ要約] 429 rate_limit_error（入力トークン毎分の上限に到達）\n\n1 リクエストあたりの usage\n  input_tokens:                61,240\n  cache_creation_input_tokens: 0\n  cache_read_input_tokens:     0\n  output_tokens:               310",
+    "question": "上限を引き上げずに処理量を増やす変更として、最も適切なものはどれか。",
+    "choices": [
+      "`max_tokens` を小さくして出力の見積もりを減らし、レート制限で消費される分を抑える。",
+      "要求を複数のワークスペースに分散させ、組織全体の上限を超える量を並行して処理する。",
+      "SDK の再試行回数を増やし、429 が返っても最終的に成功するまで要求を送り直させる。",
+      "共通のマニュアル部分をキャッシュし、キャッシュから読んだ分を ITPM の計算から外す。"
+    ],
+    "answer": [3],
+    "why": [
+      "`max_tokens` は OTPM の計算に使われず、そもそも律速しているのは入力側の ITPM なので効果がありません。",
+      "ワークスペースの上限は組織の上限の内側で配分されるもので、組織全体の上限は常に適用されます。",
+      "上限に当たっている状態で再試行を増やしても処理量は増えず、待ち時間と無駄な要求が増えるだけです。",
+      "正解。既定の ITPM はキャッシュされていない入力だけを数えるため、共通部分をキャッシュから読めば実効的な処理量が大きく増えます。"
+    ],
+    "explanation": "Claude API の既定の ITPM は、`input_tokens`（最後のキャッシュ区切りより後ろ）と `cache_creation_input_tokens` だけを数え、`cache_read_input_tokens` は数えません。そのため、要求ごとに同じ大きな前置き部分がある構成では、そこをキャッシュするだけで同じ上限のまま多くの要求を通せます。公式ドキュメントは、2,000,000 ITPM の上限でキャッシュ率が 80% なら、毎分 10,000,000 トークンの入力を実効的に処理できる例を示しています。キャッシュの読み取りは基本の入力料金より安く課金されるため、費用の面でも有利です。まず律速しているのが ITPM・OTPM・RPM のどれかを特定し、その指標に効く手段を選ぶのが要点です。",
+    "takeaway": "ITPM が律速なら、共通の前置きをキャッシュする。キャッシュ読み取りは ITPM に数えない。",
+    "diagram": {
+      "caption": "1回の入力のうちキャッシュから読んだ部分は ITPM に数えず、書き込み分とキャッシュ区切り以降の入力だけを数える。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='キャッシュ読み取り分は ITPM に数えず、書き込み分と区切り以降の入力だけを数える'><rect class='okb' x='40' y='70' width='400' height='44' rx='6'/><text x='240' y='97' text-anchor='middle'>cache_read（数えない）</text><rect class='hlb' x='440' y='70' width='80' height='44' rx='6'/><rect class='hlb' x='520' y='70' width='80' height='44' rx='6'/><text x='240' y='55' text-anchor='middle' class='ok-t'>共通マニュアル部分</text><text x='520' y='55' text-anchor='middle' class='hl-t'>ITPM に数える</text><text x='480' y='138' text-anchor='middle' class='s'>書き込み分</text><text x='560' y='138' text-anchor='middle' class='s'>区切り以降</text><text x='320' y='170' text-anchor='middle' class='s'>同じ上限でも通せる要求が増える</text></svg>"
+    },
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" }
+    ]
+  },
+  {
+    "id": "d3-008",
+    "domain": "D3",
+    "topic": "急な一斉投入によるランプ制限は Batches API で回避する",
+    "type": "single",
+    "scenario": "毎晩 01:00 に、契約書約30万件の条項分類ジョブを一斉に投入している。結果は翌朝 8:00 の業務開始までに揃っていればよく、即時の応答は不要である。最近、ジョブ開始直後から 429 が大量に返るようになったが、Console の使用量グラフでは ITPM・OTPM とも上限の3割未満だった。",
+    "code": "01:00:02  429 rate_limit_error  error.details.error_code=ramp_limit_exceeded\n01:00:02  429 rate_limit_error  error.details.error_code=ramp_limit_exceeded\n01:00:03  429 rate_limit_error  error.details.error_code=ramp_limit_exceeded\n...",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "Message Batches API に移し、ランプ制限の対象外で非同期に処理させて朝までに結果を回収する。",
+      "利用 tier の引き上げを申請し、ITPM と OTPM の上限を広げてから従来どおり全件を一斉に送信する。",
+      "fast mode を指定して出力速度を上げ、短い時間で全件を送り切れるようにジョブを組み直す。",
+      "429 を受けたら待たずに全件を再送し、空きが出た瞬間に処理を詰め込めるようにしておく。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。Batches API はランプ制限の対象外で、多くのバッチは1時間以内に終わります。即時性が要らない大量処理に合い、費用も半分になります。",
+      "原因は上限そのものではなく使用量の急増に対するランプ制限なので、上限を広げても一斉投入の 429 は解消しません。",
+      "fast mode は出力速度を上げる機能で、急増を抑えるものではありません。Batches API とも併用できず、費用も上がります。",
+      "急増をさらに強めるだけで、ランプ制限による 429 を増やします。`retry-after` の秒数は待つべきです。"
+    ],
+    "explanation": "ランプ制限は、組織のトークン使用量が急に増える速さに上限をかける仕組みで、ITPM・OTPM の上限より下でも 429 を返します。上限は直近の最大の毎分使用量に一定の幅を足した値で、成功した使用量が増えるにつれて上がります。Messages API では `error.details.error_code` が `ramp_limit_exceeded` になるので、通常のレート制限と区別できます。即時に結果が要らない大量処理なら、ランプ制限の対象外で料金も半分の Message Batches API が最も適します（24時間以内に終わらない要求は期限切れになる点に注意します）。リアルタイム処理を続ける場合は、低い速度から始めて1分ごとに1段階ずつ増やす運用が推奨されています。",
+    "takeaway": "ITPM 未満なのに急増で 429 ならランプ制限。急がない大量処理は Batches API に逃がす。",
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" },
+      { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" }
+    ]
+  },
+  {
+    "id": "d3-009",
+    "domain": "D3",
+    "topic": "出力の生成時間が律速なら fast mode で出力速度を上げる",
+    "type": "single",
+    "scenario": "コード移行のレポートを生成する社内ツールでは、利用者は完了したレポートを読むまで待っている。要件は「同じモデル・同じ品質のまま、完了までの時間を短くする」ことで、追加の費用は承認済みである。代表的な要求のトレースは次のとおり。",
+    "code": "トレース（claude-opus-5-5、ストリーミング）\n  最初のトークンまで（TTFT）: 0.9 秒\n  出力トークン数:             6,200\n  完了まで:                   78 秒",
+    "question": "要件に最も直接的に効く変更はどれか。",
+    "choices": [
+      "共通の system prompt をキャッシュし、入力の処理時間を減らして完了までの時間を縮める。",
+      "Message Batches API に移し、半額の料金で多数のレポート生成をまとめて並行に処理させる。",
+      "要求に `speed: \"fast\"` を指定し、同じモデルのまま出力トークンの生成速度を引き上げる。",
+      "`max_tokens` を 2,000 に下げ、上限で打ち切ることで応答時間を一定の範囲内に収める。"
+    ],
+    "answer": [2],
+    "why": [
+      "TTFT はすでに 0.9 秒で、時間の大半は出力の生成に使われています。入力側を速くしても完了時間はほとんど縮みません。",
+      "Batches API は非同期処理で、利用者が待つ用途の待ち時間を縮めるものではありません。fast mode とも併用できません。",
+      "正解。fast mode は同じモデルをより速い推論構成で動かし、出力トークン毎秒を最大 2.5 倍に高めます。知能や能力は変わりません。",
+      "上限に達すると文の途中でも打ち切られるため、レポートが不完全になり品質の要件を満たせません。"
+    ],
+    "explanation": "待ち時間を縮めるには、まず時間がどこで使われているかを分けて見ます。このトレースでは TTFT が短く、6,200 トークンの出力生成が完了時間の大半を占めているので、効くのは出力トークン毎秒を上げる手段です。fast mode（`speed: \"fast\"`）は Claude Opus 5.5 などで使え、同じモデルのまま出力トークン毎秒を最大 2.5 倍にしますが、効果は TTFT ではなく出力速度に集中し、料金は割増になります。専用のレート制限があり、超えると 429 が返るため、標準速度に戻して再送する経路も用意しておくと安全です。なお、速度を変えて送り直すとプロンプトキャッシュは共有されません。",
+    "takeaway": "TTFT が短く出力生成が長いなら、効くのは fast mode による出力速度の向上。",
+    "refs": [
+      { "t": "Fast mode", "u": "https://platform.claude.com/docs/en/build-with-claude/fast-mode" },
+      { "t": "Reducing latency", "u": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-latency" }
+    ]
+  },
+  {
+    "id": "d3-010",
+    "domain": "D3",
+    "topic": "1つのデプロイで多数の利用者に提供するなら利用者 ID を属性として付ける",
+    "type": "single",
+    "scenario": "多数の顧客企業の利用者に、1つのデプロイから Agent SDK のエージェントを提供している。OpenTelemetry のイベントを SIEM に送っているが、イベントに付く ID 属性はサービスが使う資格情報を示すだけである。セキュリティ部門は「どの顧客のどの利用者の依頼で、この道具呼び出しが起きたか」を追えるようにすることを求めている。",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "顧客企業ごとに別の API キーを発行し、資格情報の違いからイベントの発生元を見分ける。",
+      "`OTEL_LOG_TOOL_DETAILS=1` を設定し、道具の入力に含まれる情報から利用者を推定する。",
+      "system prompt に利用者 ID を埋め込み、応答本文にその ID を毎回書き出させて記録する。",
+      "`query()` ごとに、利用者と顧客の ID をリソース属性として付けてからイベントを送る。"
+    ],
+    "answer": [3],
+    "why": [
+      "分かるのはせいぜい顧客企業の単位で、個々の利用者までは追えません。鍵の管理も顧客の数だけ増えます。",
+      "道具の入力が記録されるだけで、利用者の ID は含まれません。推定に頼る監査は根拠になりません。",
+      "応答本文はモデルの出力で、確実に書かれる保証がありません。道具呼び出しのイベントとも結び付きません。",
+      "正解。リソース属性として付けた値はその実行のすべての span・メトリクス・イベントに載り、利用者ごとの監査記録になります。"
+    ],
+    "explanation": "Agent SDK のテレメトリは、内部で動く CLI が Claude を呼ぶときの資格情報に基づいて ID 属性を付けます。1つのデプロイで多数の利用者に提供する構成では、その属性が示すのはサービスの資格情報であって、依頼した利用者ではありません。公式ドキュメントは、`query()` の呼び出しごとに `OTEL_RESOURCE_ATTRIBUTES` で `enduser.id` や `tenant.id` を注入する方法を示しており、値はパーセントエンコードしてから埋め込みます。こうすると `tool_decision`、`tool_result`、`mcp_server_connection`、`permission_mode_changed` などのイベントが利用者ごとの監査記録になり、SIEM に送れます。TypeScript では `env` が継承した環境変数を置き換えるので、`process.env` を含めて渡す点にも注意します。",
+    "takeaway": "多利用者のエージェントでは `query()` ごとに `enduser.id` を付け、イベントを利用者に結び付ける。",
+    "diagram": {
+      "caption": "アプリは query() ごとに利用者と顧客の ID をリソース属性として付け、収集先から SIEM へ利用者別の監査記録として送る。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='query ごとに利用者 ID を属性として付け、収集先から SIEM へ利用者別に送る'><defs><marker id='m-rp-d3-010' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='40' width='100' height='36' rx='8'/><text x='70' y='63' text-anchor='middle'>利用者 A</text><rect class='box' x='20' y='100' width='100' height='36' rx='8'/><text x='70' y='123' text-anchor='middle'>利用者 B</text><rect class='hlb' x='170' y='55' width='130' height='66' rx='8'/><text x='235' y='83' text-anchor='middle' class='b'>query() ごと</text><text x='235' y='105' text-anchor='middle'>属性を付与</text><rect class='box' x='350' y='66' width='120' height='44' rx='8'/><text x='410' y='93' text-anchor='middle'>OTel 収集先</text><rect class='okb' x='520' y='66' width='100' height='44' rx='8'/><text x='570' y='93' text-anchor='middle'>SIEM</text><line x1='120' y1='58' x2='166' y2='78' stroke='currentColor' marker-end='url(#m-rp-d3-010)'/><line x1='120' y1='118' x2='166' y2='100' stroke='currentColor' marker-end='url(#m-rp-d3-010)'/><line x1='300' y1='88' x2='346' y2='88' stroke='currentColor' marker-end='url(#m-rp-d3-010)'/><line x1='470' y1='88' x2='516' y2='88' stroke='currentColor' marker-end='url(#m-rp-d3-010)'/><text x='235' y='150' text-anchor='middle' class='s'>enduser.id</text><text x='235' y='170' text-anchor='middle' class='s'>tenant.id</text><text x='570' y='140' text-anchor='middle' class='s'>利用者別の監査</text></svg>"
+    },
+    "refs": [
+      { "t": "Observability with OpenTelemetry（Agent SDK）", "u": "https://code.claude.com/docs/en/agent-sdk/observability" }
+    ]
+  },
+  {
+    "id": "d3-011",
+    "domain": "D3",
+    "topic": "短命なプロセスではテレメトリの送信前に終了して欠落する",
+    "type": "multi",
+    "scenario": "サーバーレス環境で、要求ごとにコンテナを起動して Agent SDK のエージェントを1回だけ実行し、結果を返したら直ちにコンテナを強制停止している。常駐サービスで同じ OpenTelemetry の設定を使うとメトリクスもイベントも届くが、このジョブではメトリクスがほとんど届かず、トレースも途中で欠ける。",
+    "question": "欠落を減らす対策を2つ選べ。",
+    "choices": [
+      "メトリクスやトレースの出力間隔の環境変数を短くし、短い処理の間にもデータが送られるようにする。",
+      "エクスポーターを console に切り替え、標準出力に書き出したテレメトリをログ基盤で拾わせる。",
+      "`OTEL_LOG_USER_PROMPTS=1` を設定してイベントに含める情報を増やし、欠けた分を補わせる。",
+      "結果を受け取った直後にコンテナを止めず、CLI が正常に終了して送信を終えるまで待たせる。",
+      "`CLAUDE_CODE_ENABLE_TELEMETRY` を外し、各エクスポーターの指定だけで送信を有効にさせる。"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。既定ではメトリクスは60秒、トレースとログは5秒ごとにまとめて送られます。間隔を短くすると、短い処理の間にもデータが収集先に届きます。",
+      "SDK は標準出力をメッセージの通り道に使うため、console エクスポーターは使ってはいけないと明記されています。",
+      "プロンプト本文を記録する設定で、送信の欠落とは関係ありません。保存してよいデータかの審査も別に必要になります。",
+      "正解。CLI は正常終了時に未送信分を送り出そうとしますが、途中で強制終了されるとバッファに残ったデータは失われます。",
+      "テレメトリは `CLAUDE_CODE_ENABLE_TELEMETRY=1` を設定するまで無効なので、外すと何も送られなくなります。"
+    ],
+    "explanation": "Agent SDK は内部で Claude Code の CLI を子プロセスとして動かし、テレメトリはその CLI がまとめてから一定間隔で収集先へ送ります。既定の送信間隔はメトリクスが60秒、トレースとログが5秒なので、数秒で終わる処理では送信前にプロセスが終わりがちです。正常終了時には未送信分の送出が試みられますが、時間の上限があり、プロセスが強制終了されればバッファの中身は失われます。対策は `OTEL_METRIC_EXPORT_INTERVAL` などで間隔を短くすることと、CLI が正常に終了するまで待つことです。送信エラーは既定では表に出ないため、`CLAUDE_CODE_OTEL_DIAG_STDERR=1` で診断を出して確かめる方法もあります。",
+    "takeaway": "短命な実行では、送信間隔を短くし、CLI の正常終了を待ってから止める。",
+    "refs": [
+      { "t": "Observability with OpenTelemetry（Agent SDK）", "u": "https://code.claude.com/docs/en/agent-sdk/observability" }
+    ]
+  },
+  {
+    "id": "d3-012",
+    "domain": "D3",
+    "topic": "API が実行するサーバーツールは API tracing でしか見えない",
+    "type": "single",
+    "scenario": "web search ツールと MCP connector を使う回答サービスで、Anthropic SDK の OpenTelemetry トレース（SDK tracing）を設定した。アプリのトレースの中に要求ごとの span は現れたが、1回の要求の中で API が web search を何回実行し、どこで時間を使ったのかが分からない。社内には SDK を使わず HTTP で直接 API を呼ぶクライアントもある。",
+    "code": "現在のトレース（SDK tracing のみ）\n  answer_question                    ← アプリの span\n  └ anthropic.messages.create (CLIENT)\n\n見えないもの: 要求内のモデル実行ごとの span、\n              web_search と MCP connector の道具の span",
+    "question": "可観測性の穴を埋める対応として最も適切なものはどれか。",
+    "choices": [
+      "SDK のコンテンツモードを `content` に変え、プロンプトと応答を span に含めて内部の処理を読み取る。",
+      "Console で API tracing の送信先を追加し、API が実行するサーバーツールやモデル実行の span も受け取る。",
+      "tool runner をやめて自前のループに書き換え、サーバーツールの実行時間を測る span を独自に作る。",
+      "Usage and Cost Analytics API を API キーごとに集計し、サーバーツールにかかった時間を推定する。"
+    ],
+    "answer": [1],
+    "why": [
+      "記録する中身が増えるだけで、API の内部で行われたモデル実行やサーバーツールの span は SDK 側からは出ません。",
+      "正解。API tracing は API 側が span を出すので、要求内のモデル実行、サーバーツール、MCP connector の道具まで見え、SDK を使わないクライアントも対象になります。",
+      "サーバーツールは API の内部で実行されるため、クライアント側のループをどう書いても実行の中身は計測できません。",
+      "使用量と費用の集計であって、要求の中のどこで時間を使ったかというトレースの情報は得られません。"
+    ],
+    "explanation": "Claude API の OpenTelemetry には、アプリの SDK が span を出す SDK tracing と、API 側が span を出して Console で設定した送信先に届ける API tracing があります。SDK tracing は Messages API の要求、トークン使用量、tool runner が実行するクライアント側の道具を対象とし、API tracing は要求内のモデル実行ごとの span、API が実行するサーバーツール、Managed Agents のターンまで含み、SDK を使わないクライアントもカバーします。両方を設定すると、同じ要求の SDK 側と API 側の span が1つのトレースにまとまります。API tracing の設定には Admin の権限が必要で、既定のコンテンツモードはメタデータのみです。span の配送はベストエフォートなので、API キーごとの使用量の把握には Usage and Cost Analytics API を使います。",
+    "takeaway": "サーバーツールやモデル実行の内訳は API tracing で見る。SDK tracing はクライアント側だけ。",
+    "diagram": {
+      "caption": "SDK tracing はアプリ側の span を、API tracing は API 内部のモデル実行とサーバーツールの span を出し、両方で1つのトレースになる。",
+      "svg": "<svg viewBox='0 0 640 215' role='img' aria-label='SDK tracing はアプリ側、API tracing は API 内部のモデル実行とサーバーツールを見せる'><defs><marker id='m-rp-d3-012' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='30' y='50' width='160' height='44' rx='8'/><text x='110' y='77' text-anchor='middle'>アプリと SDK</text><rect class='hlb' x='260' y='50' width='160' height='44' rx='8'/><text x='340' y='77' text-anchor='middle' class='b'>Claude API</text><rect class='box' x='225' y='130' width='110' height='36' rx='8'/><text x='280' y='153' text-anchor='middle'>モデル実行</text><rect class='box' x='350' y='130' width='120' height='36' rx='8'/><text x='410' y='153' text-anchor='middle'>サーバーツール</text><rect class='okb' x='500' y='50' width='120' height='44' rx='8'/><text x='560' y='77' text-anchor='middle'>収集先</text><line x1='190' y1='72' x2='256' y2='72' stroke='currentColor' marker-end='url(#m-rp-d3-012)'/><line x1='420' y1='72' x2='496' y2='72' stroke='currentColor' marker-end='url(#m-rp-d3-012)'/><line x1='320' y1='94' x2='285' y2='126' stroke='currentColor' marker-end='url(#m-rp-d3-012)'/><line x1='360' y1='94' x2='405' y2='126' stroke='currentColor' marker-end='url(#m-rp-d3-012)'/><text x='110' y='125' text-anchor='middle' class='s'>SDK tracing</text><text x='345' y='200' text-anchor='middle' class='hl-t'>API tracing（Console で設定）</text></svg>"
+    },
+    "refs": [
+      { "t": "OpenTelemetry tracing for the Claude API", "u": "https://platform.claude.com/docs/en/manage-claude/opentelemetry" }
+    ]
+  },
+  {
+    "id": "d3-013",
+    "domain": "D3",
+    "topic": "小さな知識ベースは検索基盤を作らず全文をキャッシュして渡す",
+    "type": "single",
+    "scenario": "法務部向けに社内規程の Q&A を作る。対象の規程類は合計で約12万トークンで、改定は月に1回程度である。開発チームは、ベクトル DB を使ったチャンク分割・埋め込み・検索のパイプラインを新たに構築する計画を出してきた。",
+    "question": "検索の方式として最も適切なものはどれか。",
+    "choices": [
+      "規程の全文をプロンプトに入れてプロンプトキャッシュを使い、検索基盤を作らずに全体を参照させる。",
+      "チャンク分割と埋め込みのパイプラインを構築し、質問ごとに類似度の高い断片だけを選んで渡す。",
+      "社内規程で Claude を追加学習させ、規程の内容をモデルの重みに覚え込ませてから回答させる。",
+      "質問ごとに Web 検索ツールを使わせ、公開されている情報から該当する規程の内容を調べさせる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。約20万トークン未満の知識ベースなら全文をプロンプトに入れられ、キャッシュで遅延と費用も抑えられます。検索の取りこぼしも起きません。",
+      "この規模では構築と運用の手間に見合わず、断片の取りこぼしという新しい失敗の原因まで持ち込みます。",
+      "月次の改定を反映するたびに作り直しが要り、回答の根拠となった条文も示しにくくなります。",
+      "社内規程は公開情報にないため、Web 検索では正しい根拠にたどり着けません。"
+    ],
+    "explanation": "Anthropic の Contextual Retrieval の記事は、知識ベースが約20万トークン（約500ページ）未満なら、RAG を使わずに全体をプロンプトに入れる方法を勧めています。プロンプトキャッシュを使えば、毎回同じ前置きを送っても遅延は2倍以上短く、費用は最大90%下がるとされています。月1回の改定なら、キャッシュされる前置きを差し替えるだけで反映できます。知識ベースがこの規模を大きく超えたときに初めて、チャンク分割と検索（できれば文脈付きの検索）を検討します。検索の仕組みは、データの規模と更新頻度に見合う最も単純なものから選ぶのが基本です。",
+    "takeaway": "約20万トークン未満の知識ベースは、RAG を作らず全文をキャッシュして渡す。",
+    "diagram": {
+      "caption": "知識ベースが約20万トークン未満なら全文をキャッシュして渡し、それ以上なら検索で絞り込む。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='知識ベースが小さければ全文をキャッシュ、大きければ検索で絞り込む'><defs><marker id='m-rp-d3-013' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='240' y='20' width='160' height='44' rx='8'/><text x='320' y='47' text-anchor='middle' class='b'>KB の大きさ</text><rect class='okb' x='60' y='130' width='220' height='44' rx='8'/><text x='170' y='157' text-anchor='middle'>全文をプロンプト＋キャッシュ</text><rect class='box' x='360' y='130' width='220' height='44' rx='8'/><text x='470' y='157' text-anchor='middle'>検索（RAG）で絞り込む</text><line x1='300' y1='64' x2='175' y2='126' stroke='currentColor' marker-end='url(#m-rp-d3-013)'/><line x1='340' y1='64' x2='465' y2='126' stroke='currentColor' marker-end='url(#m-rp-d3-013)'/><text x='110' y='100' text-anchor='middle' class='s'>約20万トークン未満</text><text x='530' y='100' text-anchor='middle' class='s'>それ以上</text></svg>"
+    },
+    "refs": [
+      { "t": "Introducing Contextual Retrieval", "u": "https://www.anthropic.com/engineering/contextual-retrieval" }
+    ]
+  },
+  {
+    "id": "d3-014",
+    "domain": "D3",
+    "topic": "文脈を失ったチャンクには文脈付きの索引とリランキングで対処する",
+    "type": "multi",
+    "scenario": "決算資料の Q&A を RAG で作っている。評価で回答漏れを調べると、正しい情報を含むチャンクが検索結果の上位に出てこない例が多かった。たとえば「前四半期比で売上が3%増加した」というチャンクには会社名も期間も書かれておらず、「A社の第2四半期の売上成長率は？」という質問と結び付かない。",
+    "question": "検索の取りこぼしを減らす対策を2つ選べ。",
+    "choices": [
+      "チャンクを1文単位まで細かく分け直し、1つのチャンクに含まれる話題の数を減らして一致を鋭くする。",
+      "取得件数を上位100件まで増やし、正しいチャンクが含まれる確率を上げてすべてをそのまま渡す。",
+      "文書全体を参照してチャンクごとの説明文を作り、先頭に付けてから埋め込みと BM25 索引を作る。",
+      "回答を生成するモデルを上位のモデルに替え、断片的な文脈からでも正しい答えを推測させる。",
+      "埋め込みと BM25 で広めに候補を集め、リランキングで関連の高い上位だけに絞ってから渡す。"
+    ],
+    "answer": [2, 4],
+    "why": [
+      "チャンクを細かくするほど会社名や期間といった周辺の文脈が失われ、今回の問題はむしろ悪化します。",
+      "無関係なチャンクが大量に混ざり、費用と遅延が増えるうえ、モデルが正しい情報を見落としやすくなります。",
+      "正解。Claude に文書全体を見せてチャンクの位置付けを短く書かせ、それを付けて索引を作ると、会社名や期間を含む質問と一致するようになります。",
+      "検索で取れていない情報は、生成するモデルを替えても使えません。原因は検索の段階にあります。",
+      "正解。広く集めた候補をリランキングで並べ直して上位だけを渡すと、取りこぼしと雑音の両方を減らせます。"
+    ],
+    "explanation": "従来の RAG では文書をチャンクに分けた時点で周辺の文脈が失われ、どの会社のいつの話かが分からないチャンクは質問と一致しにくくなります。Anthropic の Contextual Retrieval は、文書全体を参照して各チャンクの位置付けを説明する短い文を生成し、それをチャンクの先頭に付けてから埋め込み（Contextual Embeddings）と BM25 の索引（Contextual BM25）を作る方法です。記事の評価では、上位20件の検索失敗率が文脈付き埋め込みで35%、BM25 との併用で49%、さらにリランキングを加えると67%減りました。説明文の生成には文書をキャッシュして繰り返し参照させることで、費用を抑えられます。",
+    "takeaway": "チャンクに文脈を前置して索引を作り、リランキングで上位だけを渡す。",
+    "diagram": {
+      "caption": "チャンクに文書全体から作った説明文を前置して埋め込みと BM25 の索引を作り、リランキングで上位だけを渡す。",
+      "svg": "<svg viewBox='0 0 640 160' role='img' aria-label='チャンクに文脈を前置して索引を作り、リランキングで上位だけを渡す流れ'><defs><marker id='m-rp-d3-014' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='15' y='40' width='125' height='44' rx='8'/><text x='77' y='67' text-anchor='middle'>チャンク</text><rect class='hlb' x='170' y='40' width='125' height='44' rx='8'/><text x='232' y='67' text-anchor='middle' class='b'>文脈を前置</text><rect class='box' x='325' y='40' width='125' height='44' rx='8'/><text x='387' y='67' text-anchor='middle'>埋め込み＋BM25</text><rect class='hlb' x='480' y='40' width='125' height='44' rx='8'/><text x='542' y='67' text-anchor='middle' class='b'>リランク</text><line x1='140' y1='62' x2='166' y2='62' stroke='currentColor' marker-end='url(#m-rp-d3-014)'/><line x1='295' y1='62' x2='321' y2='62' stroke='currentColor' marker-end='url(#m-rp-d3-014)'/><line x1='450' y1='62' x2='476' y2='62' stroke='currentColor' marker-end='url(#m-rp-d3-014)'/><text x='232' y='115' text-anchor='middle' class='s'>Claude が文書全体を参照</text><text x='542' y='115' text-anchor='middle' class='s'>上位だけを渡す</text></svg>"
+    },
+    "refs": [
+      { "t": "Introducing Contextual Retrieval", "u": "https://www.anthropic.com/engineering/contextual-retrieval" }
+    ]
+  },
+  {
+    "id": "d3-015",
+    "domain": "D3",
+    "topic": "ローカルの stdio サーバーや resources は MCP connector でなく自前のクライアントで使う",
+    "type": "single",
+    "scenario": "社内の在庫 DB にアクセスする MCP サーバーが、アプリケーションサーバー上でローカルの stdio プロセスとして動いている。このサーバーは道具のほかに、在庫区分の定義を MCP の resources として提供している。チームは、Messages API の `mcp_servers` パラメーターでこのサーバーを使おうとしている。",
+    "question": "接続方式として最も適切なものはどれか。",
+    "choices": [
+      "stdio サーバーの起動コマンドを `mcp_servers` に登録し、API から直接ローカルのプロセスへ接続させる。",
+      "サーバーをインターネットに公開して `mcp_servers` で接続し、resources も connector 経由で読ませる。",
+      "アプリ内の MCP クライアントで接続し、SDK の MCP 補助関数で tools と resources を変換して渡す。",
+      "MCP の利用をやめて、在庫 DB の内容を毎回 system prompt に全件貼り付けてから参照させる。"
+    ],
+    "answer": [2],
+    "why": [
+      "MCP connector が接続できるのは HTTP で公開されたサーバーだけで、ローカルの stdio サーバーには直接つなげません。",
+      "MCP connector が扱えるのは道具の呼び出しだけで resources は使えません。社内 DB に届くサーバーを公開する危険も増します。",
+      "正解。アプリが自分で MCP クライアントとして接続し、SDK の補助関数で MCP の型を Claude API の型に変換すれば、stdio サーバーも resources も扱えます。",
+      "在庫 DB 全件を毎回送るのは費用と遅延がかさみ、文脈の上限にも当たります。道具で必要な分だけ取る利点も失います。"
+    ],
+    "explanation": "MCP connector は、Messages API が MCP クライアントの役割を代わりに担う仕組みですが、制約が2つあります。MCP の機能のうち道具の呼び出しだけに対応していること、そしてサーバーが HTTP（Streamable HTTP または SSE）で公開されている必要があり、ローカルの stdio サーバーには直接つなげないことです。公式ドキュメントは、ローカルのサーバー、MCP の prompts や resources、接続の細かな制御が必要な場合は、アプリ側で MCP クライアントを持ち、SDK のクライアント側 MCP 補助関数で型を変換する方法を案内しています。なお MCP connector は ZDR の対象外なので、データ保持の要件がある場合もこの判断に影響します。",
+    "takeaway": "公開 HTTP の道具だけなら MCP connector、ローカルや resources が要るなら自前のクライアント。",
+    "diagram": {
+      "caption": "公開 HTTP サーバーの道具は API が直接つなぎ、ローカルの stdio サーバーや resources はアプリの MCP クライアントが扱う。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='公開 HTTP の道具は MCP connector、ローカルの stdio と resources はアプリの MCP クライアントで扱う'><defs><marker id='m-rp-d3-015' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='260' y='30' width='140' height='44' rx='8'/><text x='330' y='57' text-anchor='middle'>Claude API</text><rect class='box' x='470' y='30' width='150' height='44' rx='8'/><text x='545' y='57' text-anchor='middle'>公開 HTTP MCP</text><rect class='hlb' x='40' y='130' width='140' height='44' rx='8'/><text x='110' y='157' text-anchor='middle' class='b'>アプリ</text><rect class='okb' x='260' y='130' width='150' height='44' rx='8'/><text x='335' y='157' text-anchor='middle'>MCP クライアント</text><rect class='box' x='470' y='130' width='150' height='44' rx='8'/><text x='545' y='157' text-anchor='middle'>社内 stdio MCP</text><line x1='110' y1='130' x2='256' y2='62' stroke='currentColor' marker-end='url(#m-rp-d3-015)'/><line x1='400' y1='52' x2='466' y2='52' stroke='currentColor' marker-end='url(#m-rp-d3-015)'/><line x1='180' y1='152' x2='256' y2='152' stroke='currentColor' marker-end='url(#m-rp-d3-015)'/><line x1='410' y1='152' x2='466' y2='152' stroke='currentColor' marker-end='url(#m-rp-d3-015)'/><text x='433' y='22' text-anchor='middle' class='s'>mcp_servers</text><text x='545' y='100' text-anchor='middle' class='s'>道具のみ・公開 HTTP</text><text x='438' y='198' text-anchor='middle' class='s'>tools と resources を変換</text></svg>"
+    },
+    "refs": [
+      { "t": "MCP connector", "u": "https://platform.claude.com/docs/en/agents-and-tools/mcp-connector" }
+    ]
+  },
+  {
+    "id": "d3-016",
+    "domain": "D3",
+    "topic": "チームで共有する MCP 設定は project スコープに置き、秘密は環境変数で展開する",
+    "type": "single",
+    "scenario": "30人の開発チームが、Claude Code から社内の課題管理 MCP サーバー（HTTP）を使っている。開発者はそれぞれ自分専用の API トークンを持っている。ある開発者が接続設定をチームに共有しようとして、自分のトークンを直書きした `.mcp.json` をリポジトリにコミットしてしまった。",
+    "code": "{\n  \"mcpServers\": {\n    \"tracker\": {\n      \"type\": \"http\",\n      \"url\": \"https://tracker.example.com/mcp\",\n      \"headers\": { \"Authorization\": \"Bearer tk_live_9f2c...\" }\n    }\n  }\n}",
+    "question": "流出したトークンを失効させたうえで、設定をチームで共有しつつ資格情報を守る方法として、最も適切なものはどれか。",
+    "choices": [
+      "各自が local スコープで同じサーバーを追加し、接続先と設定値はチームの手順書で共有する。",
+      "user スコープで登録した設定ファイルを書き出し、全員のホームディレクトリへ一斉に配布する。",
+      "`.mcp.json` にトークンを書いたまま、リポジトリの閲覧権限を開発チームのメンバーだけに限定して運用を続ける。",
+      "project スコープの `.mcp.json` で共有し、トークンは各自の環境変数から `${VAR}` で展開する。"
+    ],
+    "answer": [3],
+    "why": [
+      "動きはしますが、設定がバージョン管理で共有されず、手順書と各自の設定がずれていきます。共有の仕組みとしては弱い方法です。",
+      "user スコープの設定は各自の設定ファイルに入っており、配布すると個人の設定を上書きするうえ、誰かのトークンも一緒に配られかねません。",
+      "履歴に残ったトークンは閲覧者全員が使え、全員が1人の権限で動くことになります。利用者ごとの追跡もできません。",
+      "正解。接続設定は `.mcp.json` でバージョン管理して共有し、秘密は各自の環境変数から展開すれば、ファイルに資格情報が残りません。"
+    ],
+    "explanation": "Claude Code の MCP サーバーには local・project・user の3つのスコープがあり、project スコープはプロジェクト直下の `.mcp.json` に保存され、バージョン管理でチームに共有されます。`.mcp.json` では `command`、`args`、`env`、`url`、`headers` の中で `${VAR}` や `${VAR:-default}` の形の環境変数を展開できるため、接続先は共有しつつ資格情報は各自の環境から渡せます。なお Claude Code は、対話セッションでは project スコープのサーバーを使う前に承認を求めます。また `ANTHROPIC_API_KEY` などの Claude Code やクラウドの資格情報の変数は、リモートの `url` や `headers` では空として展開され、共有ファイルから外部へ送られないよう守られています。",
+    "takeaway": "MCP の接続設定は `.mcp.json` で共有し、秘密は `${VAR}` で各自の環境から渡す。",
+    "refs": [
+      { "t": "Connect Claude Code to tools via MCP", "u": "https://code.claude.com/docs/en/mcp" }
+    ]
+  },
+  {
+    "id": "d3-017",
+    "domain": "D3",
+    "topic": "道具が多いなら tool search で遅延読み込みし、頻用の数個は常時読み込む",
+    "type": "single",
+    "scenario": "社内業務エージェントが、GitHub・Slack・Jira・監視・CRM の5つの MCP サーバーの道具をすべて最初から読み込んでいる。道具を増やすたびに選択ミスが増え、毎回の入力も重くなった。担当者は tool search tool を試したが、エラーで失敗した。",
+    "code": "現状: 5サーバーの道具 計140個（定義だけで約5万トークン）\n評価: 道具の選択ミス率 18%（道具20個の時点では 3%）\n\n試した設定: 検索ツールを含むすべての道具に defer_loading: true\n→ 400 invalid_request_error\n   At least one tool must have defer_loading=false. All tools cannot be deferred.",
+    "question": "構成として最も適切なものはどれか。",
+    "choices": [
+      "検索ツール自体も含めたすべての道具に `defer_loading` を付け、初期の文脈を最小にして再送する。",
+      "検索ツールとよく使う3〜5個は常時読み込み、残りに `defer_loading` を付けて必要時に探させる。",
+      "道具の定義を system prompt の文章に書き写し、`tools` 配列から外して入力を軽くしておく。",
+      "要求ごとに使いそうなサーバーを事前に推測し、そのサーバーの道具だけを `tools` に入れて送る。"
+    ],
+    "answer": [1],
+    "why": [
+      "少なくとも1つ、通常は検索ツール自体を遅延させない必要があり、すべてを遅延させると同じ 400 エラーになります。",
+      "正解。初期の文脈には検索ツールと頻用の道具だけが入り、残りは検索で見つかった時点で定義が展開されます。選択の精度と文脈の消費の両方が改善します。",
+      "文章で書かれた定義は道具として呼び出せず、スキーマに沿った呼び出しも保証されません。文脈の消費も減りません。",
+      "複数のサーバーにまたがる仕事や推測の外れに弱く、どの道具が要るかの判断をアプリ側の規則に押し付けることになります。"
+    ],
+    "explanation": "道具の定義を全部最初に読み込むと、複数の MCP サーバーの構成では作業を始める前に数万トークンを消費し、道具が 30〜50 個を超えると Claude の道具選択の精度も下がります。tool search tool を使う場合も、すべての道具定義は毎回 `tools` 配列で送り、`defer_loading: true` を付けた道具だけが検索で見つかるまで文脈に入りません。少なくとも1つは遅延させない必要があり、公式ドキュメントはよく使う3〜5個を常時読み込むよう勧めています。MCP connector の道具なら、`mcp_toolset` の `default_config` でサーバー単位に `defer_loading` を設定できます。道具名をサービスごとの接頭辞でそろえ、説明に利用者の言葉を入れておくと、検索で見つかりやすくなります。",
+    "takeaway": "道具が多いなら tool search。検索ツールと頻用3〜5個は常時、残りは `defer_loading`。",
+    "diagram": {
+      "caption": "文脈には検索ツールとよく使う数個だけを置き、残りの道具は defer_loading で待機させて検索で見つかったときに読み込む。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='文脈には検索ツールと頻用の道具だけを置き、残りは検索で必要時に読み込む'><defs><marker id='m-rp-d3-017' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='frame' x='20' y='25' width='260' height='140' rx='10'/><text x='150' y='47' text-anchor='middle' class='s'>最初の文脈</text><rect class='hlb' x='40' y='60' width='220' height='36' rx='8'/><text x='150' y='83' text-anchor='middle' class='b'>検索ツール</text><rect class='okb' x='40' y='112' width='220' height='36' rx='8'/><text x='150' y='135' text-anchor='middle'>頻用の道具 3〜5個</text><rect class='ghost' x='380' y='60' width='240' height='88' rx='8'/><text x='500' y='96' text-anchor='middle'>残りの道具</text><text x='500' y='120' text-anchor='middle' class='s'>defer_loading</text><line x1='376' y1='104' x2='284' y2='104' stroke='currentColor' marker-end='url(#m-rp-d3-017)'/><text x='330' y='92' text-anchor='middle' class='s'>検索で読込</text></svg>"
+    },
+    "refs": [
+      { "t": "Tool search tool", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool" },
+      { "t": "MCP connector", "u": "https://platform.claude.com/docs/en/agents-and-tools/mcp-connector" }
+    ]
+  },
+  {
+    "id": "d3-018",
+    "domain": "D3",
+    "topic": "大きな中間データはコード実行で処理し、文脈には要点だけを返す",
+    "type": "single",
+    "scenario": "営業支援エージェントは、Google Drive の MCP サーバーから2時間分の商談の文字起こしを取得し、CRM の MCP サーバーの更新ツールにその全文を渡して商談記録に添付している。さらに、1万行の売上シートから条件に合う数行を探す処理もある。トレースでは文字起こしもシートも丸ごとモデルの文脈を通っており、トークン消費と遅延が大きい。安全に隔離されたコード実行環境は用意できる。",
+    "question": "文脈の消費を最も大きく減らす設計はどれか。",
+    "choices": [
+      "MCP サーバーをコードから呼べる API として見せ、実行環境内で取得・加工して要点だけを文脈に返させる。",
+      "より大きな文脈を扱えるモデルに替え、大きな中間結果もこれまでどおり文脈の中で受け渡させる。",
+      "道具の結果を毎回モデルに要約させてから次の道具に渡し、文脈に残る中間データの量を減らす。",
+      "すべての道具定義を最初にまとめて読み込んでおき、道具の検索や読み込みの往復を減らして全体の速度を上げる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。エージェントがコードで道具を呼べば、文字起こしは実行環境の中で Drive から CRM へ渡り、シートもコードで絞り込めます。モデルが見るのは結果の要点だけです。",
+      "文脈に入る量は減らず、トークン消費と遅延はそのまま残ります。上限に収まることと効率は別の問題です。",
+      "要約させるには一度全文を文脈に通す必要があり、CRM に添付すべき全文も失われます。",
+      "定義を最初に全部読み込むと文脈の消費はかえって増えます。必要な道具だけを読む段階的な開示と逆の方向です。"
+    ],
+    "explanation": "Anthropic の記事「Code execution with MCP」は、道具の定義を最初に全部読み込むことと、中間結果がそのたびにモデルを通ることの2つが、道具の多いエージェントの文脈を圧迫すると指摘しています。対策として、MCP サーバーをファイルシステム上のコードの API として見せ、エージェントは必要な道具のファイルだけを読み、コードの中でデータを取得・加工して必要な結果だけを返します。記事の例では、ある作業のトークン消費が約15万から約2,000に減りました。データを実行環境に留められるため、個人情報をモデルに見せない設計にもつなげられます。一方で、エージェントが書いたコードを動かすには、安全な隔離、資源の制限、監視が必要になり、その運用負荷と効果を比べて採用を決めます。",
+    "takeaway": "大きな中間データはコード実行の中で処理し、モデルの文脈には要点だけを返す。",
+    "diagram": {
+      "caption": "直接の道具呼び出しでは全文が文脈を通るが、コード実行では実行環境の中でデータを受け渡し、文脈には要点だけを返す。",
+      "svg": "<svg viewBox='0 0 640 225' role='img' aria-label='直接呼び出しでは全文が文脈を通り、コード実行では要点だけが文脈に返る'><defs><marker id='m-rp-d3-018' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='30' y='30' width='110' height='40' rx='8'/><text x='85' y='55' text-anchor='middle'>Drive</text><rect class='ngb' x='260' y='30' width='130' height='40' rx='8'/><text x='325' y='55' text-anchor='middle'>モデルの文脈</text><rect class='box' x='500' y='30' width='110' height='40' rx='8'/><text x='555' y='55' text-anchor='middle'>CRM</text><line x1='140' y1='50' x2='256' y2='50' stroke='currentColor' marker-end='url(#m-rp-d3-018)'/><line x1='390' y1='50' x2='496' y2='50' stroke='currentColor' marker-end='url(#m-rp-d3-018)'/><text x='325' y='92' text-anchor='middle' class='ng-t'>全文が文脈を通過</text><rect class='frame' x='30' y='112' width='580' height='70' rx='10'/><rect class='box' x='50' y='127' width='100' height='40' rx='8'/><text x='100' y='152' text-anchor='middle'>Drive</text><rect class='hlb' x='250' y='127' width='140' height='40' rx='8'/><text x='320' y='152' text-anchor='middle' class='b'>コードで加工</text><rect class='box' x='490' y='127' width='100' height='40' rx='8'/><text x='540' y='152' text-anchor='middle'>CRM</text><line x1='150' y1='147' x2='246' y2='147' stroke='currentColor' marker-end='url(#m-rp-d3-018)'/><line x1='390' y1='147' x2='486' y2='147' stroke='currentColor' marker-end='url(#m-rp-d3-018)'/><text x='320' y='208' text-anchor='middle' class='ok-t'>文脈には要点だけ返す</text></svg>"
+    },
+    "refs": [
+      { "t": "Code execution with MCP: Building more efficient agents", "u": "https://www.anthropic.com/engineering/code-execution-with-mcp" }
+    ]
+  },
+  {
+    "id": "d3-019",
+    "domain": "D3",
+    "topic": "月間上限による 429 は再試行せず、エラーコードで見分けて止める",
+    "type": "single",
+    "scenario": "夜間に問い合わせを要約するワーカーは、429 を受けると指数バックオフで再試行を続ける実装になっている。月末のある日から全要求が 429 になり、ワーカーは何時間も再試行を続けてキューがあふれ、同じ基盤の他のジョブまで遅れた。返ってきたエラーは次のとおりである。",
+    "code": "HTTP 429  （retry-after ヘッダーなし）\n{\n  \"type\": \"error\",\n  \"error\": {\n    \"type\": \"rate_limit_error\",\n    \"message\": \"You have reached your API usage limits: ...\",\n    \"details\": { \"error_code\": \"enforced_spend_limit_reached\" }\n  }\n}",
+    "question": "再発を防ぐ実装の変更として、最も適切なものはどれか。",
+    "choices": [
+      "再試行の上限回数を増やし、待ち時間を指数的に延ばして利用が再開されるまで粘り強く待たせる。",
+      "429 はすべて `retry-after` に従って再送し、ヘッダーがないときは固定の1秒間隔で再送する。",
+      "`error_code` で月間上限への到達を見分け、再試行をやめて処理の停止と管理者への通知に切り替える。",
+      "ワークスペースの上限を引き上げて配分し直し、組織の月間上限より多く使えるように設定を変える。"
+    ],
+    "answer": [2],
+    "why": [
+      "月間上限に達した 429 は、利用が再開されるまで何度送っても失敗します。待ち続けるほどキューと資源を占有します。",
+      "ヘッダーのない 429 を1秒ごとに送り直すと、失敗する要求を大量に生むだけで、状況はかえって悪化します。",
+      "正解。`enforced_spend_limit_reached` は再試行で解決しないので、すぐに止めて人に知らせ、上位 tier への引き上げなどの判断につなげます。",
+      "ワークスペースの上限は組織の上限の内側で配分するもので、組織の上限より多くは使えません。"
+    ],
+    "explanation": "429 の `rate_limit_error` には、毎分のレート制限、使用量の急増によるランプ制限、利用 tier の月間支出上限への到達など、性質の違う原因が含まれます。月間上限に達した場合は `retry-after` ヘッダーがなく、SDK の自動再試行を含めて、翌月 1日 00:00 UTC に再開するか上位の tier に移るまで失敗し続けます。Messages API では `error.details.error_code` が `enforced_spend_limit_reached`（月間上限）や `ramp_limit_exceeded`（ランプ制限）になるので、これで分岐して、待てば回復するものだけを再試行します。なお、組織やワークスペースで自分で設定した支出上限に達したときは、400 の `invalid_request_error` が返ります。",
+    "takeaway": "429 は原因で分岐する。`enforced_spend_limit_reached` は再試行せず、止めて知らせる。",
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" },
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d3-020",
+    "domain": "D3",
+    "topic": "長い生成はストリーミングで受け、ストリーム途中のエラーは自前で扱う",
+    "type": "multi",
+    "scenario": "利用者が待つ画面で長い技術文書を生成する機能があり、`max_tokens` を大きくした非ストリーミングの要求を送っている。社内ネットワーク経由のときに、応答を待つ途中で接続が切れて失敗することがある。試しにストリーミングに切り替えると切断は減ったが、まれに 200 の応答を受け取った後、ストリームの途中でエラーが届き、そのまま処理が失敗で終わっていた。SDK の自動再試行は既定のままである。",
+    "question": "信頼性を高める対策を2つ選べ。",
+    "choices": [
+      "長い生成はストリーミングで受け取り、接続が無通信のまま切られてしまう状況を避ける。",
+      "タイムアウトした要求を同じ設定のまま即座に再送し、成功するまで同期の呼び出しを繰り返す。",
+      "ストリームの途中で届くエラーは SDK が再試行しないため、自前で検知して再実行を判断する。",
+      "`max_tokens` を上限いっぱいまで上げ、出力が途中で切れて再実行が必要になる回数を減らす。",
+      "SDK の自動再試行に任せ、ストリームの途中のエラーについても追加の処理を書かずに済ませる。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。大きな `max_tokens` の非ストリーミング要求は、ネットワークが無通信の接続を切ると失敗します。ストリーミングなら途中でもデータが流れ続けます。",
+      "原因の無通信での切断はそのままなので同じ失敗を繰り返し、利用者の待ち時間と費用だけが増えます。",
+      "正解。200 の後にストリームの途中で届くエラーは通常のエラー処理の仕組みに乗らず、SDK も再試行しません。検知して再実行するかをアプリが決めます。",
+      "`max_tokens` を上げるほど非ストリーミングの要求は長くなり、切断の危険がかえって増えます。",
+      "SDK の自動再試行は HTTP のエラー応答などが対象で、ストリームの途中のエラーは再試行されません。"
+    ],
+    "explanation": "公式ドキュメントは、長時間かかる要求、特に10分を超えるものにはストリーミングか Message Batches API を使うよう勧めています。大きな `max_tokens` の非ストリーミング要求では、ネットワークが無通信の接続を一定時間で切ることがあり、応答を受け取れずに失敗します（SDK は非ストリーミング要求が10分を超えそうな場合に検査し、TCP keep-alive も設定します）。一方、ストリーミングでは 200 を返した後にエラーが起きることがあり、その場合は通常のエラー応答の仕組みに従わず、SDK も再試行しません。SDK の再試行は既定で2回までで、`x-should-retry` や `retry-after` に従い、なければ0.5〜8秒の指数バックオフで待ちます。",
+    "takeaway": "長い生成はストリーミングで。ストリーム途中のエラーは SDK が再試行しないので自前で扱う。",
+    "refs": [
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d3-021",
+    "domain": "D3",
+    "topic": "道具の入力の形式崩れは strict tool use でスキーマに制約する",
+    "type": "single",
+    "scenario": "在庫発注エージェントの `create_order` ツールで、まれに `quantity` が文字列で渡されたり、必須の `sku` が欠けたりして、下流の発注システムが例外を出している。現在はアプリ側で入力を検証し、誤りがあれば同じ要求を送り直している。",
+    "code": "受け取った tool_use の input（失敗例）\n{ \"quantity\": \"2\", \"warehouse\": \"TKY-1\" }\n\ninput_schema（抜粋）\n{\n  \"type\": \"object\",\n  \"properties\": {\n    \"sku\": { \"type\": \"string\" },\n    \"quantity\": { \"type\": \"integer\" },\n    \"warehouse\": { \"type\": \"string\" }\n  },\n  \"required\": [\"sku\", \"quantity\"]\n}",
+    "question": "形式の誤りを根本から防ぐ変更として、最も適切なものはどれか。",
+    "choices": [
+      "道具の説明文に「数量は整数、sku は必須」と強調して書き、形式の誤りが起きる頻度を下げる。",
+      "`tool_choice` で `create_order` を強制し、発注の場面では毎回必ずこの道具が呼ばれるようにする。",
+      "道具の定義に `strict: true` を付け、Claude が渡す入力をスキーマどおりに制約する。",
+      "受け取った入力の検証で誤りが見つかれば、正しい形式が出るまで同じ要求を何度でも送り直す。"
+    ],
+    "answer": [2],
+    "why": [
+      "説明の改善で頻度は下がり得ますが、型の不一致や必須項目の欠落が起きないことは保証されません。",
+      "呼ばれるかどうかを制御するだけで、渡される入力の形式は変わりません。",
+      "正解。strict tool use は文法で制約したサンプリングにより、`input` が `input_schema` に従うことと道具名が有効であることを保証します。",
+      "誤りは減らずに要求と待ち時間が増え、再送しても同じ誤りが出る可能性が残ります。"
+    ],
+    "explanation": "strict モードを使わない場合、Claude が `\"2\"` のように型の違う値を返したり、必須項目を省いたりして、呼び出し先が実行時エラーになることがあります。道具の定義のトップレベルに `strict: true` を付けると、文法で制約したサンプリング（grammar-constrained sampling）によって、`tool_use` の `input` が `input_schema` に必ず従います（公式の例ではスキーマに `additionalProperties: false` も指定しています）。公式ドキュメントは、検証と再試行のループが不要になり、規模が大きくても安定して動く点を利点に挙げています。使える JSON Schema の機能には制限があり、コンパイルされたスキーマは最終利用から最大24時間キャッシュされるので、スキーマに個人の健康情報などを書かないよう注意します。在庫の有無のような業務上の検証は、引き続きアプリ側で行います。",
+    "takeaway": "道具入力の型崩れは指示や再送でなく `strict: true` でスキーマに制約する。",
+    "refs": [
+      { "t": "Strict tool use", "u": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use" }
+    ]
+  }
+]

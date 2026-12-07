@@ -1,1 +1,246 @@
-[]
+[
+  {
+    "id": "d6-001",
+    "domain": "D6",
+    "topic": "要求の間隔が5分を超える負荷では1時間 TTL のキャッシュを使う",
+    "type": "single",
+    "scenario": "SaaS 企業の SRE が、テナントごとの製品マニュアル（約2万トークン）を system に置くサポート用 API の費用を調べている。prompt caching を有効にしたのに費用が下がらず、あるテナントの使用量ログは次のとおりだった。このテナントの要求の間隔は日中を通して8〜15分である。",
+    "code": "model=claude-opus-5-5\ncache_control={\"type\": \"ephemeral\"}  # system の末尾に1つ\n\ntime   input_tokens  cache_creation_input_tokens  cache_read_input_tokens\n10:02  310           20480                        0\n10:13  295           20480                        0\n10:21  330           20480                        0\n10:34  301           20480                        0",
+    "question": "費用を最も直接的に下げる変更はどれか。",
+    "choices": [
+      "breakpoint をユーザー発話の末尾に移し、毎回の要求で書き込む範囲を広げてキャッシュにヒットする可能性を上げる。",
+      "同じテナントの要求をまとめて並列に送り、最初の応答を待たずに1回の書き込みを全要求で共有させる。",
+      "`cache_control` に `\"ttl\": \"1h\"` を指定し、5分を超える間隔でも次の要求で読み取らせる。",
+      "`input_tokens` が小さいので prefix は既に読み取られていると判断し、設定を変えずに運用を続ける。"
+    ],
+    "answer": [2],
+    "why": [
+      "ユーザー発話は毎回変わるため、そこまで含めた prefix は次の要求と一致せず、書き込みが増えるだけです。",
+      "キャッシュは最初の応答が始まってから使えるようになるため、待たずに並列で送ると読み取れません。そもそもこのテナントの問題は要求の間隔の長さです。",
+      "正解。既定の5分 TTL では8〜15分の間隔の間に期限が切れ、毎回書き込みになっています。1時間 TTL なら次の要求で読み取れ、書き込みは2倍の単価でも数回の読み取りで元が取れます。",
+      "`input_tokens` は最後の breakpoint より後のトークン数です。`cache_read_input_tokens` が0で毎回 `cache_creation_input_tokens` が出ているので、読み取りは一度も起きていません。"
+    ],
+    "explanation": "ログでは毎回 `cache_creation_input_tokens` が20480で `cache_read_input_tokens` が0なので、書き込みばかりで読み取りが起きていません。既定のキャッシュの寿命は5分で、使われるたびに無料で延長されますが、要求の間隔が8〜15分だと次の要求の前に切れてしまいます。5分の書き込みは基本入力単価の1.25倍、1時間の書き込みは2倍なので、毎回書き込むだけの今の構成は、キャッシュを使わない場合より高くつきます。公式の料金表では、1時間の書き込みは2回読み取れば元が取れるとされています。間隔が5分より長いが1時間以内に繰り返し使う prefix には、`ttl` を `1h` にするのが直接の対策です。",
+    "takeaway": "要求の間隔が5分を超えるなら、usage の書き込みと読み取りを見て1時間 TTL に切り替える。",
+    "diagram": {
+      "caption": "5分 TTL では間隔の間に期限が切れて毎回書き込みになり、1時間 TTL では2回目以降が読み取りになる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='5分TTLでは毎回書き込み、1時間TTLでは2回目以降が読み取りになる'><defs><marker id='m-dp-d6-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='75' y='65' text-anchor='middle' class='b'>5分 TTL</text><rect class='box' x='150' y='40' width='140' height='40' rx='8'/><text x='220' y='65' text-anchor='middle'>10:02 書き込み</text><rect class='ghost' x='320' y='40' width='140' height='40' rx='8'/><text x='390' y='65' text-anchor='middle' class='s'>10:07 期限切れ</text><rect class='ngb' x='490' y='40' width='140' height='40' rx='8'/><text x='560' y='65' text-anchor='middle'>10:13 再び書き込み</text><line x1='290' y1='60' x2='318' y2='60' stroke='currentColor' marker-end='url(#m-dp-d6-001)'/><line x1='460' y1='60' x2='488' y2='60' stroke='currentColor' marker-end='url(#m-dp-d6-001)'/><text x='75' y='155' text-anchor='middle' class='b'>1時間 TTL</text><rect class='box' x='150' y='130' width='140' height='40' rx='8'/><text x='220' y='155' text-anchor='middle'>10:02 書き込み</text><rect class='okb' x='320' y='130' width='140' height='40' rx='8'/><text x='390' y='155' text-anchor='middle'>10:13 読み取り</text><rect class='okb' x='490' y='130' width='140' height='40' rx='8'/><text x='560' y='155' text-anchor='middle'>10:21 読み取り</text><line x1='290' y1='150' x2='318' y2='150' class='hl' stroke='currentColor' marker-end='url(#m-dp-d6-001)'/><line x1='460' y1='150' x2='488' y2='150' class='hl' stroke='currentColor' marker-end='url(#m-dp-d6-001)'/></svg>"
+    },
+    "refs": [
+      { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" },
+      { "t": "Pricing", "u": "https://platform.claude.com/docs/en/about-claude/pricing" }
+    ]
+  },
+  {
+    "id": "d6-002",
+    "domain": "D6",
+    "topic": "最小キャッシュ長に届かない breakpoint は黙って無視される",
+    "type": "single",
+    "scenario": "問い合わせ分類サービスの担当者が、費用削減のため system の方針に `cache_control` を付けた。エラーは一度も出ていないが請求額は変わらず、1日5万件の要求の使用量はすべて次のような値だった。回答例のブロックは全要求で同一で、問い合わせ本文だけが毎回変わる。",
+    "code": "model=claude-sonnet-5-5\nsystem:\n  [{type: text, text: <分類方針 約400トークン>,\n    cache_control: {type: ephemeral}}]\nmessages[0] (user):\n  [{type: text, text: <回答例30件 約6,000トークン（全要求で同一）>},\n   {type: text, text: <問い合わせ本文（毎回変わる）>}]\n\nusage: input_tokens=6690\n       cache_creation_input_tokens=0\n       cache_read_input_tokens=0",
+    "question": "最も適切な変更はどれか。",
+    "choices": [
+      "breakpoint を回答例のブロックへ移し、全要求で同一の約6,400トークンを prefix として書き込ませる。",
+      "分類方針に説明を書き足して512トークンを超えるまで増やし、方針の部分だけをキャッシュに書き込ませる。",
+      "問い合わせ本文のブロックにも `cache_control` を付け、毎回変わる部分まで含めた prefix をキャッシュに書き込ませる。",
+      "エラーが返らないのは API 側の不具合だと判断し、`request-id` を添えてサポートに調査を依頼する。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。prefix は breakpoint までのすべてなので、全要求で同一の最後のブロック（回答例）に置けば、方針と回答例の合計が最小長を超えて書き込まれ、以後は読み取りになります。",
+      "方針だけが最小長を超えても、毎回同じ約6,000トークンの回答例はキャッシュされないまま残り、削減はわずかです。",
+      "毎回変わる本文まで含めた prefix は次の要求と一致しないため、書き込みの費用が増えるだけで読み取りは起きません。",
+      "最小長に届かない要求はエラーを返さずキャッシュなしで処理される仕様で、不具合ではありません。"
+    ],
+    "explanation": "Claude Sonnet 5.5 でキャッシュできる prompt の最小長は512トークンで、それより短い prefix は `cache_control` を付けてもキャッシュされず、エラーも返りません。`cache_creation_input_tokens` と `cache_read_input_tokens` がともに0なら、キャッシュされていない合図です。ここでは breakpoint が約400トークンの system の末尾にあるため、prefix が最小長に届いていません。キャッシュの書き込みは breakpoint の位置でしか起きず、後ろにある同一の内容を自動で拾ってはくれないので、全要求で同一な最後のブロックに breakpoint を置くのが基本です。設定を変えたら usage の2つのフィールドで実際に書き込みと読み取りが起きているかを確かめます。",
+    "takeaway": "usage の書き込みと読み取りがともに0なら、breakpoint までの prefix が最小長に届いているかを疑う。",
+    "refs": [
+      { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+    ]
+  },
+  {
+    "id": "d6-003",
+    "domain": "D6",
+    "topic": "夜間の大量分類を Batch API・1時間キャッシュ・effort で安くする",
+    "type": "multi",
+    "scenario": "保険会社のデータ基盤チームは、毎晩4万件の申請書を `claude-opus-5-5` で分類している。全件に共通の審査ガイドライン（約3万トークン）を先頭に置き、通常の Messages API を順番に呼んでいる。結果は翌朝9時までにそろえばよい。effort は指定しておらず、申請書ごとの判断は単純なラベル付けである。",
+    "question": "品質を保ちながら費用を下げる施策として適切なものを2つ選べ。",
+    "choices": [
+      "Message Batches API に移し、共通のガイドラインに1時間の `cache_control` を付けて非同期で処理させる。",
+      "バッチの各要求に `speed: \"fast\"` を付けて処理を早く終わらせ、5分キャッシュの期限切れを避けさせる。",
+      "バッチの先頭に `max_tokens: 0` の pre-warm 要求を入れ、残りの全件がキャッシュを読めるように準備させる。",
+      "評価でラベルの品質が保たれることを確かめたうえで、`effort` を `low` に下げて出力トークンを減らす。",
+      "投入前に同期 API で5分キャッシュを書き込んでおき、バッチの全件でキャッシュの読み取りを保証させる。"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。Batch API は入力と出力の両方が50%引きで、キャッシュの割引と重ねられます。バッチは5分より長くかかりうるため、公式は共有部分に1時間キャッシュを使うよう勧めています。",
+      "fast mode は Batch API では使えず、仮に使えても割増料金のため費用削減の目的に反します。",
+      "`max_tokens: 0` の pre-warm はバッチ内では受け付けられません。バッチ中に書いた一時的なキャッシュは後続の前に切れやすいためです。",
+      "正解。effort は思考・本文・ツール呼び出しを含むすべての出力トークンに効き、`low` は単純な作業で最も速く安い設定です。評価で品質を確かめてから下げます。",
+      "バッチの要求は非同期・並行に処理されるため、キャッシュのヒットは保証されないベストエフォートです。5分 TTL では処理中に切れることもあります。"
+    ],
+    "explanation": "締め切りに余裕がある大量処理は、Message Batches API に移すのが最大の削減策です。料金は入力・出力とも半額で、prompt caching の倍率とも重ねられます。ただしバッチ内のキャッシュはベストエフォートで、ヒット率は通信パターンにより大きく変わるため、5分より長くかかることを見込んで共通部分に1時間キャッシュを付けます。単純なラベル付けなら effort を下げて出力トークンを減らすのも有効ですが、品質が保たれるかを自分の評価で確かめてから変えるのが前提です。fast mode や pre-warm はレイテンシ向けの機能で、どちらもバッチでは使えません。",
+    "takeaway": "締め切りに余裕がある大量処理は Batch API と1時間キャッシュを組み合わせ、effort は評価してから下げる。",
+    "refs": [
+      { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" },
+      { "t": "Pricing", "u": "https://platform.claude.com/docs/en/about-claude/pricing" },
+      { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" },
+      { "t": "Fast mode", "u": "https://platform.claude.com/docs/en/build-with-claude/fast-mode" }
+    ]
+  },
+  {
+    "id": "d6-004",
+    "domain": "D6",
+    "topic": "Haiku 5.5 は prompt が10万トークンを超えると全体が高い単価になる",
+    "type": "single",
+    "scenario": "社内検索アシスタントは `claude-haiku-5-5` で動いている。回答の網羅性を上げるため、検索で渡すチャンク数を40から60に増やしたところ、1件あたりの費用が約9倍になった。キャッシュの読み取り量は変更前後で同じである。",
+    "code": "model=claude-haiku-5-5\n               cache_read  cache_creation  input   output\n変更前（平均）  88,000      0               6,500   400\n変更後（平均）  88,000      0               19,800  410\n\n1件あたり費用   変更前 $0.0017  ->  変更後 $0.0153",
+    "question": "この費用増の説明と対策として最も適切なものはどれか。",
+    "choices": [
+      "キャッシュ読み取りは prompt の長さに数えないため、増えた非キャッシュ入力の分だけ費用が比例して増えたとみる。",
+      "合計の入力が10万トークンを超えて高い単価が要求全体に適用されたため、渡すチャンクを絞って閾値の下に収める。",
+      "キャッシュの読み取りが不安定になったと判断し、TTL を1時間に延ばして書き込みの回数を減らし安定させる。",
+      "出力トークンが増えたことが主因とみて `max_tokens` を下げ、回答を短く打ち切らせることで費用を元に戻す。"
+    ],
+    "answer": [1],
+    "why": [
+      "prompt の長さには読み取りと書き込みを含むすべての入力が数えられます。比例増なら約2倍にとどまり、約9倍の説明になりません。",
+      "正解。変更後の合計入力は107,800トークンで、10万を超えた要求はキャッシュ読み取りを含めて高い単価になります。閾値の下に収めれば元の単価に戻ります。",
+      "読み取り量は変更前後で同じで、書き込みも発生していないため、キャッシュは原因ではありません。",
+      "出力は400から410に増えただけで、費用の増加をほとんど説明しません。打ち切りは回答の品質を損ないます。"
+    ],
+    "explanation": "Claude Haiku 5.5 は prompt の長さで料金が変わり、10万トークンを超える要求では入力・出力・キャッシュの単価がすべて高い側になります。prompt の長さにはキャッシュの読み取りと書き込みも含まれ、一部がキャッシュヒットでも要求全体が高い単価で計算されます。変更前は合計94,900トークンで閾値の下、変更後は107,800トークンで上に出たため、トークン数の増え方以上に費用が跳ねました。対策は、渡すチャンクを選別して閾値の下に収めるか、閾値を超える長い文脈が本当に必要なら単価の段差を含めて他のモデルとも比べることです。費用の監視では、合計入力トークンの分布を閾値と並べて見ておくと、この種の変化に早く気づけます。",
+    "takeaway": "Haiku 5.5 では、キャッシュ分を含む合計入力が10万トークンを超えると要求全体が高い単価になる。",
+    "diagram": {
+      "caption": "キャッシュ読み取りを含む合計入力が10万トークンの閾値を超えると、要求全体が高い単価になる。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='合計入力が10万トークンを超えた変更後の要求だけが高い単価になる'><text x='60' y='75' text-anchor='middle' class='b'>変更前</text><rect class='okb' x='120' y='50' width='380' height='40' rx='6'/><text x='310' y='75' text-anchor='middle'>合計 94,900（低い単価）</text><text x='60' y='135' text-anchor='middle' class='b'>変更後</text><rect class='ngb' x='120' y='110' width='431' height='40' rx='6'/><text x='335' y='135' text-anchor='middle'>合計 107,800（全体が高い単価）</text><line x1='520' y1='30' x2='520' y2='170' class='life' stroke='currentColor'/><text x='520' y='190' text-anchor='middle' class='hl-t'>100,000 トークン</text></svg>"
+    },
+    "refs": [
+      { "t": "Pricing", "u": "https://platform.claude.com/docs/en/about-claude/pricing" }
+    ]
+  },
+  {
+    "id": "d6-005",
+    "domain": "D6",
+    "topic": "fast mode は出力速度を上げるもので TTFT は縮めない",
+    "type": "single",
+    "scenario": "社内規程 Q&A の担当チームは、「最初の文字が出るまでが遅い」という苦情を受けて、ストリーミングで動かしている `claude-opus-5-5` の要求に `speed: \"fast\"` を付けた。1週間後のダッシュボードは次のとおりで、苦情は減っていない。要求はすべて、毎回同じ規程文書（約5万トークン）を先頭に含む。",
+    "code": "                   変更前      変更後\nTTFT p50           2.9s        2.8s\n出力速度 p50       1.0x        2.3x\n応答完了まで p50   14.1s       7.2s\nusage.speed        standard    fast\n\nusage（変更後の典型）:\n  input_tokens=52,140  cache_creation_input_tokens=0\n  cache_read_input_tokens=0",
+    "question": "苦情に対して最も適切な次の手はどれか。",
+    "choices": [
+      "fast mode の効果がまだ出ていないとみて、`fast-mode-2026-02-01` ベータヘッダーを付けて TTFT も縮めさせる。",
+      "fast mode をやめて Message Batches API に移し、規程文書を含む要求をまとめて処理して待ち時間をならす。",
+      "ストリーミングを無効にして応答全体を一度に受け取り、画面の描画回数を減らすことで体感の遅さを抑える。",
+      "毎回同じ規程文書の末尾に `cache_control` を付け、先頭約5万トークンの処理をキャッシュの読み取りに置き換える。"
+    ],
+    "answer": [3],
+    "why": [
+      "ベータヘッダーが必要なのは Claude Opus 5 だけです。fast mode の効果は出力速度に集中しており、ヘッダーを足しても TTFT は縮みません。",
+      "Batch API は非同期処理で、結果が返るまでの時間はむしろ長くなります。対話の Q&A には合いません。",
+      "ストリーミングをやめると、最初の文字が見えるのは応答全体が終わった後になり、体感の待ち時間はかえって伸びます。",
+      "正解。usage を見ると毎回5万トークン超を一から処理しています。prompt caching は繰り返す prefix の処理を省き、費用とレイテンシの両方を下げます。"
+    ],
+    "explanation": "fast mode は同じモデルを速い推論構成で動かし、出力トークン毎秒（OTPS）を最大2.5倍に上げるもので、効果は TTFT ではなく出力速度に集中します。ダッシュボードでも出力速度と応答完了までの時間は改善した一方、TTFT はほぼ変わっていません。TTFT には入力の処理時間が効き、ここでは毎回同じ規程文書を一から処理していることが usage から読み取れます。公式ドキュメントは prompt caching を費用とレイテンシを下げる仕組みとしており、繰り返す prefix をキャッシュするのが TTFT への直接の打ち手です。fast mode は割増料金なので、TTFT が目的なら効果を測ってから続けるかを判断します。",
+    "takeaway": "TTFT を縮めたいなら入力側（キャッシュ・prompt の長さ）を見直し、fast mode は出力速度の改善に使う。",
+    "refs": [
+      { "t": "Fast mode", "u": "https://platform.claude.com/docs/en/build-with-claude/fast-mode" },
+      { "t": "Reducing latency", "u": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-latency" },
+      { "t": "Pricing", "u": "https://platform.claude.com/docs/en/about-claude/pricing" }
+    ]
+  },
+  {
+    "id": "d6-006",
+    "domain": "D6",
+    "topic": "fast mode から標準速度への切り替えはキャッシュミスになる",
+    "type": "single",
+    "scenario": "コーディング支援サービスは `claude-opus-5-5` の fast mode を使い、レート制限に当たったら標準速度へ即座に切り替える実装にした。ピーク時に費用と TTFT が跳ね上がったため、SRE が該当時間帯のログを抜き出した。",
+    "code": "client = Anthropic(max_retries=0)\ntry:\n    r = client.messages.create(**params, speed=\"fast\")\nexcept anthropic.RateLimitError:\n    r = client.messages.create(**params)   # speed を外して即座に再送\n\n12:00:01 speed=fast     cache_read=48,200 cache_creation=0      TTFT 0.9s\n12:00:03 429 rate_limit_error (fast)  retry-after: 1\n12:00:03 speed=standard cache_read=0      cache_creation=48,200 TTFT 3.4s\n12:00:09 429 rate_limit_error (fast)  retry-after: 1\n12:00:09 speed=standard cache_read=48,200 cache_creation=0      TTFT 1.6s",
+    "question": "最も適切な変更はどれか。",
+    "choices": [
+      "速度ごとにキャッシュが分かれるため、短い `retry-after` には fast のまま従って再試行し、切り替えは長い待ちに限る。",
+      "429 のときは `speed` を外したうえで同じ要求に `cache_control` を付け直し、fast 側のキャッシュを標準速度で共有させる。",
+      "fast と標準速度の両方へ同じ要求を同時に送り、先に返った応答を採用することでピーク時の待ち時間を最小にする。",
+      "fast mode の 429 を標準のレート制限の超過とみなし、組織の Messages API のレート制限の引き上げを申請する。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。速度の異なる要求はキャッシュされた prefix を共有しないため、切り替えるたびに書き込みが発生します。fast mode の制限は連続的に回復し `retry-after` も短いので、待って fast のまま送るほうが安く速くなります。",
+      "`cache_control` を付け直しても、速度の異なる要求の間でキャッシュは共有されません。標準速度側で新しく書き込むだけです。",
+      "同じ要求を2回送ると、両方の入力と出力に課金されます。さらに標準速度側でもキャッシュの書き込みが起きます。",
+      "fast mode には標準とは別の専用のレート制限があり、標準の上限を上げても fast の 429 は減りません。"
+    ],
+    "explanation": "公式ドキュメントは、fast mode から標準速度へのフォールバックはキャッシュミスになり、速度の違う要求は prefix を共有しないと明記しています。ログでも、切り替えた最初の標準要求で48,200トークンが書き込まれ、TTFT も悪化しています。fast mode の 429 には `retry-after` が付き、制限は連続的に回復するため待ち時間は通常短く、SDK も既定でこれに従って再試行します。長いキャッシュ済み prefix を持つ負荷では、短い待ちは fast のまま再試行し、長く待つ場合に限って切り替えるほうが合理的です。fast mode の制限は専用なので、残量は `anthropic-fast-*` のヘッダーで監視します。",
+    "takeaway": "速度を切り替えるとキャッシュを失うので、fast の 429 は短い待ちなら fast のまま再試行する。",
+    "diagram": {
+      "caption": "fast と標準速度は別々のキャッシュを持つため、切り替えた最初の要求は書き込みになる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='fastと標準速度はキャッシュを共有しないので切り替えると書き込みになる'><defs><marker id='m-dp-d6-006' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='40' width='200' height='40' rx='8'/><text x='120' y='65' text-anchor='middle'>speed=fast の要求</text><rect class='okb' x='400' y='40' width='220' height='40' rx='8'/><text x='510' y='65' text-anchor='middle'>fast 用キャッシュ（読取）</text><rect class='hlb' x='20' y='130' width='200' height='40' rx='8'/><text x='120' y='155' text-anchor='middle'>429 後に standard</text><rect class='ngb' x='400' y='130' width='220' height='40' rx='8'/><text x='510' y='155' text-anchor='middle'>standard 用（新規書込）</text><line x1='220' y1='60' x2='398' y2='60' stroke='currentColor' marker-end='url(#m-dp-d6-006)'/><line x1='220' y1='150' x2='398' y2='150' class='hl' stroke='currentColor' marker-end='url(#m-dp-d6-006)'/><text x='510' y='112' text-anchor='middle' class='s'>速度ごとに別のキャッシュ</text></svg>"
+    },
+    "refs": [
+      { "t": "Fast mode", "u": "https://platform.claude.com/docs/en/build-with-claude/fast-mode" },
+      { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+    ]
+  },
+  {
+    "id": "d6-007",
+    "domain": "D6",
+    "topic": "pre-warm の breakpoint は後続と共有するブロックに明示的に置く",
+    "type": "single",
+    "scenario": "音声アシスタントのチームは、セッション最初の質問の TTFT を縮めるため、アプリを開いた時点で `max_tokens: 0` の pre-warm 要求を送るようにした。pre-warm は成功しているが、直後の最初の質問は今もキャッシュを読めていない。effort と thinking の設定は本番要求と同じである。",
+    "code": "# アプリを開いたときに送る pre-warm 要求\n{\n  \"model\": \"claude-opus-5-5\",\n  \"max_tokens\": 0,\n  \"cache_control\": {\"type\": \"ephemeral\"},   # トップレベル（自動キャッシュ）\n  \"system\": [{\"type\": \"text\", \"text\": \"<製品マニュアル 約30,000トークン>\"}],\n  \"messages\": [{\"role\": \"user\", \"content\": \"warmup\"}]\n}\n\n# 20秒後の最初の質問（system は同一、user は実際の質問）\nusage: cache_read_input_tokens=0  cache_creation_input_tokens=30,040\nTTFT 4.1s",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "pre-warm の `max_tokens` を1にして最小限の出力を生成させ、キャッシュの書き込みが確実に終わるようにする。",
+      "自動キャッシュをやめ、system ブロックに明示的な `cache_control` を置いて共有部分を書き込ませる。",
+      "pre-warm に `stream: true` を付け、書き込みの完了前に届いた後続の要求でもキャッシュを読めるようにする。",
+      "pre-warm をアプリを開いた時点ではなく最初の質問と同時に並列で送り、書き込みと本番の要求を重ねる。"
+    ],
+    "answer": [1],
+    "why": [
+      "公式は旧来の `max_tokens: 1` より `max_tokens: 0` を勧めています。出力の有無ではなく breakpoint の位置が原因なので、直りません。",
+      "正解。自動キャッシュは最後のブロック（`warmup`）に breakpoint を置くため、その位置で書かれた entry は質問の違う後続と一致しません。共有する最後のブロックである system に明示的に置きます。",
+      "`max_tokens: 0` の pre-warm に `stream: true` を付けると `invalid_request_error` で拒否されます。",
+      "キャッシュは最初の応答が始まってから使えるようになるため、同時に送った本番の要求は読み取れません。"
+    ],
+    "explanation": "`max_tokens: 0` の pre-warm は、prompt を読み込んで `cache_control` の位置にキャッシュを書き、出力を生成せずに返ります。公式ドキュメントは、breakpoint をプレースホルダーのユーザー発話ではなく、後続の要求と共有する最後のブロック（多くは system やツール定義）に置き、自動キャッシュではなく明示的な breakpoint を使うよう求めています。自動キャッシュでは breakpoint が `warmup` の位置になり、system と `warmup` を合わせた prefix が書かれるため、実際の質問を持つ後続はこれを読めません。あわせて、pre-warm の thinking と effort の設定を後続と一致させること、5分 TTL なら少なくとも5分ごとに送り直すことも必要です。",
+    "takeaway": "pre-warm は `max_tokens: 0` で送り、明示的な breakpoint を後続と共有する最後のブロックに置く。",
+    "diagram": {
+      "caption": "breakpoint を system に置いたときだけ、pre-warm で書いた prefix が最初の質問の prefix と一致する。",
+      "svg": "<svg viewBox='0 0 640 240' role='img' aria-label='breakpointをsystemに置いた場合だけpre-warmのprefixが後続と一致する'><text x='60' y='65' text-anchor='middle' class='b'>自動</text><rect class='box' x='130' y='40' width='300' height='40' rx='6'/><text x='280' y='65' text-anchor='middle'>system（マニュアル）</text><rect class='ngb' x='450' y='40' width='170' height='40' rx='6'/><text x='535' y='65' text-anchor='middle'>warmup に BP</text><text x='60' y='125' text-anchor='middle' class='b'>明示</text><rect class='okb' x='130' y='100' width='300' height='40' rx='6'/><text x='280' y='125' text-anchor='middle'>system の末尾に BP</text><rect class='ghost' x='450' y='100' width='170' height='40' rx='6'/><text x='535' y='125' text-anchor='middle' class='s'>warmup</text><text x='60' y='205' text-anchor='middle' class='b'>本番</text><rect class='box' x='130' y='180' width='300' height='40' rx='6'/><text x='280' y='205' text-anchor='middle'>system（同一）</text><rect class='box' x='450' y='180' width='170' height='40' rx='6'/><text x='535' y='205' text-anchor='middle'>実際の質問</text><line x1='440' y1='90' x2='440' y2='230' class='life' stroke='currentColor'/><text x='280' y='165' text-anchor='middle' class='ok-t'>ここまでが一致</text></svg>"
+    },
+    "refs": [
+      { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+    ]
+  },
+  {
+    "id": "d6-008",
+    "domain": "D6",
+    "topic": "会話の途中でトップレベルの effort を変えるとキャッシュを失う",
+    "type": "multi",
+    "scenario": "サポートチャットは `claude-opus-5-5` で長い会話を処理し、prompt caching に頼っている。簡単なターンを速く返すため、分類器の判定でターンごとにトップレベルの `output_config.effort` を `low` と `high` に切り替え始めた。その後の週次メトリクスは次のとおりである。",
+    "code": "                         切り替え前   切り替え後\ncache_read の割合         85%          41%\nTTFT p50                 1.3s         2.2s\n入力費用（1会話あたり）    1.0x         2.6x\n\n# 切り替え後の実装\nparams[\"output_config\"] = {\"effort\": \"low\" if is_simple(turn) else \"high\"}",
+    "question": "キャッシュを保ったまま簡単な問い合わせを速く返す方法として適切なものを2つ選べ。",
+    "choices": [
+      "`thinking` を `disabled` に設定して思考を止め、effort を切り替えなくても全ターンの応答を速くする。",
+      "トップレベルの effort は会話中は固定し、ターンごとの変更は per-message の `output_config` で行う。",
+      "簡単なターンだけ `speed: \"fast\"` を付けて出力速度を上げ、effort の切り替えによるキャッシュミスを補う。",
+      "`max_tokens` を小さく設定し、思考と回答を早めに打ち切らせることで簡単なターンの応答時間をそろえる。",
+      "簡単な問い合わせは会話の開始時に Haiku 5.5 の `low` へ振り分け、会話の途中では effort を変えない。"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "Claude Opus 5.5 は adaptive thinking が常に有効で、`thinking: {\"type\": \"disabled\"}` を送るとどの effort でも 400 エラーになります。",
+      "正解。トップレベルの effort は描画される prompt に影響するため、要求ごとに変えるとキャッシュ済みの prefix が無効になりえます。Opus 5.5 は per-message の effort 変更に対応しており、こちらはキャッシュを保ちます。",
+      "速度の異なる要求はキャッシュを共有しないため、fast を混ぜるとキャッシュミスがさらに増えます。",
+      "`max_tokens` は出力を途中で打ち切る強制的な上限で、思考も含むため回答が欠けたり空になったりします。",
+      "正解。公式は effort を会話の中ではなくワークロードの間で変えるよう勧めています。会話の開始時に軽い経路へ振り分ければ、どの会話の中でもキャッシュは保たれます。"
+    ],
+    "explanation": "トップレベルの `output_config.effort` は要求全体に効き、描画される prompt の形を変えるため、要求ごとに変えると前のターンまでのキャッシュ済み prefix の全部または一部が無効になりえます。メトリクスで cache_read の割合が下がり、TTFT と入力費用が上がったのはこのためです。公式の推奨は、キャッシュに頼る会話の中ではトップレベルの effort を一定に保ち、変えたいときは対応モデルなら per-message の effort を使うこと、または会話単位・ワークロード単位で振り分けることです。Claude Opus 5.5 は per-message effort に対応しています。thinking の無効化や `max_tokens` の切り詰めは Opus 5.5 では使えないか品質を壊し、fast mode を混ぜるとキャッシュがさらに分かれます。",
+    "takeaway": "キャッシュに頼る会話ではトップレベルの effort を固定し、変えるなら per-message かワークロード単位で変える。",
+    "refs": [
+      { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" },
+      { "t": "Fast mode", "u": "https://platform.claude.com/docs/en/build-with-claude/fast-mode" },
+      { "t": "Reducing latency", "u": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-latency" }
+    ]
+  }
+]

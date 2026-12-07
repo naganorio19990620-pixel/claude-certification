@@ -1,1 +1,597 @@
-[]
+[
+  {
+    "id": "d2-001",
+    "domain": "D2",
+    "topic": "支出上限の 429 はレート制限と区別して再試行を止める",
+    "type": "single",
+    "scenario": "SRE チームが Messages API を呼ぶ夜間の集計ジョブを運用している。月初の深夜からジョブが 429 を受け続け、ワーカーが同じジョブを何十回も再投入しているとアラートが上がった。ワーカーのログは次のとおり。",
+    "code": "2026-11-30T02:10:03Z POST /v1/messages -> 429\n  retry-after: (なし)\n  {\"type\":\"error\",\n   \"error\":{\"type\":\"rate_limit_error\",\n            \"message\":\"You have reached your API usage limits: ...\",\n            \"details\":{\"error_code\":\"enforced_spend_limit_reached\"}},\n   \"request_id\":\"req_018Ee...\"}\n[worker] RateLimitError -> requeue (attempt 37) backoff=8s",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "指数バックオフの上限を延ばして再試行の間隔を広げ、制限が回復するのを待ちながらジョブを続行させる。",
+      "支出上限を示すエラーコードなら再試行をやめてジョブを止め、上限の引き上げを依頼する。",
+      "ワークスペースのレート制限を下げて毎分の送信量を抑え、レート制限に当たらない速度で処理を流し続ける。",
+      "要求を Message Batches API に移し、Messages API のレート制限とは別の枠で処理を続けさせる。"
+    ],
+    "answer": [1],
+    "why": [
+      "支出上限による 429 は時間がたっても回復せず、アクセスが再開するまで失敗し続けるため、待ち時間を延ばしても無駄な再試行が続くだけです。",
+      "正解。月次の支出上限に達した 429 は `retry-after` を持たず、`error.details.error_code` が `enforced_spend_limit_reached` になります。再試行を止めて通知し、上限の引き上げなどで対処します。",
+      "原因は毎分の量ではなく月の支出上限なので、送信速度を落としても 429 は解消しません。",
+      "支出上限に達すると API の利用そのものが止まるため、Batches API に移しても処理は再開できません。"
+    ],
+    "explanation": "429 の `rate_limit_error` には、レート制限、急増を抑えるランプ制限、利用ティアの月次支出上限など複数の原因があります。Messages API では `error.details.error_code` で原因を区別でき、支出上限なら `enforced_spend_limit_reached`、ランプ制限なら `ramp_limit_exceeded` です。支出上限の 429 には `retry-after` ヘッダーがなく、SDK の自動再試行も含めて、翌月のアクセス再開か上限の引き上げまで失敗し続けます。したがって 429 を一律に「待てば直る」と扱う再試行ロジックは危険で、エラーコードで分岐し、回復しない原因では早く止めて人に知らせる設計にします。送信速度の調整や別 API への移行は、原因がレート制限のときの対策です。",
+    "takeaway": "429 は `error_code` で原因を分け、支出上限なら再試行せず止めて知らせる。",
+    "diagram": {
+      "caption": "429 を受けたら error_code で原因を分け、原因ごとに再試行するか止めるかを決める。",
+      "svg": "<svg viewBox='0 0 640 210' role='img' aria-label='429 は error_code で支出上限・ランプ制限・通常のレート制限に分け、それぞれ別の対応をとる'><defs><marker id='m-dp-d2-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='87' width='130' height='36' rx='8'/><text x='85' y='110' text-anchor='middle'>429 を受信</text><rect class='hlb' x='190' y='87' width='170' height='36' rx='8'/><text x='275' y='110' text-anchor='middle'>error_code を確認</text><line x1='150' y1='105' x2='188' y2='105' stroke='currentColor' marker-end='url(#m-dp-d2-001)'/><rect class='okb' x='400' y='25' width='220' height='36' rx='8'/><text x='510' y='48' text-anchor='middle'>支出上限 → 止めて通知</text><rect class='box' x='400' y='87' width='220' height='36' rx='8'/><text x='510' y='110' text-anchor='middle'>ランプ → 段階的に増やす</text><rect class='box' x='400' y='149' width='220' height='36' rx='8'/><text x='510' y='172' text-anchor='middle'>通常 → retry-after 待ち</text><line x1='360' y1='105' x2='398' y2='43' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-001)'/><line x1='360' y1='105' x2='398' y2='105' stroke='currentColor' marker-end='url(#m-dp-d2-001)'/><line x1='360' y1='105' x2='398' y2='167' stroke='currentColor' marker-end='url(#m-dp-d2-001)'/><text x='510' y='202' text-anchor='middle' class='s'>支出上限の 429 には retry-after が無い</text></svg>"
+    },
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" },
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d2-002",
+    "domain": "D2",
+    "topic": "再試行を何層にも重ねると過負荷時に要求が増幅する",
+    "type": "single",
+    "scenario": "API で回答を生成するサービスで、広い範囲の 529 `overloaded_error` が起きた時間帯に、ユーザーの要求数は平常どおりなのに API への送信数が数十倍に跳ね上がり、復旧後もしばらくキューが詰まった。呼び出し部分のコードは次のとおり。",
+    "code": "client = anthropic.Anthropic(max_retries=5)        # SDK の再試行\n\n@retry(stop=stop_after_attempt(4), wait=wait_fixed(1))  # 自前の再試行\ndef generate(req):\n    return client.messages.create(**req)\n\n# キューワーカー: 例外で終わったジョブを最大 3 回まで再投入",
+    "question": "この問題を最も直接的に直す変更はどれか。",
+    "choices": [
+      "自前の再試行の待ち時間を 1 秒から 0.2 秒に縮め、過負荷が解けた直後に素早く成功させる。",
+      "SDK の `max_retries` を 10 に上げ、自前の再試行を減らしても成功するまで十分に粘れるようにする。",
+      "529 を受けたら別のワークスペースの API キーに切り替え、同じ要求をすぐに送り直させる。",
+      "再試行を SDK の1層にまとめ、回数の上限と `retry-after` などに従う待ちを SDK に任せる。"
+    ],
+    "answer": [3],
+    "why": [
+      "待ち時間を縮めると過負荷のさなかに送信がさらに集中し、増幅を悪化させます。",
+      "SDK の回数を上げても外側の2層の再試行が残る限り掛け算の増幅は続き、むしろ悪化します。",
+      "529 は API 全体の高負荷で起きるもので、ワークスペースを替えても過負荷は避けられず、送信が増えるだけです。",
+      "正解。SDK・関数・キューの3層がそれぞれ再試行すると試行回数が掛け算で増えます。再試行は1層に集約し、上限と待ちの指示に従わせます。"
+    ],
+    "explanation": "SDK は既定で失敗した要求を最大2回まで再試行し、`x-should-retry` ヘッダーがあればそれに従い、`retry-after` があればその秒数だけ待ち、なければ指数バックオフを使います。この例ではその外側に固定間隔の再試行と、キューの再投入が重なっており、1つのユーザー要求が最大で 6×4×4 回の送信になり得ます。過負荷のときに送信を増やすと、自分のサービスの回復も遅れます。再試行は1か所で、回数の上限、指数バックオフ、サーバーの指示（`retry-after`、`x-should-retry`）に従う形にまとめるのが基本です。キュー側は再試行ではなく、失敗したジョブを保留や通知に回す役割に絞ると見通しがよくなります。",
+    "takeaway": "再試行は1層に集約し、回数上限とサーバーの待ち指示に従わせる。",
+    "refs": [
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d2-003",
+    "domain": "D2",
+    "topic": "ストリーム途中のエラーを未完了として扱い再開する",
+    "type": "multi",
+    "scenario": "Python SDK のストリーミングで `claude-opus-5-5` に長いレポートを書かせている。混雑する時間帯に、途中まで届いた文章が「完成したレポート」として保存される事故が起きた。トレースと処理コードは次のとおり。",
+    "code": "HTTP 200  (stream start)\nevent: content_block_delta  ... (約 3,000 字ぶん)\nevent: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n# アプリ側\ntext = \"\"\ntry:\n    with client.messages.stream(**req) as s:\n        for chunk in s.text_stream:\n            text += chunk\nexcept anthropic.APIStatusError:\n    pass\nsave_report(text)   # 例外でも保存してしまう",
+    "question": "この障害への対応として適切なものを2つ選べ。",
+    "choices": [
+      "ストリーム途中のエラーは SDK が自動で再試行しないため、例外を捕まえて未完了として扱い自前で回復させる。",
+      "HTTP 200 で始まった応答は成功が確定しているため、受信済みの部分を完成した回答として保存してよい。",
+      "途中まで受け取った文章を assistant メッセージに置いて送り直し、Opus 5.5 にその続きから書かせる。",
+      "受信済みの文章を user メッセージに入れて続きを書くよう指示し、最後の text ブロックから再開させる。",
+      "途中で切れた tool_use ブロックの入力を保存しておき、再開時にそのブロックの続きから生成させる。"
+    ],
+    "answer": [0, 3],
+    "why": [
+      "正解。ストリームでは 200 の後でもエラーイベントが届くことがあり、SDK はストリーム内のエラーを再試行しません。例外を未完了として扱い、再試行か再開を自分で行います。",
+      "200 の後でも `overloaded_error` などのエラーイベントが届くので、200 は完了の保証になりません。",
+      "Claude 4.6 以降のモデルでは、部分的な応答を assistant メッセージに置く方法ではなく、user メッセージで続きを指示する方法を使います。",
+      "正解。Claude 4.6 以降では、受信済みの部分を user メッセージに入れて続きを指示します。再開できるのは最後の text ブロックからです。",
+      "tool_use と thinking のブロックは途中から回復できないため、切れたブロックの続きを生成させることはできません。"
+    ],
+    "explanation": "ストリーミングでは HTTP 200 を返した後に `event: error` が届くことがあり、通常の HTTP エラー処理には乗りません。SDK を使う場合はストリームが終了して例外になり、SDK はストリーム内のエラーを自動で再試行しません。回復の手順は、受信済みの内容を保存し、続きを求める新しい要求を作り、ストリームを再開する、の3段です。Claude 4.6 以降のモデルでは部分応答を assistant メッセージに置くのではなく、user メッセージに部分応答と「続きから書いて」という指示を入れます。tool_use や thinking のブロックは部分的に回復できないので、再開は最新の text ブロックからになります。",
+    "takeaway": "ストリーム途中のエラーは自前で検知し、4.6 以降は user メッセージで続きを指示して再開する。",
+    "diagram": {
+      "caption": "200 の後に届くエラーを未完了として扱い、受信済みの部分を user メッセージに入れて続きを書かせる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='ストリーム途中のエラーを検知し、受信済みの部分を保存して user メッセージで続きを依頼する'><defs><marker id='m-dp-d2-003' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='30' width='130' height='40' rx='8'/><text x='85' y='55' text-anchor='middle'>HTTP 200</text><rect class='box' x='180' y='30' width='130' height='40' rx='8'/><text x='245' y='55' text-anchor='middle'>text の差分</text><rect class='ngb' x='340' y='30' width='130' height='40' rx='8'/><text x='405' y='55' text-anchor='middle'>error イベント</text><rect class='hlb' x='500' y='30' width='120' height='40' rx='8'/><text x='560' y='55' text-anchor='middle'>未完了と判定</text><line x1='150' y1='50' x2='178' y2='50' stroke='currentColor' marker-end='url(#m-dp-d2-003)'/><line x1='310' y1='50' x2='338' y2='50' stroke='currentColor' marker-end='url(#m-dp-d2-003)'/><line x1='470' y1='50' x2='498' y2='50' stroke='currentColor' marker-end='url(#m-dp-d2-003)'/><rect class='box' x='340' y='120' width='280' height='40' rx='8'/><text x='480' y='145' text-anchor='middle'>受信済みの部分を保存</text><rect class='okb' x='20' y='120' width='290' height='40' rx='8'/><text x='165' y='145' text-anchor='middle'>user メッセージで続きを依頼</text><line x1='560' y1='70' x2='560' y2='118' stroke='currentColor' marker-end='url(#m-dp-d2-003)'/><line x1='340' y1='140' x2='312' y2='140' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-003)'/><text x='320' y='190' text-anchor='middle' class='s'>SDK はストリーム内のエラーを再試行しない</text></svg>"
+    },
+    "refs": [
+      { "t": "Streaming messages", "u": "https://platform.claude.com/docs/en/build-with-claude/streaming" },
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d2-004",
+    "domain": "D2",
+    "topic": "長時間の要求はストリーミングか Batches API で受ける",
+    "type": "single",
+    "scenario": "社内の文書変換サービスが、大きな `max_tokens` を指定した非ストリーミングの要求で長い変換結果を受け取っている。社内プロキシを経由する環境でだけ、十数分後に応答のないまま接続が切れる失敗が散発し、API 側の `request-id` も手元に残っていない。設定は次のとおり。",
+    "code": "client = anthropic.Anthropic()\nresp = client.messages.create(\n    model=\"claude-sonnet-5-5\",\n    max_tokens=64000,\n    messages=[{\"role\": \"user\", \"content\": convert_prompt}],\n)   # stream は使っていない",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "`max_tokens` を小さくして出力を短く切り、OTPM の消費も抑えて応答が早く返るようにする。",
+      "SDK の `max_retries` を増やし、接続が切れた要求を自動で何度も送り直させて成功率を上げる。",
+      "ストリーミングで受け取るか Message Batches API に移し、長く無通信になる接続をなくす。",
+      "クライアント側のタイムアウトを大きく延ばし、プロキシに切られても応答を待ち続けられるようにする。"
+    ],
+    "answer": [2],
+    "why": [
+      "`max_tokens` は OTPM の計算に使われず、小さくすると必要な変換結果が途中で切れるだけです。",
+      "切れる原因は無通信の接続をネットワーク機器が落とすことなので、送り直しても同じ所で切れ、待ち時間と費用が増えます。",
+      "正解。大きな `max_tokens` を使う長い要求は、ストリーミングで少しずつ受け取るか、結果をポーリングで取れる Batches API で処理するのが推奨です。",
+      "プロキシが無通信の接続を切ってしまう以上、クライアントが長く待っても応答は届きません。"
+    ],
+    "explanation": "長い出力を非ストリーミングで待つと、応答が返るまで接続上にデータが流れず、ネットワークによっては一定時間後に無通信の接続が切られます。公式ドキュメントは、ストリーミングか Message Batches API を使わずに大きな `max_tokens` を指定することを避けるよう勧めています。ストリーミングならイベントが継続的に届き、Batches API なら途切れない接続を前提にせず結果をポーリングで取得できます。直接 API を呼ぶ実装では TCP keep-alive の設定も影響を和らげます。なお OTPM は実際に生成されたトークンで数えられ、`max_tokens` は計算に入りません。",
+    "takeaway": "大きな `max_tokens` の長い要求は、ストリーミングか Batches API で受ける。",
+    "refs": [
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" },
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" }
+    ]
+  },
+  {
+    "id": "d2-005",
+    "domain": "D2",
+    "topic": "x-should-retry に従い、request-id を添えて調査する",
+    "type": "single",
+    "scenario": "ある決済チームは SDK を使わず、自前の HTTP クライアントで Messages API を呼んでいる。特定の要求で 500 が返り、自前のゲートウェイが一律に6回まで送り直した結果、遅延が大きく伸びた。ログは次のとおり。",
+    "code": "POST /v1/messages -> 500\n  x-should-retry: false\n  request-id: req_011CTq...\n  {\"type\":\"error\",\n   \"error\":{\"type\":\"api_error\",\"message\":\"Internal server error\"},\n   \"request_id\":\"req_011CTq...\"}\n[gateway-retry] attempt 2/6 -> 500\n[gateway-retry] attempt 3/6 -> 500",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "`x-should-retry` が false なら送り直さず、`request-id` を記録して続くならサポートに伝える。",
+      "500 は一時的な内部エラーなので、再試行回数を増やしてバックオフを短くし、成功するまで何度も送り続ける。",
+      "500 を 529 と同じ過負荷とみなし、別のモデルへ切り替えて同じ要求をすぐに送り直し応答を得る。",
+      "要求の形式に問題があるとみなし、パラメータを1つずつ外しながら原因の項目を絞り込んで要求を直す。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。500 の応答で `x-should-retry` が false なら再試行しません。続く場合は `request-id` を添えてサポートに連絡するのが公式の手順です。",
+      "サーバーが再試行しないよう指示しているので、回数を増やしても失敗が重なり遅延が伸びるだけです。",
+      "500 の `api_error` は内部エラーで、529 の過負荷とは別のものです。モデルを替えて送り直すのは原因に沿った対応ではありません。",
+      "要求の形式の問題は 400 の `invalid_request_error` で返ります。500 から要求の形式を疑うのは筋違いです。"
+    ],
+    "explanation": "500 `api_error` は Anthropic 側の予期しない内部エラーです。公式ドキュメントは、応答の `x-should-retry` ヘッダーが `false` なら再試行しないこと、続く場合は request ID を添えてサポートに連絡することを示しています。SDK は `x-should-retry` があればそれに従いますが、SDK を使わない実装では自分でこのヘッダーと `retry-after` を読み、バックオフと回数上限を実装する必要があります。すべての応答に `request-id` ヘッダーがあり、エラー本文の `request_id` と同じ値なので、成功時も含めてログに残しておくと調査が早くなります。",
+    "takeaway": "自前クライアントでは `x-should-retry` と `retry-after` を読み、`request-id` を必ず記録する。",
+    "refs": [
+      { "t": "Claude API errors", "u": "https://platform.claude.com/docs/en/api/errors" }
+    ]
+  },
+  {
+    "id": "d2-006",
+    "domain": "D2",
+    "topic": "ランプ制限の 429 は送信量を段階的に増やして避ける",
+    "type": "single",
+    "scenario": "数週間ほとんど使っていなかったモデルで、新しい定時ジョブが 9:00 に数千件の要求を数秒で一斉に送り始めた。Console の使用量グラフでは ITPM・OTPM とも上限よりかなり下なのに、開始直後から 429 が多発した。ログは次のとおり。",
+    "code": "09:00:04 POST /v1/messages -> 429\n  retry-after: 12\n  {\"type\":\"error\",\n   \"error\":{\"type\":\"rate_limit_error\",\n            \"message\":\"... ramp limit ... step ...\",\n            \"details\":{\"error_code\":\"ramp_limit_exceeded\"}}}\n09:00:04 同様の 429 が 1,240 件",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "Console から上位の利用ティアを申請して ITPM と OTPM の上限を上げ、同じ速度で一斉送信を続ける。",
+      "429 を受けた要求をすぐに並列で送り直し、枠が空いた瞬間に確保して処理の遅れを取り戻させる。",
+      "`retry-after` 以上待ち、成功する量で保ってから1分に1ステップ以内で送信量を段階的に増やす。",
+      "要求を複数のワークスペースに振り分け、ワークスペースごとの枠を使って一斉送信の量を確保する。"
+    ],
+    "answer": [2],
+    "why": [
+      "ランプ制限はレート制限より下でも急な増加に対してかかるため、上限を上げても一斉送信なら同じ 429 が起きます。",
+      "急増が原因なので、すぐに並列で送り直すとさらに急な増加になり、429 が増えるだけです。",
+      "正解。ランプ制限は直近のピークに1ステップを足した量までしか増やせません。`retry-after` を守り、送信を均等にならして段階的に増やします。",
+      "ランプ制限は組織単位で、組織全体の上限も常に適用されるため、ワークスペースを分けても急増の扱いは変わりません。"
+    ],
+    "explanation": "ランプ制限は、組織のモデルごとのトークン使用量が増える速さを抑える仕組みです。上限は最近の1分あたりの最大使用量に1ステップを足した値で、成功した使用量が増えるにつれて上がり、レート制限で頭打ちになります。しばらく使わないと下がるため、久しぶりに一斉送信するとレート制限より下でも 429 になり、`error.details.error_code` は `ramp_limit_exceeded` です。対処は `retry-after` 以上待つこと、成功する水準で保ってから1分に1ステップ以内で増やすこと、定時ジョブやまとめての処理は低い速度で始めて均等に流すことです。上限の引き上げや即時の再送は急増という原因を解消しません。",
+    "takeaway": "ランプ制限の 429 は、送信を均等にならして1分に1ステップずつ増やして避ける。",
+    "diagram": {
+      "caption": "ランプ制限は直近のピークに1ステップずつ足した階段状に上がり、一斉送信はそれを超えて 429 になる。",
+      "svg": "<svg viewBox='0 0 640 215' role='img' aria-label='ランプ制限は階段状に上がり、一斉送信は超えて 429 になるが、段階的に増やせば収まる'><line x1='50' y1='20' x2='50' y2='180' stroke='currentColor'/><line x1='50' y1='180' x2='620' y2='180' stroke='currentColor'/><line x1='50' y1='35' x2='620' y2='35' stroke='currentColor' class='life'/><text x='560' y='28' text-anchor='middle' class='s'>レート制限</text><polyline points='50,150 170,150 170,125 290,125 290,100 410,100 410,75 530,75 530,55 620,55' fill='none' stroke='currentColor' class='hl'/><text x='470' y='95' text-anchor='middle' class='hl-t'>ランプ制限</text><rect class='ngb' x='80' y='70' width='40' height='110'/><text x='100' y='130' text-anchor='middle' class='ng-t'>429</text><text x='100' y='62' text-anchor='middle'>一斉送信</text><rect class='okb' x='190' y='130' width='30' height='50'/><rect class='okb' x='310' y='105' width='30' height='75'/><rect class='okb' x='430' y='80' width='30' height='100'/><rect class='okb' x='550' y='60' width='30' height='120'/><text x='320' y='202' text-anchor='middle' class='ok-t'>1分に1ステップ以内で増やす</text><text x='590' y='202' text-anchor='middle' class='s'>時間</text></svg>"
+    },
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" }
+    ]
+  },
+  {
+    "id": "d2-007",
+    "domain": "D2",
+    "topic": "キャッシュ読み取りは ITPM に数えられない",
+    "type": "single",
+    "scenario": "約 15 万トークンの製品マニュアルを system に入れて質問に答えるサービスが、利用者の増加に伴って ITPM の 429 を頻繁に受けるようになった。要求の組み立てと、ある要求の `usage` は次のとおり。",
+    "code": "system = [\n  {\"type\": \"text\", \"text\": f\"現在時刻: {now_iso()}\"},      # 毎回変わる\n  {\"type\": \"text\", \"text\": MANUAL_150K,\n   \"cache_control\": {\"type\": \"ephemeral\"}},\n]\n\n# usage\n{\"input_tokens\": 64,\n \"cache_creation_input_tokens\": 150210,\n \"cache_read_input_tokens\": 0, ...}   # どの要求でも同様",
+    "question": "スループットを最も効果的に改善する変更はどれか。",
+    "choices": [
+      "マニュアルを Files API に一度だけ上げて `file_id` で参照させ、毎回の入力トークンを数えさせない。",
+      "時刻を cache breakpoint より後ろへ移して前方を毎回同一にし、マニュアルをキャッシュから読ませる。",
+      "`cache_control` に `ttl: \"1h\"` を指定し、キャッシュの寿命を延ばして書き込みの回数を減らさせる。",
+      "system のすべてのブロックに `cache_control` を付け、変化する時刻のブロックもキャッシュさせる。"
+    ],
+    "answer": [1],
+    "why": [
+      "ファイルを参照しても、その内容はモデルへの入力として処理されるので、入力トークンが ITPM から消えるわけではありません。",
+      "正解。毎回変わる時刻が前方にあるため、毎回キャッシュの書き込みになっています。変化する部分を後ろへ移せばキャッシュ読み取りになり、読み取りは ITPM に数えられません。",
+      "前方の時刻が毎回変わる限り一致する前方部分がないので、寿命を延ばしてもキャッシュには当たりません。",
+      "時刻のブロックは毎回内容が違うため、キャッシュしても次の要求では一致せず、後ろのマニュアルも読み取りになりません。"
+    ],
+    "explanation": "キャッシュは `tools` → `system` → `messages` の順の前方一致で、印を付けたブロックまでが 100% 同一でないと当たりません。この例では先頭の時刻が毎回変わるため、毎回 15 万トークンがキャッシュ書き込み（`cache_creation_input_tokens`）になり、書き込みは ITPM に数えられます。既定の ITPM は `input_tokens` と `cache_creation_input_tokens` だけを数え、`cache_read_input_tokens` は数えないので、変化する部分を最後の breakpoint より後ろへ移すとマニュアルが読み取りになり、同じ上限で処理できる量が大きく増えます。読み取りは料金も基本の入力単価より安くなります。キャッシュ率は Console の Usage ページで確認できます。",
+    "takeaway": "変化する内容は breakpoint の後ろへ置き、読み取りにして ITPM の枠を空ける。",
+    "diagram": {
+      "caption": "先頭の時刻が変わると毎回書き込みになり、後ろへ移せばマニュアルが読み取りになって ITPM に数えられない。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='時刻を先頭に置くと毎回キャッシュ書き込みになり、後ろへ移すとマニュアルが読み取りになる'><text x='20' y='35' class='b'>変更前</text><rect class='ngb' x='100' y='15' width='130' height='32' rx='6'/><text x='165' y='36' text-anchor='middle'>時刻（毎回変化）</text><rect class='box' x='240' y='15' width='250' height='32' rx='6'/><text x='365' y='36' text-anchor='middle'>マニュアル 15万トークン</text><text x='560' y='36' text-anchor='middle' class='ng-t'>毎回書き込み</text><text x='20' y='115' class='b'>変更後</text><rect class='okb' x='100' y='95' width='250' height='32' rx='6'/><text x='225' y='116' text-anchor='middle'>マニュアル 15万トークン</text><line x1='355' y1='88' x2='355' y2='134' stroke='currentColor' class='hl'/><rect class='box' x='360' y='95' width='130' height='32' rx='6'/><text x='425' y='116' text-anchor='middle'>時刻・質問</text><text x='560' y='116' text-anchor='middle' class='ok-t'>読み取り</text><text x='355' y='155' text-anchor='middle' class='hl-t'>cache breakpoint</text><text x='320' y='188' text-anchor='middle' class='s'>ITPM に数えるのは書き込みと breakpoint 後の入力だけ</text></svg>"
+    },
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" },
+      { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+    ]
+  },
+  {
+    "id": "d2-008",
+    "domain": "D2",
+    "topic": "レート制限の数え方を容量計画に正しく使う",
+    "type": "multi",
+    "scenario": "容量計画の見直しで、あるサービスの直近1週間の Console の指標を確認した。チームは処理量を倍にする計画を立てている。指標は次のとおり。",
+    "code": "model: claude-sonnet-5-5\nITPM limit                    : 2,000,000\npeak uncached input / min     : 1,950,000\ncache rate (input)            : 12%\nOTPM limit                    : 400,000\npeak output / min             : 210,000\navg max_tokens / avg output   : 32,000 / 900\ninference_geo                 : us と global を併用",
+    "question": "この見直しにおける理解として正しいものを2つ選べ。",
+    "choices": [
+      "制限は毎分の0秒に一斉にリセットされるため、分が切り替わった直後に要求をまとめて送ると効率がよい。",
+      "`cache_read_input_tokens` は ITPM に数えないため、キャッシュ率を上げると多く処理できる。",
+      "`max_tokens` を大きく取るほど OTPM の見積もりが増えるため、出力の上限は最小限まで絞っておくべきである。",
+      "ワークスペースごとの上限の合計が組織の上限を超えるよう設定すれば、組織全体の処理量を増やせる。",
+      "`inference_geo` の us と global は同じ枠を使うため、地域を分けても上限は増えない。"
+    ],
+    "answer": [1, 4],
+    "why": [
+      "API はトークンバケット方式で、容量は固定の時刻に戻るのではなく連続的に補充されます。短い間隔でも制限がかかるため、まとめて送ると 429 になりやすくなります。",
+      "正解。既定の ITPM はキャッシュされていない入力と書き込みだけを数えます。キャッシュ率 12% は改善の余地が大きく、上限に近い ITPM を下げられます。",
+      "OTPM は実際に生成されたトークンで数えられ、`max_tokens` は計算に入りません。上限を絞っても OTPM には効かず、出力が切れる危険だけが増えます。",
+      "ワークスペースの上限は組織の上限の内側で配分するもので、合計が上回っても組織全体の上限は常に適用されます。",
+      "正解。レート制限はすべての `inference_geo` の値で共有され、us と global は同じ枠から消費します。"
+    ],
+    "explanation": "Messages API のレート制限は RPM・ITPM・OTPM で測られ、トークンバケット方式で連続的に補充されます。60 RPM が毎秒1件として適用されることがあるように、短い間隔でも制限がかかり得ます。ITPM はキャッシュされていない入力と書き込みだけを数えるので、この指標ではキャッシュ率を上げることが倍増計画の最初の手段になります。OTPM は実際の出力だけで数え、`max_tokens` を大きくしても不利になりません。ワークスペースの上限や `inference_geo` の使い分けでは組織の枠は増えないため、足りなければ上位の上限を申請します。",
+    "takeaway": "ITPM はキャッシュ読み取りを数えず、OTPM は `max_tokens` を数えない。",
+    "refs": [
+      { "t": "Rate limits", "u": "https://platform.claude.com/docs/en/api/rate-limits" }
+    ]
+  },
+  {
+    "id": "d2-009",
+    "domain": "D2",
+    "topic": "バッチの結果は custom_id で要求と突き合わせる",
+    "type": "single",
+    "scenario": "数万件の文書の要約を Message Batches API で処理するようにしたところ、一部の要約が別の文書に紐づいて保存されているという報告が入った。結果を保存するコードは次のとおり。",
+    "code": "reqs = [{\"custom_id\": f\"doc-{d.id}\",\n         \"params\": build_params(d)} for d in docs]\nbatch = client.messages.batches.create(requests=reqs)\n# ... processing_status が ended になるまで待つ ...\nresults = list(client.messages.batches.results(batch.id))\nfor doc, r in zip(docs, results):\n    save_summary(doc.id, r.result.message.content[0].text)",
+    "question": "この問題を最も直接的に直す変更はどれか。",
+    "choices": [
+      "結果を受け取った順のまま保存せず、作成時刻の順に並べ替えてから文書の一覧と順番に対応づける。",
+      "1つのバッチに入れる要求の数を小さく分け、処理の並列度を下げて結果の順序の乱れを起きにくくする。",
+      "`results_url` から結果のファイル全体を一度にダウンロードし、ファイル内の行の順番で対応づける。",
+      "各結果の `custom_id` から文書 ID を取り出して保存先を決め、並び順には頼らない。"
+    ],
+    "answer": [3],
+    "why": [
+      "結果の順序は作成時の要求の順に一致する保証がなく、並べ替えの基準にできる順序もないため、ずれは解消しません。",
+      "バッチを小さくしても結果の順序が保証されるわけではなく、ずれが起きる可能性は残ります。",
+      "ダウンロードの方法を変えても、ファイル内の結果が要求の順に並ぶ保証はありません。",
+      "正解。バッチの結果は任意の順で返り、要求の順とは一致しないことがあります。要求と結果は必ず `custom_id` で突き合わせます。"
+    ],
+    "explanation": "Message Batches API は要求を並行して処理するため、結果は任意の順で返り、作成時の要求の順と一致しないことがあります。公式ドキュメントは、結果と要求を正しく対応づけるには常に `custom_id` を使うよう求めています。`custom_id` は要求ごとに一意で、英数字・ハイフン・アンダースコアの 1〜64 文字です。また結果には `succeeded` 以外に `errored`・`canceled`・`expired` があるので、`content[0].text` を読む前に結果の種類も確認します。結果は大きくなり得るため、一括ダウンロードではなくストリームで読み進めるのが推奨です。",
+    "takeaway": "バッチの結果は順序に頼らず、`custom_id` で要求と対応づける。",
+    "diagram": {
+      "caption": "結果は要求と違う順で返るため、並び順ではなく custom_id で対応づける。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='バッチの結果は要求と違う順で返るので custom_id で対応づける'><defs><marker id='m-dp-d2-009' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='110' y='25' text-anchor='middle' class='b'>要求の順</text><rect class='box' x='40' y='40' width='140' height='34' rx='6'/><text x='110' y='62' text-anchor='middle'>doc-1</text><rect class='box' x='40' y='90' width='140' height='34' rx='6'/><text x='110' y='112' text-anchor='middle'>doc-2</text><rect class='box' x='40' y='140' width='140' height='34' rx='6'/><text x='110' y='162' text-anchor='middle'>doc-3</text><text x='530' y='25' text-anchor='middle' class='b'>結果の順</text><rect class='okb' x='460' y='40' width='140' height='34' rx='6'/><text x='530' y='62' text-anchor='middle'>doc-2</text><rect class='okb' x='460' y='90' width='140' height='34' rx='6'/><text x='530' y='112' text-anchor='middle'>doc-3</text><rect class='okb' x='460' y='140' width='140' height='34' rx='6'/><text x='530' y='162' text-anchor='middle'>doc-1</text><line x1='180' y1='57' x2='458' y2='157' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-009)'/><line x1='180' y1='107' x2='458' y2='57' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-009)'/><line x1='180' y1='157' x2='458' y2='107' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-009)'/><text x='320' y='192' text-anchor='middle' class='hl-t'>custom_id で突き合わせる</text></svg>"
+    },
+    "refs": [
+      { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" }
+    ]
+  },
+  {
+    "id": "d2-010",
+    "domain": "D2",
+    "topic": "バッチの結果の種類ごとに後処理を分ける",
+    "type": "single",
+    "scenario": "8 万件の分類を毎晩 Message Batches API で処理している。ある夜のバッチが終わったとき、`request_counts` と errored の内訳は次のとおりだった。担当者は翌朝までに欠けた分を埋めたい。",
+    "code": "processing_status: ended\nrequest_counts:\n  succeeded: 78900\n  errored:     600   # invalid_request_error 580 / api_error 20\n  canceled:      0\n  expired:     500\n\n# invalid_request_error の例: \"max_tokens: 0 is not supported in a batch\"",
+    "question": "最も適切な後処理はどれか。",
+    "choices": [
+      "期限切れと内部エラーの要求は新しいバッチで送り直し、検証エラーの要求は内容を直してから送る。",
+      "errored と expired の要求もすでに課金されているため、費用を抑えるため送り直さず欠損として記録する。",
+      "8 万件すべてを新しいバッチで送り直し、成功済みの結果も上書きして取りこぼしが無いことを保証する。",
+      "invalid_request_error も一時的な失敗とみなし、同じ内容のまま次のバッチへまとめて送り直させる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。期限切れと内部エラーの要求は送り直せば成功し得ます。検証エラーは同じ内容では必ず失敗するので、要求を直してから送ります。",
+      "errored・canceled・expired の要求は課金されないため、費用を理由に欠損のままにする必要はありません。",
+      "成功した 78,900 件まで送り直すと、同じ処理に二重の費用がかかり、処理時間も無駄になります。",
+      "検証エラーは要求の形式の問題なので、同じ内容で送り直しても同じエラーになります。"
+    ],
+    "explanation": "バッチの結果は `succeeded`・`errored`・`canceled`・`expired` の4種類で、`succeeded` 以外は課金されません。`expired` は 24 時間の期限までにモデルへ送られなかった要求で、混雑時に増えることがあり、送り直せば処理されます。`errored` は無効な要求と内部エラーを含むので、エラーの種類で分け、内部エラーは送り直し、`invalid_request_error` は要求を直します。バッチの各要求の `params` は非同期に検証され、エラーはバッチ全体の処理が終わってから返るため、新しい要求の形は先に Messages API で1件試すのが推奨です。なお `max_tokens: 0` はバッチ内では使えません。",
+    "takeaway": "バッチの結果は種類で分け、期限切れと内部エラーは送り直し、検証エラーは直してから送る。",
+    "refs": [
+      { "t": "Batch processing", "u": "https://platform.claude.com/docs/en/build-with-claude/batch-processing" }
+    ]
+  },
+  {
+    "id": "d2-011",
+    "domain": "D2",
+    "topic": "mcp_tool_listing ブロックを読み飛ばし、履歴には残して返す",
+    "type": "single",
+    "scenario": "Messages API の MCP connector で社内 CRM の MCP サーバーを使うチャットボットがある。会話の途中でサーバーのツールが変わる影響を避けるため、ベータヘッダーを `mcp-client-2026-09-15` に切り替えたところ、本番で例外が出始めた。処理コードとエラーは次のとおり。",
+    "code": "resp = client.beta.messages.create(\n    betas=[\"mcp-client-2026-09-15\"], model=\"claude-opus-5-5\",\n    mcp_servers=[{\"type\": \"url\", \"name\": \"crm\", \"url\": CRM_URL,\n                  \"authorization_token\": token}],\n    tools=[{\"type\": \"mcp_toolset\", \"mcp_server_name\": \"crm\"}],\n    messages=history, max_tokens=2048)\nreply = resp.content[0].text\n\nAttributeError: ... object has no attribute 'text'\n# content[0].type == \"mcp_tool_listing\"",
+    "question": "最も適切な修正はどれか。",
+    "choices": [
+      "`mcp_tool_listing` を読み飛ばして本文を探し、履歴にはそのブロックを含めて変えずに返す。",
+      "ベータヘッダーを `mcp-client-2025-11-20` に戻し、ツール一覧の記録をやめて応答の先頭を従来の形に戻す。",
+      "履歴に戻す assistant メッセージから `mcp_tool_listing` を取り除き、次の要求の入力を軽くして送る。",
+      "要求のたびに `mcp_toolset` を作り直してサーバーに一覧を問い合わせ直させ、最新のツールで会話を続ける。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。新しいヘッダーでは、API がサーバーにツールを問い合わせた応答の先頭に `mcp_tool_listing` が付きます。読むときは飛ばし、履歴にはそのまま戻すと記録した一覧が以後も使われます。",
+      "例外は消えますが、切り替えた目的である「会話の途中でツール一覧を変えない」ことができなくなります。",
+      "このブロックを履歴から除くと、記録した一覧が使われず、次の要求で API が再びサーバーに問い合わせます。",
+      "毎回問い合わせ直すと、会話の途中でサーバー側の変更がそのまま入り込み、切り替えの目的に反します。"
+    ],
+    "explanation": "`mcp-client-2026-09-15` ヘッダーでは、API が応答を作る間に MCP サーバーへツール一覧を問い合わせると、応答の先頭にサーバーごとの `mcp_tool_listing` ブロックが入ります。公式ドキュメントは、`content[0]` を読むコードはこのブロックを飛ばすこと、assistant メッセージはこのブロックを含めて変えずに送り返し、同じヘッダーを送り続けることを求めています。そうすると以後の要求はサーバーに問い合わせ直さず、記録された一覧を使います。ブロックを除いたりヘッダーを戻したりすると、会話の途中でツールが変わり得る状態に戻ります。応答の先頭が本文だと決めつけないことは、ブロックの種類が増えても壊れない実装の基本です。",
+    "takeaway": "`mcp_tool_listing` は読むときに飛ばし、履歴には変えずに戻す。",
+    "refs": [
+      { "t": "MCP connector", "u": "https://platform.claude.com/docs/en/agents-and-tools/mcp-connector" }
+    ]
+  },
+  {
+    "id": "d2-012",
+    "domain": "D2",
+    "topic": "外部 MCP サーバーのツール一覧を固定し、変更はレビューを経て入れる",
+    "type": "single",
+    "scenario": "サポート用エージェントが、別チームが運営するチケット管理の MCP サーバーを Messages API の MCP connector で使っている。ある朝、こちらは何もデプロイしていないのに、エージェントが検索ツールに誤った引数を渡す失敗が急増した。調べると、運営チームが前夜にツールの説明と入力スキーマを書き換えていた。",
+    "question": "ツールの変更を自分たちのリリース手順でだけ取り込めるようにする方法として、最も適切なものはどれか。",
+    "choices": [
+      "`configs` で使うツールを名前で許可リストにし、許可したツールの定義が変わることもこれで防ぐ。",
+      "システムプロンプトに各ツールの使い方を詳しく書き、サーバー側の説明が変わっても挙動を保たせる。",
+      "記録した一覧を MCPToolset の `tools` に固定し、更新は差分レビュー後に反映する。",
+      "MCP サーバーの URL にバージョンを示す文字列を付けて送り、運営側に古い定義を返し続けてもらう。"
+    ],
+    "answer": [2],
+    "why": [
+      "許可リストはどのツールを有効にするかを名前で決めるだけで、有効なツールの説明や入力スキーマの変更は防げません。",
+      "プロンプトで補っても、モデルに渡るツール定義はサーバーの新しいものに変わるため、食い違いが残ります。",
+      "正解。`mcp-client-2026-09-15` では、`mcp_tool_listing` の `tools` を MCPToolset の `tools` に写すと API はサーバーに問い合わせず、その定義だけを使います。",
+      "URL によるバージョン指定は運営側の実装しだいで、API の機能として古い定義を保つ保証にはなりません。"
+    ],
+    "explanation": "MCP サーバーはいつでもツールを変えられるため、外部のサーバーに頼るエージェントは、こちらのデプロイなしに挙動が変わる危険を持ちます。`mcp-client-2026-09-15` ヘッダーでは、API が記録したツール一覧（`mcp_tool_listing` の `tools`）を MCPToolset の `tools` に写して固定でき、そのときは API がサーバーに一覧を問い合わせず、固定した定義に `default_config` と `configs` を当てたものだけを使います。一覧の更新は、新しい一覧との差分をレビューし、評価を通してから固定値を書き換える、という通常の変更管理に載せられます。`configs` の許可リストは有効にするツールを選ぶ仕組みで、定義の変更は止めません。",
+    "takeaway": "外部 MCP のツール定義は固定し、更新は差分レビューと評価を経て反映する。",
+    "diagram": {
+      "caption": "固定しない場合はサーバーの変更がそのまま届き、固定した場合はレビューを経た定義だけが使われる。",
+      "svg": "<svg viewBox='0 0 640 215' role='img' aria-label='ツール一覧を固定すると、サーバーの変更はレビューを経てからだけ取り込まれる'><defs><marker id='m-dp-d2-012' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='85' width='150' height='44' rx='8'/><text x='95' y='105' text-anchor='middle'>MCP サーバー</text><text x='95' y='122' text-anchor='middle' class='s'>定義が変わる</text><rect class='ngb' x='250' y='20' width='160' height='40' rx='8'/><text x='330' y='45' text-anchor='middle'>固定なし</text><rect class='box' x='250' y='150' width='160' height='40' rx='8'/><text x='330' y='175' text-anchor='middle'>差分レビュー</text><rect class='okb' x='460' y='150' width='160' height='40' rx='8'/><text x='540' y='175' text-anchor='middle'>固定した tools</text><rect class='hlb' x='460' y='20' width='160' height='40' rx='8'/><text x='540' y='45' text-anchor='middle'>Claude</text><line x1='170' y1='100' x2='248' y2='45' stroke='currentColor' marker-end='url(#m-dp-d2-012)'/><line x1='410' y1='40' x2='458' y2='40' stroke='currentColor' marker-end='url(#m-dp-d2-012)'/><text x='434' y='75' text-anchor='middle' class='ng-t'>そのまま</text><line x1='170' y1='115' x2='248' y2='170' stroke='currentColor' marker-end='url(#m-dp-d2-012)'/><line x1='410' y1='170' x2='458' y2='170' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-012)'/><line x1='540' y1='150' x2='540' y2='62' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-012)'/><text x='585' y='110' text-anchor='middle' class='ok-t'>これだけ</text></svg>"
+    },
+    "refs": [
+      { "t": "MCP connector", "u": "https://platform.claude.com/docs/en/agents-and-tools/mcp-connector" }
+    ]
+  },
+  {
+    "id": "d2-013",
+    "domain": "D2",
+    "topic": "Managed Agents の vault の認証情報は URL で照合される",
+    "type": "single",
+    "scenario": "Claude Managed Agents で動く社内エージェントが、チケット管理の MCP サーバーを使っている。サーバーの移設に合わせてエージェント定義の URL を新しいパスに更新したところ、セッション自体は作れて会話もできるが、チケット関連のツールが使えなくなった。設定とイベントは次のとおり。",
+    "code": "# エージェント定義\nmcp_servers: [{type: url, name: tickets,\n               url: https://mcp.example.com/v2/mcp}]\n\n# セッションに渡した vault の認証情報（更新していない）\n{type: static_bearer, mcp_server_url: https://mcp.example.com/mcp, ...}\n\n# セッションのイベント\nsession.error  type=mcp_authentication_failed_error  mcp_server_name=tickets",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "エージェント定義の `mcp_servers` にトークンを直接書き込み、vault を介さずに確実に認証させる。",
+      "vault の認証情報の `mcp_server_url` を新しいパスに合わせ、定義の URL と同じサーバーを指させる。",
+      "セッション作成時に MCP の接続を検証させる設定を有効にし、認証できないセッションを作らせない。",
+      "URL の末尾にスラッシュを付けて大文字と小文字もそろえ、正規化の違いで一致しない状態を解消する。"
+    ],
+    "answer": [1],
+    "why": [
+      "エージェント定義の段階では認証情報を渡さず、セッションが vault を参照する設計です。定義に秘密を入れると再利用する定義に秘密が残ります。",
+      "正解。認証情報は URL で照合され、パスが違うと一致しません。一致しないと認証なしで接続を試みるため、認証エラーになります。",
+      "セッションの作成では MCP の接続や認証情報は検証されず、そのような設定で失敗を事前に防ぐことはできません。",
+      "照合の前に末尾のスラッシュや大文字小文字、既定のポートは正規化されます。違いはパスなので、これでは一致しません。"
+    ],
+    "explanation": "Managed Agents では MCP の設定が2段に分かれ、エージェントの作成時にはサーバーの名前と URL だけを宣言し、セッションの作成時に vault を参照して認証情報を渡します。こうして再利用する定義から秘密を切り離します。vault の認証情報は `mcp_server_url` と定義の `url` で照合され、スキームとホストの大文字小文字、既定のポート、末尾のスラッシュは正規化されますが、パス・サブドメイン・既定以外のポートの違いは一致しません。一致しないと認証なしで接続を試み、`mcp_authentication_failed_error` の `session.error` が出ます。セッション作成では接続や認証情報を検証しないので、このイベントを監視して認証情報の更新などにつなげます。",
+    "takeaway": "MCP サーバーの URL を変えたら、vault の `mcp_server_url` も同じサーバーを指すよう更新する。",
+    "refs": [
+      { "t": "MCP connector (Managed Agents)", "u": "https://platform.claude.com/docs/en/managed-agents/mcp-connector" }
+    ]
+  },
+  {
+    "id": "d2-014",
+    "domain": "D2",
+    "topic": "非推奨モデルの使用を監査して退役日より前に移行する",
+    "type": "single",
+    "scenario": "月に1回だけ動く請求レポートのジョブが、12 月 1 日の実行で失敗した。ほかのサービスは数か月前に新しいモデルへ移行済みだったが、このジョブだけ古いモデル ID が残っていた。ログは次のとおり。",
+    "code": "2026-12-01T03:00:00Z monthly-billing-report\n  POST /v1/messages  model=claude-sonnet-4-5-20250929\n  -> 404 {\"type\":\"error\",\n          \"error\":{\"type\":\"not_found_error\", ...}}\n\n# モデルの状態: Retired（退役日 2026-11-30）",
+    "question": "再発を防ぐ手順として最も適切なものはどれか。",
+    "choices": [
+      "404 を受けたら同じ要求を自動で数回再試行する処理を入れ、一時的な不達として扱って回復させる。",
+      "モデル ID を日付なしの `claude-sonnet-4-5` に変え、最新版への自動の切り替えで以後の退役を避ける。",
+      "退役を知らせるメールを待つ運用にし、通知が届いたモデルを使うサービスだけを都度移行していく。",
+      "Console の使用量を API キーとモデル別に定期的に書き出し、非推奨モデルを退役日より前に移行する。"
+    ],
+    "answer": [3],
+    "why": [
+      "退役したモデルへの要求は失敗し続けるので、再試行しても回復しません。",
+      "退役には日付なしの同じモデルの ID も含まれます。また 4.6 世代以降は日付なしの ID もそれ自体が固定のスナップショットで、自動で新しいモデルに変わりません。",
+      "メールに頼るだけでは、まれにしか動かないジョブやクラウド経由の利用を見落としやすく、退役日に気づく運用になります。",
+      "正解。Console の Usage ページから使用量を書き出すと API キーとモデル別の内訳が分かり、残っている非推奨モデルの使用を退役日前に見つけて移行できます。"
+    ],
+    "explanation": "モデルは Active → Legacy → Deprecated → Retired と進み、退役したモデルへの要求は失敗します。Claude API では Messages API が 404 `not_found_error` を返します。公開モデルの退役は少なくとも 60 日前に告知され、該当モデルを使っている顧客にはメールも届きますが、月1回のジョブのように使用がまれなものは見落としやすくなります。公式ドキュメントは Console の Usage ページの Export で API キーとモデル別の使用量を確認し、非推奨モデルの使用を洗い出すことを勧めています。移行先は退役日よりかなり前に自分のタスクでテストし、退役日を待たずに置き換えるのが基本です。",
+    "takeaway": "使用量をモデル別に定期監査し、非推奨モデルは退役日より前に検証して置き換える。",
+    "diagram": {
+      "caption": "モデルは Active から Retired へ進み、Deprecated の間に移行と検証を終える必要がある。",
+      "svg": "<svg viewBox='0 0 640 180' role='img' aria-label='モデルのライフサイクルと、Deprecated の間に移行を終えるべきこと'><defs><marker id='m-dp-d2-014' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='40' width='120' height='40' rx='8'/><text x='80' y='65' text-anchor='middle'>Active</text><rect class='box' x='180' y='40' width='120' height='40' rx='8'/><text x='240' y='65' text-anchor='middle'>Legacy</text><rect class='hlb' x='340' y='40' width='120' height='40' rx='8'/><text x='400' y='65' text-anchor='middle'>Deprecated</text><rect class='ngb' x='500' y='40' width='120' height='40' rx='8'/><text x='560' y='65' text-anchor='middle'>Retired</text><line x1='140' y1='60' x2='178' y2='60' stroke='currentColor' marker-end='url(#m-dp-d2-014)'/><line x1='300' y1='60' x2='338' y2='60' stroke='currentColor' marker-end='url(#m-dp-d2-014)'/><line x1='460' y1='60' x2='498' y2='60' stroke='currentColor' marker-end='url(#m-dp-d2-014)'/><rect class='okb' x='290' y='110' width='220' height='36' rx='8'/><text x='400' y='133' text-anchor='middle'>使用を監査して移行・検証</text><line x1='400' y1='108' x2='400' y2='82' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-014)'/><text x='560' y='105' text-anchor='middle' class='ng-t'>要求は 404</text><text x='320' y='170' text-anchor='middle' class='s'>公開モデルの退役は少なくとも 60 日前に告知される</text></svg>"
+    },
+    "refs": [
+      { "t": "Model deprecations", "u": "https://platform.claude.com/docs/en/about-claude/model-deprecations" },
+      { "t": "Models overview", "u": "https://platform.claude.com/docs/en/about-claude/models/overview" }
+    ]
+  },
+  {
+    "id": "d2-015",
+    "domain": "D2",
+    "topic": "API バージョンの切り替えを段階的に検証する",
+    "type": "multi",
+    "scenario": "プラットフォームチームが、社内の全サービスで送る `anthropic-version` を 2023-06-01 から 2026-10-21 に上げる計画を立て、まずカナリア環境で一部のサービスだけを切り替えた。結果は次のとおり。",
+    "code": "canary (anthropic-version: 2026-10-21)\nsvc-summarize : 400 invalid_request_error  (... temperature ...)\n                # 要求に temperature: 0.2 を指定している\nsvc-chat      : 200\nsvc-qa        : 400 invalid_request_error  (... citations ...)\n                # 前回の応答の text ブロックを citations 付きのまま user に入れている",
+    "question": "この切り替えを進めるうえで適切な対応を2つ選べ。",
+    "choices": [
+      "`temperature` を既定値と同じ 1.0 にそろえて送り続ければ、新しいバージョンでも 400 は返らない。",
+      "新しいバージョンは後方互換を保証しないため、全サービスを同じ日に一斉に切り替えて差分を一度に吸収する。",
+      "`temperature` などのサンプリングの指定を要求から外し、出力の傾向はプロンプトで指示するよう書き換える。",
+      "user メッセージに戻す text ブロックから空でない `citations` を外し、必要な出典は別の形で渡すよう直す。",
+      "400 を返したサービスは古いバージョンのまま固定し、以後のモデル更新でもそのまま使えるとみなして放置する。"
+    ],
+    "answer": [2, 3],
+    "why": [
+      "2026-10-21 では `temperature`・`top_p`・`top_k` が削除され、値に関係なく送ると全モデルで 400 になります。",
+      "一斉に切り替えると問題の切り分けが難しくなり、影響も大きくなります。カナリアで直してから段階的に広げるのが安全です。",
+      "正解。このバージョンでサンプリングのパラメータは削除されたので、要求から外し、望む出力はプロンプトで導きます。",
+      "正解。このバージョンでは、user メッセージの text ブロックに空でない `citations` を付けると 400 になります。",
+      "古いバージョンでも Claude 4.7 以降のモデルでは既定以外のサンプリング値が 400 になるなど、モデルを更新する際に同じ問題に当たります。"
+    ],
+    "explanation": "API は `anthropic-version` ヘッダーでバージョンを決め、同じバージョンの中では既存の入出力パラメータが保たれます。一方で任意の入力や出力の値、ストリームのイベント種類などは追加され得るので、未知の値は無視して進む実装にしておきます。2026-10-21 では Messages API の `temperature`・`top_p`・`top_k` が削除されて全モデルで 400 になり、user メッセージの text ブロックに空でない `citations` を付けることや、assistant メッセージに `document` ブロックを直接置くことも 400 になります。切り替えはカナリアで失敗を洗い出し、要求を直してから段階的に広げるのが基本です。古いバージョンに留めても、新しいモデルでは同じ制約に当たることがあります。",
+    "takeaway": "API バージョンはカナリアで差分を洗い出し、要求を直してから段階的に上げる。",
+    "refs": [
+      { "t": "API versions", "u": "https://platform.claude.com/docs/en/api/versioning" },
+      { "t": "Model deprecations", "u": "https://platform.claude.com/docs/en/about-claude/model-deprecations" }
+    ]
+  },
+  {
+    "id": "d2-016",
+    "domain": "D2",
+    "topic": "文脈を失ったチャンクに文書全体からの文脈を前置する",
+    "type": "single",
+    "scenario": "数百社の決算資料を検索して答える RAG サービスで、特定の会社と期間を尋ねる質問に、別の会社や別の期間の数字で答える誤りが目立つ。資料は段落ごとにチャンクに分け、埋め込みで検索している。ある質問の検索結果は次のとおり。",
+    "code": "query: \"Acme 社の 2026 年 Q2 の売上成長率は？\"\ntop-3 retrieved:\n  0.82 \"前四半期比で売上は 3% 増加した。主因は...\"  (beta-corp-2026Q2.pdf)\n  0.80 \"前四半期比で売上は 5% 増加した。...\"        (acme-2025Q4.pdf)\n  0.79 \"売上の伸びは前年同期を上回った。\"           (acme-2026Q2.pdf)",
+    "question": "検索の精度を最も直接的に上げる変更はどれか。",
+    "choices": [
+      "チャンクをさらに小さく分けて数を増やし、1つのチャンクの話題を絞って埋め込みの精度を上げる。",
+      "各チャンクに文書全体から生成した短い文脈を前置し、そのうえで埋め込みと BM25 の索引を作る。",
+      "取り出す上位チャンクの数を 5 件に減らし、関係の薄いチャンクがモデルに渡らないようにする。",
+      "埋め込み検索をやめて BM25 のキーワード検索だけに切り替え、会社名の一致でチャンクを取らせる。"
+    ],
+    "answer": [1],
+    "why": [
+      "チャンクを細かくすると、会社名や期間といった文脈がさらに失われ、取り違えは増えやすくなります。",
+      "正解。チャンク単体には会社名や期間が書かれていないことが原因です。Contextual Retrieval のように文書全体から文脈を作って前置すると、正しいチャンクが取れるようになります。",
+      "正しいチャンクがそもそも上位に入っていないので、件数を減らしても取り違えは直りません。検証では 5 件より 20 件を渡すほうが良い結果でした。",
+      "チャンクに会社名が書かれていない以上、キーワード検索でも会社名では一致せず、取り違えは解消しません。"
+    ],
+    "explanation": "従来の RAG はチャンクに分ける時点で文脈が落ち、「売上は 3% 増加した」のような文がどの会社のいつの話か分からなくなります。Anthropic の Contextual Retrieval は、文書全体とチャンクを Claude に渡してチャンクの位置づけを短く書かせ、それを前置してから埋め込み（Contextual Embeddings）と BM25 の索引（Contextual BM25）を作る方法です。文書はプロンプトキャッシュに載せるので、チャンクごとに文書を送り直す費用を抑えられます。記事の検証では両者の組み合わせで上位 20 件の取りこぼしが 49% 減り、再ランキングを加えると 67% 減りました。チャンクの大きさや区切り、重なりも結果に影響するので、評価しながら調整します。",
+    "takeaway": "チャンクには文書全体から作った文脈を前置してから索引を作る。",
+    "diagram": {
+      "caption": "文書全体からチャンクごとの文脈を作って前置し、埋め込みと BM25 の両方で索引を作って再ランキングする。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='文書全体から作った文脈をチャンクに前置し、埋め込みと BM25 で索引を作り、再ランキングして上位を渡す'><defs><marker id='m-dp-d2-016' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='20' y='75' width='120' height='44' rx='8'/><text x='80' y='95' text-anchor='middle'>文書全体</text><text x='80' y='112' text-anchor='middle' class='s'>キャッシュ</text><rect class='hlb' x='175' y='75' width='150' height='44' rx='8'/><text x='250' y='95' text-anchor='middle'>文脈＋チャンク</text><text x='250' y='112' text-anchor='middle' class='s'>Claude が生成</text><rect class='box' x='360' y='30' width='120' height='36' rx='8'/><text x='420' y='53' text-anchor='middle'>埋め込み</text><rect class='box' x='360' y='128' width='120' height='36' rx='8'/><text x='420' y='151' text-anchor='middle'>BM25</text><rect class='okb' x='515' y='75' width='105' height='44' rx='8'/><text x='567' y='95' text-anchor='middle'>再ランク</text><text x='567' y='112' text-anchor='middle' class='s'>上位を渡す</text><line x1='140' y1='97' x2='173' y2='97' stroke='currentColor' marker-end='url(#m-dp-d2-016)'/><line x1='325' y1='90' x2='358' y2='50' stroke='currentColor' marker-end='url(#m-dp-d2-016)'/><line x1='325' y1='105' x2='358' y2='145' stroke='currentColor' marker-end='url(#m-dp-d2-016)'/><line x1='480' y1='50' x2='513' y2='88' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-016)'/><line x1='480' y1='145' x2='513' y2='106' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-016)'/><text x='320' y='192' text-anchor='middle' class='s'>チャンク単体では会社名や期間が失われる</text></svg>"
+    },
+    "refs": [
+      { "t": "Introducing Contextual Retrieval", "u": "https://www.anthropic.com/engineering/contextual-retrieval" }
+    ]
+  },
+  {
+    "id": "d2-017",
+    "domain": "D2",
+    "topic": "小さな知識ベースは検索せず全体をキャッシュして渡す",
+    "type": "single",
+    "scenario": "人事規程に答える社内ボットを、ベクトル DB を使った RAG で作った。複数の規程にまたがる質問で正答率が低く、索引の保守にも手間がかかっている。チームの調査結果は次のとおり。",
+    "code": "knowledge base : 人事規程 42 文書 / 合計 約 90,000 トークン（更新は月1回）\neval           : 単一の規程で答える質問 120 件 -> 正答率 93%\n                 複数の規程にまたがる質問 120 件 -> 正答率 61%\nmiss の主因     : 必要な節の一部が top-k に入らない",
+    "question": "最も単純で効果的な改善はどれか。",
+    "choices": [
+      "検索をやめて規程の全体をプロンプトに入れ、プロンプトキャッシュで費用と遅延を抑えて答えさせる。",
+      "チャンク同士の重なりを大きく取り直し、複数の節にまたがる答えも1つのチャンクに入るようにする。",
+      "取り出したチャンクを再ランキングしてから上位だけを渡し、無関係な節がまぎれ込まないようにする。",
+      "質問ごとに検索語を Claude に書き換えさせて何度も検索させ、取りこぼした節を追加で集めさせる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。知識ベースが 20 万トークンより小さいなら、全体をプロンプトに入れるのが最も単純です。プロンプトキャッシュを使えば毎回の費用と遅延も抑えられます。",
+      "重なりを広げても、離れた規程にある節を1つのチャンクにまとめることはできず、取りこぼしは残ります。",
+      "再ランキングは取り出した候補の並べ替えなので、候補に入っていない節の取りこぼしは直りません。",
+      "検索を繰り返すと遅延と複雑さが増し、取りこぼしの可能性も残ります。この規模なら検索自体が不要です。"
+    ],
+    "explanation": "Anthropic の Contextual Retrieval の記事は、知識ベースが 20 万トークンより小さいなら、RAG を使わずに全体をプロンプトに入れればよいと述べています。プロンプトキャッシュを使うと、同じ規程を毎回送っても読み取りの単価で済み、遅延も短くなります。この例の 9 万トークンは十分にその範囲で、検索の取りこぼしという問題そのものがなくなり、索引の保守も不要になります。重なりの調整や再ランキング、検索の繰り返しは、知識ベースが大きくて全体を入れられない場合の改善策です。規程の更新は月1回なので、キャッシュする内容も安定しています。",
+    "takeaway": "知識ベースが十分小さいなら、検索せず全体をキャッシュして渡す。",
+    "refs": [
+      { "t": "Introducing Contextual Retrieval", "u": "https://www.anthropic.com/engineering/contextual-retrieval" },
+      { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+    ]
+  },
+  {
+    "id": "d2-018",
+    "domain": "D2",
+    "topic": "search_result ブロックを tool_result で正しく返す",
+    "type": "multi",
+    "scenario": "社内ナレッジ検索ツールの結果に出典を付けるため、ツールの戻り値を `search_result` ブロックに変えたところ、次の要求が 400 になった。ツールが返した内容は次のとおり。",
+    "code": "{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_01\",\n \"content\": [\n   {\"type\": \"text\", \"text\": \"2 件見つかりました\"},\n   {\"type\": \"search_result\", \"source\": \"kb://policy-12\",\n    \"title\": \"返品規定\",\n    \"content\": [{\"type\": \"text\", \"text\": \"...\"}],\n    \"citations\": {\"enabled\": true}},\n   {\"type\": \"search_result\", \"source\": \"kb://faq-7\",\n    \"title\": \"返品 FAQ\",\n    \"content\": [{\"type\": \"text\", \"text\": \"...\"}]}\n ]}\n-> 400 invalid_request_error",
+    "question": "この要求を通し、出典付きの回答を得るために必要な修正を2つ選べ。",
+    "choices": [
+      "`search_result` を assistant メッセージに移し、ツールの外から検索結果をモデルに渡すようにする。",
+      "`search_result` の `content` に画像ブロックを加え、文字では伝わらない情報も引用できるようにする。",
+      "件数を伝える text ブロックを外し、必要ならいずれかの `search_result` の `content` の中に入れる。",
+      "`source` を検索のたびに乱数の ID に変え、同じ文書でも検索ごとに別の出典として区別させる。",
+      "すべての `search_result` で `citations.enabled` を true にそろえ、引用の有無を混在させない。"
+    ],
+    "answer": [2, 4],
+    "why": [
+      "`search_result` は user メッセージ（tool_result を含む）にしか置けず、assistant メッセージに置くと拒否されます。",
+      "`search_result` の `content` は text ブロックだけで、画像などは入れられません。",
+      "正解。tool_result の中に `search_result` が1つでもあれば、すべてのブロックが `search_result` でなければなりません。補足の文はいずれかの `content` に text として入れれば引用もできます。",
+      "出典は安定した永続的な識別子にするのが推奨で、検索ごとに変えると出典として役に立ちません。",
+      "正解。引用は全か無かで、同じ要求のすべての `search_result` が同じ設定でないとエラーになります。既定は無効なので、ここでは明示的にそろえます。"
+    ],
+    "explanation": "`search_result` ブロックを使うと、自前の検索結果をウェブ検索と同じ形で引用させられ、応答の引用には指定した `source` と `title` が付きます。置けるのは user メッセージとその中の tool_result で、tool_result ではほかの種類のブロックと混ぜられません。引用の設定は要求内のすべての `search_result` で同じでなければならず、既定は無効です。引用の最小単位は `content` の text ブロックなので、細かく引用させたいなら内容を小さなブロックに分けます。`source` には URL や `kb://article-1234` のような安定した識別子を使い、検索が空のときはエラーではなく「結果なし」と伝える text を返すのが推奨です。",
+    "takeaway": "tool_result は `search_result` だけで構成し、引用の設定は全件でそろえる。",
+    "diagram": {
+      "caption": "tool_result の中を search_result だけにし、引用の設定をそろえると出典付きの引用が返る。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='tool_result の中を引用を有効にした search_result だけにすると、出典付きの引用が返る'><defs><marker id='m-dp-d2-018' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='frame' x='20' y='15' width='300' height='170' rx='10'/><text x='170' y='38' text-anchor='middle' class='b'>tool_result</text><rect class='ngb' x='40' y='52' width='260' height='34' rx='6'/><text x='170' y='74' text-anchor='middle'>text: 2 件見つかりました</text><rect class='okb' x='40' y='96' width='260' height='34' rx='6'/><text x='170' y='118' text-anchor='middle'>search_result（引用 ON）</text><rect class='okb' x='40' y='140' width='260' height='34' rx='6'/><text x='170' y='162' text-anchor='middle'>search_result（引用 ON）</text><rect class='hlb' x='400' y='96' width='220' height='56' rx='8'/><text x='510' y='120' text-anchor='middle'>出典付きの引用</text><text x='510' y='140' text-anchor='middle' class='s'>source・title が付く</text><line x1='320' y1='124' x2='398' y2='124' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-018)'/><text x='470' y='74' text-anchor='middle' class='ng-t'>混在は 400</text></svg>"
+    },
+    "refs": [
+      { "t": "Search results", "u": "https://platform.claude.com/docs/en/build-with-claude/search-results" }
+    ]
+  },
+  {
+    "id": "d2-019",
+    "domain": "D2",
+    "topic": "引用と構造化出力は同じ要求で併用できない",
+    "type": "single",
+    "scenario": "契約書レビューのサービスで、各指摘に原文の根拠を付けるため document ブロックの引用を有効にしている。後工程の処理を楽にするため、同じ要求に JSON スキーマによる構造化出力を追加したところ、すべての要求が 400 になった。要求の要点は次のとおり。",
+    "code": "messages[0].content:\n  - {type: document, source: {type: base64, media_type: application/pdf, ...},\n     title: \"業務委託契約書\", citations: {enabled: true}}\n  - {type: text, text: \"リスクのある条項を挙げ、根拠を示してください\"}\noutput_config:\n  format: {type: json_schema, schema: {...}}\n-> 400 invalid_request_error",
+    "question": "最も適切な対応はどれか。",
+    "choices": [
+      "非推奨の `output_format` パラメータに書き換え、引用と構造化出力を同じ要求で使えるようにする。",
+      "document ブロックをやめて `search_result` ブロックで契約書を渡し、構造化出力と組み合わせる。",
+      "引用を使う要求からは `output_config.format` を外し、本文と引用の情報から後工程用の形を作る。",
+      "`output_config.format` は残し、スキーマに引用用の配列を足して根拠の文もその中に出力させる。"
+    ],
+    "answer": [2],
+    "why": [
+      "非推奨の `output_format` でも、引用を有効にした文書と同時に使えば同じく 400 になります。",
+      "`search_result` ブロックで引用を有効にした場合も、構造化出力との併用は 400 になります。",
+      "正解。引用は本文と引用のブロックを交互に出力する仕組みで、厳密な JSON スキーマとは両立しません。引用を使う要求では構造化出力を外し、応答のブロックから必要な形を組み立てます。",
+      "`output_config.format` を残す限り、引用を有効にした文書がある要求は 400 になります。これはプロンプトで引用させる方法に戻ることでもあります。"
+    ],
+    "explanation": "Citations 機能は、document ブロックや `search_result` ブロックで引用を有効にすると、応答の text ブロックに出典の位置を付けて返します。API が引用を解析して `cited_text` を取り出すため、提供した文書への有効な参照であることが保証され、`cited_text` は出力トークンにも数えられません。一方、引用は本文と引用のブロックを交互に出力する必要があり、厳密な JSON スキーマに従う構造化出力とは両立しないため、引用を有効にした文書と `output_config.format`（または非推奨の `output_format`）を同じ要求に入れると 400 になります。後工程で構造化が必要なら、応答の text と引用の情報を自分のコードで整形するか、構造化する処理を別の要求に分けます。",
+    "takeaway": "引用を使う要求では構造化出力を使わず、応答のブロックから自分で整形する。",
+    "refs": [
+      { "t": "Citations", "u": "https://platform.claude.com/docs/en/build-with-claude/citations" }
+    ]
+  },
+  {
+    "id": "d2-020",
+    "domain": "D2",
+    "topic": "長い文書は先頭に置き、引用を抜き出してから答えさせる",
+    "type": "single",
+    "scenario": "規制対応の Q&A サービスで、3 つの規制文書（合計約 6 万トークン）を渡して質問に答えさせている。監査で、回答の一部に文書に存在しない条項番号が含まれていると指摘された。プロンプトの構成は次のとおり。",
+    "code": "[system]  あなたは規制対応の専門家です。\n[user]\n  質問: {question}\n  指示: 正確に答えてください。\n  {regulation_a}{regulation_b}{regulation_c}   # タグや出典なしで連結",
+    "question": "最も適切な改善はどれか。",
+    "choices": [
+      "3 つの文書を区切りのない1つの文章にまとめ直し、モデルが全体を一続きに読めるようにする。",
+      "文書にない点も一般知識で補って答えるよう促し、該当する条項がなくても回答を空にさせない。",
+      "`max_tokens` を大きくして回答を長く書かせ、根拠の説明を十分に含めさせることで誤りを減らす。",
+      "文書を先頭にタグで包んで置き、質問は末尾へ移し、先に該当箇所を逐語で抜き出させてから答えさせる。"
+    ],
+    "answer": [3],
+    "why": [
+      "区切りをなくすと、どの規制の記述かが分からなくなり、出典の取り違えが増えます。",
+      "一般知識で補わせると、文書にない条項を作る誤りがむしろ増えます。文書だけを使い、分からなければそう言ってよいと伝えるのが推奨です。",
+      "回答を長くしても根拠が文書に結びつくわけではなく、文書にない記述が増えるおそれもあります。",
+      "正解。長い文書は先頭に置いて `<document>` などのタグと出典で区切り、質問を末尾に置きます。先に逐語の引用を抜き出させると、回答が実際の文面に基づきます。"
+    ],
+    "explanation": "2 万トークンを超えるような長い入力では、文書をプロンプトの先頭に、質問や指示をその後に置くと性能が上がり、複数文書を扱う場合で特に効果があります。複数の文書は `<document>` で包み、`<document_content>` と `<source>` などのタグで内容と出典を分けます。ハルシネーションを減らす方法として、長い文書では先に関連する箇所を逐語で抜き出させてから作業させること、文書の情報だけを使うよう指示すること、分からなければ分からないと言ってよいと伝えることが公式に挙げられています。根拠の引用が見つからない主張は取り下げさせる、という検証の段も加えられます。ただしこれらは誤りを減らすもので、重要な判断では人による確認を残します。",
+    "takeaway": "長い文書は先頭にタグで置き、逐語の引用を抜き出してから答えさせる。",
+    "diagram": {
+      "caption": "文書をタグで包んで先頭に置き、質問は末尾に置いて、引用を抜き出してから回答させる。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='改善後は文書を先頭にタグで置き、質問を末尾に置き、引用を抜き出してから回答する'><defs><marker id='m-dp-d2-020' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><text x='150' y='25' text-anchor='middle' class='b'>改善前</text><rect class='ngb' x='40' y='40' width='220' height='34' rx='6'/><text x='150' y='62' text-anchor='middle'>質問・指示</text><rect class='ngb' x='40' y='84' width='220' height='60' rx='6'/><text x='150' y='119' text-anchor='middle'>文書を連結（出典なし）</text><text x='470' y='25' text-anchor='middle' class='b'>改善後</text><rect class='okb' x='340' y='40' width='260' height='60' rx='6'/><text x='470' y='66' text-anchor='middle'>document タグ × 3</text><text x='470' y='86' text-anchor='middle' class='s'>source を付けて先頭に</text><rect class='box' x='340' y='110' width='260' height='30' rx='6'/><text x='470' y='130' text-anchor='middle'>質問（末尾）</text><rect class='hlb' x='340' y='150' width='120' height='34' rx='6'/><text x='400' y='172' text-anchor='middle'>引用を抽出</text><rect class='okb' x='490' y='150' width='110' height='34' rx='6'/><text x='545' y='172' text-anchor='middle'>回答</text><line x1='460' y1='167' x2='488' y2='167' stroke='currentColor' class='hl' marker-end='url(#m-dp-d2-020)'/></svg>"
+    },
+    "refs": [
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" },
+      { "t": "Reduce hallucinations", "u": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations" }
+    ]
+  }
+]

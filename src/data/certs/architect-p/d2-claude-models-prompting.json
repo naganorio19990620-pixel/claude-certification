@@ -1,1 +1,394 @@
-[]
+[
+  {
+    "id": "d2-001",
+    "domain": "D2",
+    "topic": "上位モデルへ移る前に現行モデルの effort を評価で上げてみる",
+    "type": "single",
+    "scenario": "保険会社のアーキテクトが、約款・社内規程・過去事例を横断して数十ステップで調査報告を作る長時間エージェントを設計している。`claude-opus-5-5` を effort 未指定で動かした社内評価の結果は次のとおりで、目標の85%に届かない。チームからは「最上位の Claude Fable 5.2 にすぐ切り替えよう」という提案が出ている。",
+    "code": "評価セット: 調査報告タスク 200件（合格基準 85%）\n\nmodel            effort   合格率   1件あたり費用\nclaude-opus-5-5  (未指定) 71%      $0.42\n\n未実施: effort high / xhigh / max での評価\n参考: Opus 5.5 = $4 / $20、Fable 5.2 = $8 / $40（入力 / 出力 MTok あたり）",
+    "question": "アーキテクトとして次に取るべき対応として最も適切なものはどれか。",
+    "choices": [
+      "Fable 5.2 に切り替えて同じ評価を流し、合格率が目標を超えればそのまま本番の既定モデルとして採用する。",
+      "Opus 5.5 の effort を high から max まで段階的に上げて評価し、不足なら Fable 5.2 を試す。",
+      "Haiku 5.5 に切り替えて費用を下げ、浮いた予算でプロンプトの例示を大幅に増やして合格率を補う。",
+      "Opus 5.5 を実行役のまま advisor tool で Fable 5.2 に相談させ、難所の判断だけを上位モデルに任せる。"
+    ],
+    "answer": [1],
+    "why": [
+      "未指定の effort は Opus 5.5 では `medium` で、上げる余地を測らないまま単価が2倍のモデルに移ることになります。公式も、高い effort でも足りない場合に Fable 5.2 へ移る順序を示しています。",
+      "正解。effort は1つのモデルの中で知能と費用を交換する設定で、モデルを替えるより良い手段になることが多いとされています。high 以上で評価し、それでも届かないときに Fable 5.2 を検討するのが公式の手順です。",
+      "長い調査を伴う高難度の作業で、能力の低いモデルに下げて例示で補うのは方向が逆です。合格率の不足は能力側の問題なので、まず能力を上げる設定を試します。",
+      "advisor は実行役が相談したときにしか効かず、公式の計測では効果が effort を上げた場合と同程度だった例もあります。2つ目のモデルを足す前に、まず effort を調整するよう勧められています。"
+    ],
+    "explanation": "Opus 5.5 は effort を省略すると `medium` で動き、`high`、`xhigh`、`max` へ上げる余地があります。公式の選び方では、まず Opus 5.5 で始め、`xhigh` や `max` でも高難度の推論や長時間のエージェント作業で評価が届かないときに Fable 5.2 へ移る、という順序が示されています。effort はモデルを替えるより良い調整手段になることが多く、Fable 5.2 は入力・出力とも単価が Opus 5.5 の2倍です。advisor や orchestrator のような2モデル構成も、単一モデルの effort を一通り試した後で、その曲線より良いときだけ採用します。実務では、評価セットで effort ごとの合格率と費用を並べた表を作ってから、モデルの格上げを判断します。",
+    "takeaway": "モデルを上げる前に、現行モデルの effort を評価で一通り試す。",
+    "diagram": {
+      "caption": "Opus 5.5 の effort を段階的に上げて評価し、max でも届かないときに初めて Fable 5.2 へ移る。",
+      "svg": "<svg viewBox='0 0 640 150' role='img' aria-label='effortを上げて評価し、それでも不足ならFable 5.2へ移る'><defs><marker id='m-rp-d2-001' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='15' y='40' width='130' height='60' rx='8'/><text x='80' y='65' text-anchor='middle' class='b'>Opus 5.5</text><text x='80' y='87' text-anchor='middle' class='s'>medium 71%</text><rect class='box' x='175' y='40' width='130' height='60' rx='8'/><text x='240' y='65' text-anchor='middle' class='b'>Opus 5.5</text><text x='240' y='87' text-anchor='middle' class='s'>high で評価</text><rect class='box' x='335' y='40' width='130' height='60' rx='8'/><text x='400' y='65' text-anchor='middle' class='b'>Opus 5.5</text><text x='400' y='87' text-anchor='middle' class='s'>xhigh・max</text><rect class='hlb' x='495' y='40' width='130' height='60' rx='8'/><text x='560' y='65' text-anchor='middle' class='b'>Fable 5.2</text><text x='560' y='87' text-anchor='middle' class='s'>まだ不足なら</text><line x1='145' y1='70' x2='173' y2='70' stroke='currentColor' marker-end='url(#m-rp-d2-001)'/><line x1='305' y1='70' x2='333' y2='70' stroke='currentColor' marker-end='url(#m-rp-d2-001)'/><line x1='465' y1='70' x2='493' y2='70' class='hl' stroke='currentColor' marker-end='url(#m-rp-d2-001)'/><text x='320' y='130' text-anchor='middle' class='s'>各段階で合格率と費用を記録して比べる</text></svg>"
+    },
+    "refs": [
+      { "t": "Choosing the right model", "u": "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model" },
+      { "t": "Models overview", "u": "https://platform.claude.com/docs/en/about-claude/models/overview" },
+      { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" },
+      { "t": "Optimizing for cost and intelligence", "u": "https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence" }
+    ]
+  },
+  {
+    "id": "d2-002",
+    "domain": "D2",
+    "topic": "独立した大量の作業は上位モデルが指揮し下位モデルに分担させる",
+    "type": "single",
+    "scenario": "製造業の調達部門が、取引先との契約書約3,000件を社内基準と照合して逸脱条項を洗い出す仕組みを求めている。アーキテクトは要件を次の表にまとめ、モデル構成を決めようとしている。",
+    "code": "要件                 内容\n作業の性質           契約書ごとに照合は独立（他の契約の結果に依存しない）\n総量                 1つのコンテキストウィンドウに収まらない\n最終成果物           全件の逸脱を分類・集計した1本の報告書\n費用                 Opus 5.5 単独での見積もりより下げたい\n品質                 抜け漏れは監査で問題になるため評価で確認する",
+    "question": "この要件に最も合うモデル構成はどれか。",
+    "choices": [
+      "Haiku 5.5 を実行役にして全件を順に処理させ、判断に迷う契約だけ advisor の上位モデルに相談させる。",
+      "Fable 5.2 を max effort で1本の会話として動かし、全契約を順に読ませて最高の能力で照合させる。",
+      "Haiku 5.5 を low effort で全件に使い、評価は省いて費用を最小にし、集計は後でまとめて行う。",
+      "Opus 5.5 が計画と統合を担い、契約ごとの照合を Sonnet 5.5 の下位エージェントに分けて任せる。"
+    ],
+    "answer": [3],
+    "why": [
+      "advisor は、大半は易しく一部だけ難しい直列の作業に向く構成です。独立した照合を大量に並べる今回の作業では、相談の頻度に効果が左右され、全体の統合役もいません。",
+      "1本の会話ではコンテキストウィンドウに収まらず、最も高いモデルを最も高い effort で全件に使うため、費用を下げる要件にも反します。",
+      "安さだけで選び、評価も省いているため、抜け漏れを評価で確認するという品質要件を満たせません。",
+      "正解。互いに独立し、1つのコンテキストに収まらない作業は orchestrator/worker が向く典型です。上位モデルが分担と統合を担い、大量の照合は単価の低いモデルで処理できます。"
+    ],
+    "explanation": "公式の「Optimizing for cost and intelligence」では、2つのモデルを組み合わせる型として、下位モデルが進めて難所だけ上位モデルに相談する advisor と、上位モデルが指揮して大量の作業を下位モデルに配る orchestrator を区別しています。orchestrator が向くのは、独立したファイル・文書・案件に広がる作業、特に1つのコンテキストウィンドウを超える量の作業です。公式の計測例では、Opus 5.5 が指揮し Sonnet 5.5 が下位エージェントを務める構成が、Opus 5.5 単独の `medium` と同等の結果をおよそ3分の1少ない費用で出しています。一方、依存関係のある一続きの作業や1つのコンテキストに収まる作業では、単一モデルの effort を下げる方が有利だったとされます。いずれの構成でも、公式の数値は参考値なので、自社の評価で精度と費用を測ってから採用します。",
+    "takeaway": "独立した大量の作業は上位モデルが指揮し、下位モデルに配って並列に処理させる。",
+    "diagram": {
+      "caption": "Opus 5.5 が分担と統合を担い、独立した照合を Sonnet 5.5 の下位エージェントに配る。",
+      "svg": "<svg viewBox='0 0 640 200' role='img' aria-label='上位モデルが指揮し独立した照合を下位モデルに配る'><defs><marker id='m-rp-d2-002' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='hlb' x='200' y='20' width='240' height='44' rx='8'/><text x='320' y='47' text-anchor='middle'>Opus 5.5（計画・統合）</text><rect class='box' x='25' y='130' width='170' height='44' rx='8'/><text x='110' y='157' text-anchor='middle'>Sonnet 5.5 担当A</text><rect class='box' x='235' y='130' width='170' height='44' rx='8'/><text x='320' y='157' text-anchor='middle'>Sonnet 5.5 担当B</text><rect class='box' x='445' y='130' width='170' height='44' rx='8'/><text x='530' y='157' text-anchor='middle'>Sonnet 5.5 担当C</text><line x1='290' y1='64' x2='120' y2='128' stroke='currentColor' marker-end='url(#m-rp-d2-002)'/><line x1='320' y1='64' x2='320' y2='128' stroke='currentColor' marker-end='url(#m-rp-d2-002)'/><line x1='350' y1='64' x2='520' y2='128' stroke='currentColor' marker-end='url(#m-rp-d2-002)'/><text x='320' y='194' text-anchor='middle' class='s'>契約ごとに独立した照合を並列に処理</text></svg>"
+    },
+    "refs": [
+      { "t": "Optimizing for cost and intelligence", "u": "https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence" },
+      { "t": "Choosing the right model", "u": "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model" }
+    ]
+  },
+  {
+    "id": "d2-003",
+    "domain": "D2",
+    "topic": "旧モデル向けの強い道具の使用指示が過剰な呼び出しを生む",
+    "type": "single",
+    "scenario": "社内ヘルプデスクの AI アシスタントを旧世代モデルから `claude-opus-5-5` に移したところ、応答の遅さと検索 API の費用が問題になった。旧モデルでは検索ツールを使わずに推測で答える不具合があり、それを抑えるために system prompt を強めていた経緯がある。トレースを見ると次のとおりだった。",
+    "code": "system prompt（抜粋）:\n  You MUST ALWAYS call search_kb before answering.\n  If in doubt, use search_kb. Never answer without searching.\n\nトレース:\n  user: 「ありがとう、解決しました」 → search_kb x2 → 応答\n  user: 「VPN の接続手順は？」       → search_kb x3 → 応答\n  user: 「この回答を箇条書きにして」 → search_kb x2 → 応答",
+    "question": "この問題を最も直接的に直す変更はどれか。",
+    "choices": [
+      "常に検索させる指示を消し、社内手順や製品仕様を問われたときに search_kb を使う、と条件と理由を書く。",
+      "effort を low に下げて道具の呼び出し回数を全体的に減らし、system prompt はそのまま使い続ける。",
+      "search_kb をツール一覧から外し、手順書の全文を system prompt に貼って検索なしで答えさせる。",
+      "「お礼や書式の依頼では NEVER search」と禁止する例外を足し、該当しない質問では今までどおり検索させる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。新しいモデルは道具を適切に使うようになっており、「If in doubt」のような包括的な指示は過剰な呼び出しを招きます。使う場面を具体的な条件と理由で示すのが公式の推奨です。",
+      "公式は effort を、指示を直しても過剰なときの予備の手段と位置づけています。原因の指示を残したまま effort を下げると、必要な検索まで減るおそれがあります。",
+      "手順書の全文を毎回載せると文脈が膨らみ、検索が必要な場面での最新情報も失います。不要な呼び出しを止めるだけのために道具ごと捨てるのはやりすぎです。",
+      "症状が出た場面だけを禁止で塞ぐ対処で、別の種類の雑談や依頼では同じ過剰呼び出しが続きます。何をしないかより、何をするかを示す方が効きます。"
+    ],
+    "explanation": "公式の Prompting best practices は、旧モデルで道具を使わせるために書いた強い指示を、新しいモデルでは弱めるよう勧めています。「Default to using [tool]」のような包括的な既定は「[tool] が理解を深めるときに使う」のような的を絞った指示に置き換え、「If in doubt, use [tool]」は過剰な呼び出しの原因になると明記されています。effort を下げるのは、それでも積極的すぎる場合の予備の手段です。指示には理由を添えるとモデルが意図を一般化しやすく、禁止の列挙より「何をするか」を書く方が安定します。移行時は、旧モデルの欠点を補うために足した指示を棚卸しし、新モデルで評価し直します。",
+    "takeaway": "旧モデル向けの「迷ったら必ず使え」は、使う条件と理由を書いた指示に置き換える。",
+    "refs": [
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+    ]
+  },
+  {
+    "id": "d2-004",
+    "domain": "D2",
+    "topic": "規則の列挙で固めた system prompt を適切な抽象度に書き直す",
+    "type": "single",
+    "scenario": "EC 事業者の返品対応エージェントの system prompt は、運用チームが毎週「もし〜なら〜する」形式の規則を足し続け、35項目になった。規則にない状況（定期便の一部だけの返品、贈答品の返品など）では回答がぶれ、規則同士が矛盾する場面も出ている。",
+    "code": "system prompt（抜粋）:\n  12. 購入から30日以内かつ未開封なら全額返金する。\n  13. 12 に当てはまらない場合はクーポンを提案する。\n  ...\n  27. 定期便の場合は 12 を適用しない。\n  28. 金額が5万円を超える返金は担当者の承認待ちにする。\n  ...\n  35. 贈答品は受取人ではなく購入者に連絡する。",
+    "question": "この system prompt の見直しとして最も適切なものはどれか。",
+    "choices": [
+      "規則にない状況が出るたびに36項目目以降を足し、矛盾した規則には優先順位の番号を振って解決する。",
+      "細かい規則をすべて消し、「顧客に公平で親切に対応すること」という一文の方針だけを残して任せる。",
+      "返品方針の目的と判断の原則を理由付きで書き、承認が必要な金額などの硬い制約は明示して典型例を添える。",
+      "35項目をそれぞれ入力と正しい応答の例に書き換え、規則の代わりに35件の例示として並べて渡す。"
+    ],
+    "answer": [2],
+    "why": [
+      "規則を足し続ける方式は、想定外の状況に弱く保守も重くなる「脆いロジックの固定」という失敗の型です。番号による優先付けは矛盾を増やすだけです。",
+      "もう一方の失敗の型で、抽象的すぎて具体的な判断の手がかりがありません。承認が必要な金額のような守るべき制約まで失われます。",
+      "正解。目的と原則を理由とともに伝えればモデルは未知の状況にも一般化でき、硬い制約は明示して残せます。少数の多様な典型例が判断の目安になります。",
+      "例をすべての境界事例の羅列にするのは、公式が避けるよう勧める使い方です。35件を並べても、規則の列挙と同じく想定外の状況には対応できません。"
+    ],
+    "explanation": "Anthropic の context engineering の記事は、system prompt の「適切な抽象度」を、複雑で脆いロジックを固定する失敗と、具体的な手がかりのない曖昧な指示という2つの失敗の中間と説明しています。規則の追加で対応する方式は想定外の状況で破綻しやすく、逆に一文の方針だけでは判断の根拠がありません。Prompting best practices も、指示の理由を伝えるとモデルがそこから一般化できること、例は関連性が高く多様な3〜5件程度がよいことを示しています。記事は、境界事例を羅列するより、期待する振る舞いを示す多様で典型的な例を選ぶよう勧めています。実務では、金額の閾値のような必ず守る条件は明示的な制約として残し、残りを目的と原則に置き換えて評価で確かめます。",
+    "takeaway": "system prompt は規則の羅列でも曖昧な方針でもなく、理由付きの原則と明示した制約で書く。",
+    "refs": [
+      { "t": "Effective context engineering for AI agents", "u": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" },
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+    ]
+  },
+  {
+    "id": "d2-005",
+    "domain": "D2",
+    "topic": "応答本文に思考過程を書かせる指示は reasoning_extraction で拒否される",
+    "type": "single",
+    "scenario": "信用審査の補助システムを Claude Opus 5 から `claude-opus-5-5` に移した。旧構成は thinking を無効にしており、監査部門が判断の根拠を残せるよう、system prompt で思考過程を応答本文に書かせていた。移行後、一部の要求が次のように拒否されるようになった。",
+    "code": "system prompt（抜粋）:\n  回答の前に、<reasoning> タグの中に思考過程をすべて書き出すこと。\n\nレスポンス（一部の要求）:\n  stop_reason: \"refusal\"\n  stop_details のカテゴリ: reasoning_extraction",
+    "question": "監査の要件を保ちつつ、この拒否を解消する最も適切な変更はどれか。",
+    "choices": [
+      "拒否された要求を自動で再試行し、拒否が続くものは server-side fallback で別モデルに回して回答を得る。",
+      "本文に思考過程を書かせる指示を消し、`display: \"summarized\"` で思考ブロックの要約を記録する。",
+      "thinking を disabled にして内部の思考をなくし、推論は旧構成どおり本文の <reasoning> に書かせる。",
+      "思考過程の出力先を <reasoning> から <analysis> タグに変え、分類器に検出されにくい書き方にする。"
+    ],
+    "answer": [1],
+    "why": [
+      "server-side fallback は reasoning_extraction による拒否を別モデルで再試行せず、そのまま返します。指示が残る限り、再試行しても同じ拒否が続きます。",
+      "正解。Opus 5.5 は思考を本文に再現させる要求を reasoning_extraction として拒否することがあります。指示を消し、思考ブロックの要約を記録すれば根拠を残せます。回答の短い説明を求めることは引き続きできます。",
+      "Opus 5.5 は thinking を常に有効にして動き、`disabled` はどの effort でも 400 エラーになります。旧構成の前提には戻せません。",
+      "タグ名を変えても、思考を本文に再現させるという要求の中身は同じです。分類器を避ける工夫は解決にならず、安全上の仕組みを回避しようとする設計になります。"
+    ],
+    "explanation": "Claude Opus 5.5 は thinking が常に有効で、`thinking: {\"type\": \"disabled\"}` を送ると 400 エラーになります。公式の Prompting Claude Opus 5.5 は、thinking 無効の構成で思考の代わりに本文へ推論を書かせていた指示を削除し、`display: \"summarized\"` の要約された思考ブロックから推論を読むよう勧めています。本文に内部の推論を再現させるよう求めると、`reasoning_extraction` カテゴリで拒否されることがあり、この拒否は server-side fallback でも再試行されません。答えの短い説明や行った操作の要約を求めることはできるので、監査用には要約された思考と短い根拠の説明を合わせて記録します。移行時は、旧モデルで thinking の代わりをさせていた指示を棚卸しして外します。",
+    "takeaway": "Opus 5.5 では推論を本文に書かせず、要約された思考ブロックを記録に使う。",
+    "refs": [
+      { "t": "Prompting Claude Opus 5.5", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5" },
+      { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" }
+    ]
+  },
+  {
+    "id": "d2-006",
+    "domain": "D2",
+    "topic": "先頭埋め（prefill）で形式を強制していた分類は structured outputs に移す",
+    "type": "single",
+    "scenario": "コールセンターの問い合わせ分類パイプラインは、Claude Opus 4.5 で最後の assistant メッセージに先頭埋めを置き、JSON の形とラベルを固定していた。`claude-opus-5-5` へ移すと、すべての要求が次のエラーになった。ラベルは決められた7種類以外を出してはならない。",
+    "code": "messages:\n  { \"role\": \"user\", \"content\": \"<inquiry>...</inquiry> を分類せよ\" }\n  { \"role\": \"assistant\", \"content\": \"{\\\"label\\\": \\\"\" }   # 先頭埋め\n\n→ 400 invalid_request_error（最後の assistant ターンの先頭埋めは未対応）",
+    "question": "この移行で取るべき対応として最も適切なものはどれか。",
+    "choices": [
+      "先頭埋めの文字列を system prompt に移し、「必ず {\"label\": で始めること」と書いて同じ形を指示する。",
+      "先頭埋めの assistant メッセージを会話の途中に移し、400 を避けつつ JSON の書き出しを示し続ける。",
+      "移行をやめて Opus 4.5 を使い続け、先頭埋めによる形式の固定とラベルの制約をそのまま維持する。",
+      "structured outputs か、7種類のラベルを enum に持つツールを使い、出力の形と値の範囲を制約する。"
+    ],
+    "answer": [3],
+    "why": [
+      "指示で形を頼むことはできますが、決められた7種類以外を出さないことまでは保証されません。値の範囲を守らせるには、スキーマで制約する仕組みの方が確実です。",
+      "会話の途中の assistant メッセージは許されますが、最後のターンの続きを書かせる効果はありません。400 は消えても、出力の形も値も制約されません。",
+      "Opus 4.5 は Anthropic が運営する基盤で非推奨になっており、問題を先送りするだけです。移行が必要な理由は解消されません。",
+      "正解。先頭埋めで形式を強制していた用途は、公式に structured outputs への移行が勧められています。分類では有効なラベルを enum に持つツールも使え、形と値の範囲を両方制約できます。"
+    ],
+    "explanation": "Claude 4.6 世代以降のモデルでは、最後の assistant ターンに先頭埋め（prefill）を置く要求は 400 エラーになります。会話の途中に assistant メッセージを置くことは引き続きできますが、それで出力の書き出しを制御することはできません。公式の Prompting best practices は、JSON などの形式を強制していた先頭埋めは structured outputs に移し、分類タスクでは有効なラベルを enum に持つツールか structured outputs を使うよう勧めています。指示だけで形を頼む方法も新しいモデルでは高い確率で守られますが、値の範囲を保証したい要件では制約の仕組みが適しています。Opus 4.5 は Anthropic が運営する基盤で非推奨なので、使い続ける選択は移行の先送りにすぎません。",
+    "takeaway": "形式とラベルの範囲を守らせたいなら、先頭埋めではなく structured outputs か enum 付きツールを使う。",
+    "refs": [
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" },
+      { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" }
+    ]
+  },
+  {
+    "id": "d2-007",
+    "domain": "D2",
+    "topic": "長い複数文書は先頭に置いて文書ごとに XML で区切る",
+    "type": "multi",
+    "scenario": "M&A のデューデリジェンス支援で、対象会社の契約書15件（合計約12万トークン）を1つの要求に入れ、「解除条項が他より不利な契約を比較して挙げよ」と依頼している。現在のプロンプトは、先頭に指示と質問を書き、その後に15件の本文を区切りなしで連結している。回答では、ある契約の条項を別の契約のものとして引用する取り違えが目立つ。",
+    "question": "取り違えを減らすために効果のある変更を2つ選べ。",
+    "choices": [
+      "15件の契約書をプロンプトの先頭に置き、指示と質問は末尾に移して、文書を読み終えた後に問いを示す。",
+      "契約書ごとに <document> で包み、<source> にファイル名を入れて文書の境界と出所を示す。",
+      "effort を max に上げて読み込みを深くさせ、どの契約の条項かを取り違える誤りを推論量で抑える。",
+      "契約書を1件ずつ別々の要求で処理し、各回の答えを後で連結して15件を比べた結果として報告する。",
+      "指示の冒頭に「CRITICAL: 契約を取り違えないこと」と強く書き、文書の並びは変えずに注意を促す。"
+    ],
+    "answer": [0, 1],
+    "why": [
+      "正解。2万トークンを超えるような長い入力は、文書を先頭に、質問を末尾に置くと性能が上がります。公式は、末尾の質問で応答の質が最大30%向上した例を示しています。",
+      "正解。複数文書は文書ごとに `<document>` で包み、出所などのメタデータを `<source>` に分けると、どの文書の内容かを区別しやすくなります。",
+      "effort は応答全体にかけるトークン量の目安で、文書の境界が分からないという構造上の原因は残ります。費用と遅延だけが増えるおそれがあります。",
+      "1件ずつでは他の契約と比べるという依頼そのものが成り立たず、各回の答えを連結しても比較の判断はどこにも含まれません。",
+      "強調語を足しても、どこからどこまでが同じ契約かという手がかりは増えません。区切りのない構造が原因なので、強い言葉では直りません。"
+    ],
+    "explanation": "公式の Prompting best practices の長文コンテキストの節は、2万トークンを超えるような大きな入力では、長い文書をプロンプトの先頭に置き、質問・指示・例をその後に置くよう勧めています。テストでは末尾に質問を置くことで、特に複数文書の複雑な入力で応答の質が最大30%向上したとされています。複数の文書は `<document>` タグで包み、`<document_content>` と `<source>` などのメタデータを分けると、どの文書の記述かを取り違えにくくなります。さらに、作業の前に関連箇所を引用させると、関係する部分に注意を向けやすくなります。effort や強調語は構造の問題を直さず、文書を分割すると比較という依頼自体が崩れます。",
+    "takeaway": "長い複数文書は先頭に置いてタグで区切り、質問は末尾に書く。",
+    "diagram": {
+      "caption": "変更前は質問が先で文書が区切られず、変更後は文書ごとにタグで区切って先頭に置き、質問を末尾に移す。",
+      "svg": "<svg viewBox='0 0 640 230' role='img' aria-label='文書を先頭にタグで区切って置き、質問を末尾に移す'><text x='160' y='24' text-anchor='middle' class='b'>変更前</text><rect class='box' x='40' y='40' width='240' height='36' rx='8'/><text x='160' y='63' text-anchor='middle'>指示・質問</text><rect class='ngb' x='40' y='84' width='240' height='124' rx='8'/><text x='160' y='140' text-anchor='middle'>契約1〜15を連結</text><text x='160' y='162' text-anchor='middle' class='s'>境界なし</text><text x='480' y='24' text-anchor='middle' class='b'>変更後</text><rect class='box' x='360' y='40' width='240' height='36' rx='8'/><text x='480' y='63' text-anchor='middle'>document 1（source 付き）</text><rect class='box' x='360' y='84' width='240' height='36' rx='8'/><text x='480' y='107' text-anchor='middle'>document 2（source 付き）</text><rect class='ghost' x='360' y='128' width='240' height='36' rx='8'/><text x='480' y='151' text-anchor='middle' class='s'>… document 15</text><rect class='okb' x='360' y='172' width='240' height='36' rx='8'/><text x='480' y='195' text-anchor='middle'>指示・質問（末尾）</text></svg>"
+    },
+    "refs": [
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+    ]
+  },
+  {
+    "id": "d2-008",
+    "domain": "D2",
+    "topic": "全部載せをやめ、識別子での都度読み込みと重ならない道具で文脈を絞る",
+    "type": "multi",
+    "scenario": "社内ナレッジエージェント（`claude-opus-5-5`）は、セッション開始時に次の構成を毎回すべて読み込んでいる。長いセッションほど回答の精度が落ち、似た検索ツールの選び間違いが多く、費用も想定を超えている。",
+    "code": "セッション開始時に読み込むもの:\n  製品仕様書 25件の全文            約60万トークン\n  ツール 48個\n    うち search_docs / find_spec / query_wiki（説明がほぼ同じ検索ツール）\n  境界事例の例示 30件               約2万トークン",
+    "question": "精度と費用の両方を改善する変更として適切なものを2つ選べ。",
+    "choices": [
+      "仕様書の全文は先に読み込まず、文書 ID やパスだけを渡して、必要な文書をツールでその都度読ませる。",
+      "1M トークンのウィンドウにまだ余裕があるので、関連しそうな議事録も加えて情報の漏れをなくす。",
+      "用途が重なる3つの検索ツールを1つにまとめ、どの場面で使うかが説明から一意に分かるようにする。",
+      "誤りが出た状況ごとに境界事例の例を足し、30件の例示をさらに増やして判断の漏れを防ぐようにする。",
+      "Fable 5.2 に切り替えて長い文脈の扱いを強くし、読み込む資料と道具の構成はそのまま維持する。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。軽い識別子だけを持たせて必要なときに読み込ませれば、常に文脈を占める量が減ります。関係の薄い大量の文書が注意を奪う問題も避けられます。",
+      "文脈が長くなるほど想起の精度は下がるため、窓に収まるからといって足すと精度はさらに落ち、費用も増えます。",
+      "正解。人がどの道具を使うべきか即答できない道具群では、エージェントも迷います。重なりのない最小限の道具にすると、選び間違いと定義のトークンが減ります。",
+      "境界事例を羅列するより、多様で典型的な少数の例を選ぶ方がよいとされています。例を増やすほど文脈も膨らみます。",
+      "原因は載せている量と道具の重なりで、モデルを上げても構成の問題は残ります。単価も上がるので費用の改善にもなりません。"
+    ],
+    "explanation": "Anthropic の context engineering の記事は、文脈を限られた資源として扱い、望む結果を得るための最小限の高い信号のトークンを探すよう勧めています。文脈が長くなるほど想起の精度が落ちる context rot があるため、ウィンドウに収まるからといって全部載せるのは逆効果です。記事は、ファイルパスや保存したクエリのような軽い識別子を持たせて実行時に必要なデータを読み込む just-in-time の取得を紹介しており、一部を先に読み込んで残りを探索させる併用も選べます。道具は重なりが少なくトークン効率のよい最小限の集合にし、人がどれを使うべきか判断できない道具群は避けます。例示は境界事例の羅列ではなく、多様で典型的な少数の例にします。",
+    "takeaway": "文脈は全部載せず、識別子で都度読み込み、道具は重ならない最小限にする。",
+    "refs": [
+      { "t": "Effective context engineering for AI agents", "u": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" },
+      { "t": "Models overview", "u": "https://platform.claude.com/docs/en/about-claude/models/overview" }
+    ]
+  },
+  {
+    "id": "d2-009",
+    "domain": "D2",
+    "topic": "常に載せている手順書とスクリプトを Skill にまとめて段階的に読み込ませる",
+    "type": "single",
+    "scenario": "金融機関の業務エージェント（Claude API）は、40種類の業務手順書（1件あたり約4,000トークン、合計約16万トークン）を毎回 system prompt に貼っている。各手順には入力データの検証方法も書かれており、モデルは要求のたびに同じ検証用の Python コードを応答の中で書き直している。1回の要求で使われる手順は通常1〜2件である。",
+    "question": "常に文脈を占める量と、毎回のコードの書き直しを最も直接的に減らす設計はどれか。",
+    "choices": [
+      "手順ごとに SKILL.md と検証スクリプトを持つ Skill にまとめ、普段は名前と説明だけを載せて必要時に読ませる。",
+      "16万トークンの system prompt に cache_control を付け、読み取り単価を下げたうえで全文を毎回載せ続ける。",
+      "40の手順をそれぞれ1〜2行の要約に縮めて system prompt に残し、細かい手順はモデルの一般知識で補わせる。",
+      "手順ごとに専用の下位エージェントを40体用意し、毎回すべてに問い合わせて該当する手順を探させる構成にする。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。Skill は名前と説明（1件あたり約100トークン）だけを常に載せ、発動したときに SKILL.md を読み込みます。スクリプトは実行されて出力だけが文脈に入るため、コードを毎回書き直す必要もなくなります。",
+      "キャッシュは同じ prefix の処理費用を下げますが、16万トークンが毎回文脈を占める状態は変わりません。検証コードを毎回書き直す問題にも効きません。",
+      "要約で細部を失うと、業務手順の正確さが落ちます。手順書に書かれた検証方法も一般知識では補えません。",
+      "毎回40体に問い合わせると要求数と費用が大きく増えます。必要な手順を見つけて読み込むことは、Skill の段階的な読み込みで足ります。"
+    ],
+    "explanation": "Agent Skills は、手順・スクリプト・参照資料をディレクトリにまとめ、段階的に読み込ませる仕組みです。レベル1の名前と説明は常に system prompt に載りますが1件あたり約100トークンで、レベル2の SKILL.md 本文は要求が説明に合ったときだけ読み込まれ、レベル3の参照ファイルやスクリプトは必要になるまでトークンを消費しません。スクリプトは bash で実行され、コード自体は文脈に入らず出力だけが入るため、同じコードをモデルに書かせるより効率的で確実です。Claude API で Skill を使うには code execution tool が必要で、API の実行環境はネットワークに接続できない点に注意します。キャッシュは費用を下げる手段で、文脈を占める量を減らす手段ではありません。",
+    "takeaway": "繰り返し使う手順とスクリプトは Skill にまとめ、必要なときだけ読み込ませる。",
+    "diagram": {
+      "caption": "Skill はメタデータだけを常に載せ、本文は発動時に、参照ファイルとスクリプトは必要時にだけ読み込む。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='Skillはメタデータだけを常に載せ、本文と資料は必要時に読み込む'><rect class='hlb' x='20' y='20' width='200' height='40' rx='8'/><text x='120' y='45' text-anchor='middle'>レベル1 メタデータ</text><rect class='box' x='240' y='20' width='380' height='40' rx='8'/><text x='430' y='45' text-anchor='middle'>常に載る（約100トークン/Skill）</text><rect class='box' x='20' y='75' width='200' height='40' rx='8'/><text x='120' y='100' text-anchor='middle'>レベル2 SKILL.md 本文</text><rect class='ghost' x='240' y='75' width='380' height='40' rx='8'/><text x='430' y='100' text-anchor='middle'>発動したときに読み込む</text><rect class='box' x='20' y='130' width='200' height='40' rx='8'/><text x='120' y='155' text-anchor='middle'>レベル3 参照・スクリプト</text><rect class='ghost' x='240' y='130' width='380' height='40' rx='8'/><text x='430' y='155' text-anchor='middle'>必要時だけ（スクリプトは出力だけ）</text></svg>"
+    },
+    "refs": [
+      { "t": "Agent Skills", "u": "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview" },
+      { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+    ]
+  },
+  {
+    "id": "d2-010",
+    "domain": "D2",
+    "topic": "変わる値を prefix から出し、変更頻度の境目に breakpoint を置く",
+    "type": "single",
+    "scenario": "マルチテナントの SaaS で、問い合わせ対応 API の要求は次の構成になっている。同じテナントの要求が数十秒おきに続いても、キャッシュの読み取りが一度も起きない。全社共通ポリシーは全テナントで同じである。",
+    "code": "tools      : 12個                               # 月1回更新\nsystem[0]  : \"現在時刻: 2026-12-06T10:15:03+09:00\" # 要求ごとに変わる\nsystem[1]  : 全社共通ポリシー（約8,000トークン）  # 月1回更新\nsystem[2]  : テナント別マニュアル（約3万トークン）# 週1回更新  cache_control\nmessages   : 会話履歴 + 最新のユーザー発話\n\nusage（同じテナントで連続した2要求）:\n  cache_creation_input_tokens  38912 / 38915\n  cache_read_input_tokens      0     / 0",
+    "question": "キャッシュを効かせる変更として最も適切なものはどれか。",
+    "choices": [
+      "cache_control に ttl を 1h と指定して寿命を延ばし、同じテナントの次の要求で書き込み済みの prefix を読ませる。",
+      "時刻のブロックにも cache_control を付けて breakpoint を増やし、要求ごとの時刻に応じてキャッシュを書き分ける。",
+      "時刻を最新のユーザー発話の側へ移し、共通ポリシーの末尾とテナント別マニュアルの末尾に breakpoint を置く。",
+      "テナント別マニュアルを tools より前に移し、変更の少ない tools を後ろに回して読み取れる prefix を広げる。"
+    ],
+    "answer": [2],
+    "why": [
+      "要求の間隔は数十秒で、既定の5分でも寿命は足ります。prefix の途中に毎回変わる時刻があるため一致せず、TTL を延ばしても読み取りは起きません。",
+      "breakpoint 自体に費用はかかりませんが、毎回変わるブロックに置いても次の要求とは一致しません。書き込みが増えるだけです。",
+      "正解。キャッシュは tools・system・messages の順の prefix が完全に一致したときだけ効きます。変わる値を後ろに出し、変更頻度の境目に breakpoint を置けば、共通部分はテナントをまたいで、マニュアルまではテナント内で読み取れます。",
+      "prefix の順序は tools、system、messages で固定されており、system を tools より前には置けません。変更の多い部分を前に出す発想自体も逆です。"
+    ],
+    "explanation": "プロンプトキャッシュは tools、system、messages の順に並んだ prefix を対象にし、cache_control を付けたブロックまでが100%一致したときだけ読み取られます。この構成では system の先頭に要求ごとに変わる時刻があるため、その後ろのポリシーとマニュアルを含む prefix は毎回別物になり、usage は書き込みだけになっています。公式は、要求間で同じまま変わらない最後のブロックに breakpoint を置き、変更頻度の違う部分を分けたいときは最大4つの breakpoint を使い分けるよう勧めています。共通ポリシーの末尾に1つ置けば、同じワークスペース内の他テナントの要求ともその prefix を共有でき、マニュアルの末尾の breakpoint はテナント内で効きます。時刻のような可変の値は、キャッシュ対象の後ろ（最新の発話の側）に置きます。",
+    "takeaway": "毎回変わる値は prefix の後ろへ出し、変更頻度の境目ごとに breakpoint を置く。",
+    "diagram": {
+      "caption": "変更前は先頭近くの時刻で prefix が毎回変わり、変更後は時刻を末尾に移して共通ポリシーとマニュアルの末尾に breakpoint を置く。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='時刻を末尾に移し、変更頻度の境目にbreakpointを置く'><text x='20' y='22' class='b'>変更前</text><rect class='box' x='20' y='32' width='90' height='40' rx='8'/><text x='65' y='57' text-anchor='middle'>tools</text><rect class='ngb' x='115' y='32' width='80' height='40' rx='8'/><text x='155' y='57' text-anchor='middle'>時刻</text><rect class='box' x='200' y='32' width='130' height='40' rx='8'/><text x='265' y='57' text-anchor='middle'>共通ポリシー</text><rect class='box' x='335' y='32' width='130' height='40' rx='8'/><text x='400' y='57' text-anchor='middle'>マニュアル</text><rect class='box' x='470' y='32' width='150' height='40' rx='8'/><text x='545' y='57' text-anchor='middle'>会話</text><text x='400' y='90' text-anchor='middle' class='s'>BP（毎回不一致）</text><text x='20' y='118' class='b'>変更後</text><rect class='box' x='20' y='128' width='90' height='40' rx='8'/><text x='65' y='153' text-anchor='middle'>tools</text><rect class='okb' x='115' y='128' width='130' height='40' rx='8'/><text x='180' y='153' text-anchor='middle'>共通ポリシー</text><rect class='okb' x='250' y='128' width='130' height='40' rx='8'/><text x='315' y='153' text-anchor='middle'>マニュアル</text><rect class='box' x='385' y='128' width='130' height='40' rx='8'/><text x='450' y='153' text-anchor='middle'>会話</text><rect class='box' x='520' y='128' width='100' height='40' rx='8'/><text x='570' y='153' text-anchor='middle'>時刻</text><text x='180' y='184' text-anchor='middle' class='s'>BP1</text><text x='315' y='184' text-anchor='middle' class='s'>BP2</text></svg>"
+    },
+    "refs": [
+      { "t": "Prompt caching", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" }
+    ]
+  },
+  {
+    "id": "d2-011",
+    "domain": "D2",
+    "topic": "会話の途中で加える指示は system を書き換えず system メッセージで足す",
+    "type": "single",
+    "scenario": "銀行のチャット窓口（`claude-opus-5-5`）では、利用者が会話の途中でアプリ側の本人確認を終えると、アプリがトップレベルの `system` の末尾に「本人確認済み。口座情報の照会に応じてよい」と一文を足して以後の要求を送っている。長い会話ほど費用が跳ね上がっており、ログでは本人確認の直後から `cache_read_input_tokens` が0になり、会話全体が書き込み直されていた。",
+    "question": "この費用の問題を最も適切に解消する変更はどれか。",
+    "choices": [
+      "本人確認が済んだ時点の user ターンの直後に role が system のメッセージを追記し、以後の指示として効かせる。",
+      "追記していた一文を以後の user メッセージに毎回含め、トップレベルの system は最初の内容のまま変えずに使う。",
+      "最初の system に「本人確認後は口座照会に応じる」と条件付きで書き、確認が済んだかどうかはモデルに判断させる。",
+      "system を書き換えた後の要求で cache_control の TTL を 1h にして、書き換え後の prefix を長く保持させる。"
+    ],
+    "answer": [0],
+    "why": [
+      "正解。messages の中に role が system のメッセージを足すと、それより前の内容は変わらないので既存のキャッシュがそのまま一致し、新しいメッセージだけが新規の入力になります。system メッセージは運営者の指示として扱われます。",
+      "キャッシュは保てますが、user メッセージはエンドユーザーの発言として扱われ、運営者の指示ほどの重みを持ちません。利用者が同じ文を書けば本人確認を装えてしまいます。",
+      "確認が済んだかどうかはアプリが知る事実で、モデルは会話の文面からしか判断できません。利用者の自己申告で照会に応じるおそれがあります。",
+      "書き換えるたびに prefix の先頭が変わるため、そのたびに会話全体の書き込み直しが起きることは変わりません。1時間の書き込みは単価も高くなります。"
+    ],
+    "explanation": "トップレベルの `system` は prefix の先頭近くにあるため、一文を足すだけでもハッシュが変わり、system とその後ろのすべてのメッセージのキャッシュが外れます。Opus 5.5 などでは、`messages` の中に `role: \"system\"` のメッセージを置く mid-conversation system message が使え、それより前の内容が変わらないので既存のキャッシュが一致したまま新しい指示だけを加えられます。このメッセージは運営者からの指示として扱われ、user メッセージと矛盾した場合は system の指示が優先されます。内容を持つ system メッセージは user ターンの直後に置く必要があり、tool_use とその tool_result の間などに置くと 400 エラーになります。Opus 5.5 では system を作り直すと履歴中の思考ブロックも無効になるため、途中の指示変更はこの方法に寄せます。",
+    "takeaway": "会話の途中の指示変更は、トップレベルの system を書き換えず system メッセージを追記する。",
+    "refs": [
+      { "t": "Mid-conversation system messages", "u": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages" },
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+    ]
+  },
+  {
+    "id": "d2-012",
+    "domain": "D2",
+    "topic": "常時 thinking のモデルへの移行では max_tokens と effort を設定し直す",
+    "type": "multi",
+    "scenario": "社内の技術問い合わせ窓口を Claude Opus 5 から `claude-opus-5-5` に移した。旧構成の設定を引き継いだところ、次の問題が出ている。",
+    "code": "移行前（Claude Opus 5）: thinking=disabled, effort 未指定, max_tokens=1500\n移行後（Opus 5.5）    : thinking 指定を削除（disabled は 400 のため）\n                        effort 未指定, max_tokens=1500\n\n観測:\n  応答の約6%が stop_reason=\"max_tokens\" で文の途中で切れる\n  難しい問い合わせでは、旧構成の評価より品質の低い回答が混じる",
+    "question": "この移行で行うべき変更を2つ選べ。",
+    "choices": [
+      "max_tokens を思考と応答の両方が収まる大きさに上げ、思考に枠を使い切って本文が切れないようにする。",
+      "thinking に小さな budget_tokens を指定して思考量に上限を設け、1500トークンの枠に応答を収める。",
+      "effort を明示して low・medium・high を評価セットで比べ、品質と遅延の釣り合う段階を選んで固定する。",
+      "system prompt に「回答の前に段階的に慎重に考えること」と加え、難しい問い合わせでの品質を補う。",
+      "thinking を disabled に戻したうえで effort を low に下げ、旧構成と同じ思考なしの動きを再現させる。"
+    ],
+    "answer": [0, 2],
+    "why": [
+      "正解。思考のトークンは、内容が返されない場合でも max_tokens に数えられます。思考なしを前提にした1500では、思考に使った分だけ本文が切れます。",
+      "手動の budget_tokens は Claude 4.7 以降のモデルでは 400 エラーになります。Opus 5.5 の思考の量は effort で調整します。",
+      "正解。Opus 5.5 は effort 未指定だと `medium` で動き、段階の名前が同じでも旧モデルと思考の量は一致しません。旧設定を持ち越さず、評価で段階を選び直すよう公式が勧めています。",
+      "Opus 5.5 は自分で思考の量を決めるため、こうした指示は応答の開始を遅らせがちです。公式はチャット用途ではむしろ削除を検討するよう勧めており、思考の量は effort で調整します。",
+      "Opus 5.5 では `thinking: disabled` はどの effort でも 400 エラーになります。旧構成と同じ動きは再現できません。"
+    ],
+    "explanation": "Claude Opus 5.5 は adaptive thinking が常に有効で、思考を無効にできません。思考のトークンは返されない場合でも `max_tokens` に数えられるため、思考なしを前提に決めた小さな上限では本文が途中で切れ、`stop_reason` が `max_tokens` になります。effort は思考の量を含む出力全体を調整する主な手段で、Opus 5.5 の既定は `medium` です。公式は、旧モデルの設定を持ち越さず自分の評価で effort を比べ直すよう勧めており、thinking 無効から移る場合は `low` から測って品質が落ちれば `medium` に上げる進め方を示しています。`budget_tokens` は 4.7 以降のモデルで 400 になり、思考を促す指示はチャットでは削除した方が応答が早く始まったとされています。",
+    "takeaway": "常時 thinking のモデルでは max_tokens に思考の分を見込み、思考の量は effort で評価して決める。",
+    "refs": [
+      { "t": "Prompting Claude Opus 5.5", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5" },
+      { "t": "Effort", "u": "https://platform.claude.com/docs/en/build-with-claude/effort" },
+      { "t": "Prompting best practices", "u": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" }
+    ]
+  },
+  {
+    "id": "d2-013",
+    "domain": "D2",
+    "topic": "compaction で要約された system メッセージの指示と effort は引き継がれない",
+    "type": "single",
+    "scenario": "法務部門の文書整理エージェント（`claude-opus-5-5`）は、長いセッションをオンデマンドの compaction で要約しながら続けている。途中で運営側が規則と effort を追加したが、compaction の後から守られなくなった。トレースは次のとおりである。",
+    "code": "turn 12  role: system\n         「この顧客は訴訟ホールド中。記録を削除する操作は行わない」\n         + 1メッセージ単位の effort: high\n...\nturn 80  compaction: {\"type\": \"summarize\"}\n         → 返った compaction ブロックで turn 1〜80 を置き換え\nturn 83  エージェントが古い記録の削除を提案する\n         effort も medium（モデルの既定）で動いている",
+    "question": "この問題を解消する対応として最も適切なものはどれか。",
+    "choices": [
+      "compaction の instructions に規則を要約へ残すよう書き、要約の文面として規則と effort を引き継がせる。",
+      "要約された turn 1〜80 も compaction ブロックの後ろに残して送り、元の system メッセージを読める状態に保つ。",
+      "トップレベルの system に規則を書き足し、output_config.effort も high に変えて以後のすべての要求に適用する。",
+      "次の新しい user ターンの直後に、規則と effort を指定した role が system のメッセージを送り、以後も履歴に残す。"
+    ],
+    "answer": [3],
+    "why": [
+      "要約に規則の記述が残っても、運営者の system メッセージとしての指示ではなくなります。1メッセージ単位の effort は要約では引き継がれません。",
+      "要約済みのメッセージをブロックの後ろに残すと、エラーにはならずに同じ内容が Claude に二重に送られます。compaction で文脈を減らした意味がなくなります。",
+      "トップレベルの system や effort を会話の途中で変えると、キャッシュが外れ、Opus 5.5 では履歴中の思考ブロックも無効になります。",
+      "正解。要約された範囲の system メッセージは要約に吸収され、指示としても effort の指定としても効かなくなります。公式は、必要な指示と effort を次の user ターンの直後の system メッセージで改めて示すよう求めています。"
+    ],
+    "explanation": "オンデマンドの compaction は、要求に含めた会話を1つの compaction ブロックに要約し、以後はそのブロックを `messages` の先頭に置いて要約済みのメッセージと置き換えます。要約された範囲にある `role: \"system\"` のメッセージも要約されるため、その文面の指示はブロックに置き換わった時点で効かなくなり、そこで設定した1メッセージ単位の effort も引き継がれず、トップレベルの effort かモデルの既定に戻ります。公式は、指示や effort がまだ必要なら、次の新しい user ターンの直後に system メッセージで改めて示し、以後も履歴に残すよう求めています。要約済みのメッセージをブロックの後ろに残すと、エラーにならずに二重に送られる点にも注意します。画像や文書など要約に載らない内容も同様に、必要なら改めて渡します。",
+    "takeaway": "compaction の後も必要な指示と effort は、system メッセージで改めて示す。",
+    "diagram": {
+      "caption": "要約された範囲の system メッセージは指示として消えるので、compaction 後に system メッセージで規則と effort を改めて示す。",
+      "svg": "<svg viewBox='0 0 640 190' role='img' aria-label='compaction後に規則とeffortをsystemメッセージで改めて示す'><defs><marker id='m-rp-d2-013' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='currentColor'/></marker></defs><rect class='box' x='15' y='30' width='190' height='44' rx='8'/><text x='110' y='57' text-anchor='middle'>規則と effort を追加</text><rect class='box' x='225' y='30' width='190' height='44' rx='8'/><text x='320' y='57' text-anchor='middle'>compaction で要約</text><rect class='ngb' x='435' y='30' width='190' height='44' rx='8'/><text x='530' y='57' text-anchor='middle'>規則と effort が消える</text><line x1='205' y1='52' x2='223' y2='52' stroke='currentColor' marker-end='url(#m-rp-d2-013)'/><line x1='415' y1='52' x2='433' y2='52' stroke='currentColor' marker-end='url(#m-rp-d2-013)'/><rect class='okb' x='225' y='124' width='400' height='44' rx='8'/><text x='425' y='151' text-anchor='middle'>次の user の直後に system で再指示</text><line x1='530' y1='74' x2='530' y2='122' class='hl' stroke='currentColor' marker-end='url(#m-rp-d2-013)'/></svg>"
+    },
+    "refs": [
+      { "t": "Compaction on demand", "u": "https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand" },
+      { "t": "Compaction overview", "u": "https://platform.claude.com/docs/en/build-with-claude/compaction" },
+      { "t": "Mid-conversation system messages", "u": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages" }
+    ]
+  }
+]
